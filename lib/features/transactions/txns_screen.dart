@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/formatters.dart';
 import '../../theme/money_text.dart';
 import 'tx_editor_sheet.dart';
 
@@ -116,8 +117,11 @@ class _TxnsScreenState extends State<TxnsScreen> {
         break;
       case _DateRangePreset.thisMonth:
         final start = DateTime(now.year, now.month, 1);
-        final end = DateTime(now.year, now.month + 1, 1)
-            .subtract(const Duration(milliseconds: 1));
+        final end = DateTime(
+          now.year,
+          now.month + 1,
+          1,
+        ).subtract(const Duration(milliseconds: 1));
         fromMs = start.millisecondsSinceEpoch;
         toMs = end.millisecondsSinceEpoch;
       case _DateRangePreset.last30Days:
@@ -205,10 +209,14 @@ class _TxnsScreenState extends State<TxnsScreen> {
               selected: _accountId == null,
               onTap: () => Navigator.of(sheetContext).pop(-1),
             ),
-            for (final acc in widget.appState.accounts.where((a) => !a.isArchived))
+            for (final acc in widget.appState.accounts.where(
+              (a) => !a.isArchived,
+            ))
               ListTile(
                 title: Text(acc.name),
-                subtitle: acc.accountHint == null ? null : Text('••${acc.accountHint}'),
+                subtitle: acc.accountHint == null
+                    ? null
+                    : Text('••${acc.accountHint}'),
                 selected: _accountId == acc.id,
                 onTap: () => Navigator.of(sheetContext).pop(acc.id),
               ),
@@ -283,8 +291,10 @@ class _TxnsScreenState extends State<TxnsScreen> {
       final dateStamp =
           '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
       final filename = 'moneyyyy-transactions-$dateStamp.csv';
-      final saved =
-          await widget.appState.repository.saveCsvWithPicker(filename, csv);
+      final saved = await widget.appState.repository.saveCsvWithPicker(
+        filename,
+        csv,
+      );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -299,9 +309,8 @@ class _TxnsScreenState extends State<TxnsScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('CSV export failed: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('CSV export failed: $e')));
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -312,9 +321,8 @@ class _TxnsScreenState extends State<TxnsScreen> {
       await widget.appState.repository.shareCsv(filename, csv);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('CSV share failed: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('CSV share failed: $e')));
     }
   }
 
@@ -324,14 +332,14 @@ class _TxnsScreenState extends State<TxnsScreen> {
       await widget.appState.refreshAll();
       await _load();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Transfer pair unlinked')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Transfer pair unlinked')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not unlink transfer: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not unlink transfer: $e')));
     }
   }
 
@@ -417,7 +425,10 @@ class _TxnsScreenState extends State<TxnsScreen> {
               child: Row(
                 children: [
                   ActionChip(
-                    avatar: const Icon(Icons.account_balance_outlined, size: 16),
+                    avatar: const Icon(
+                      Icons.account_balance_outlined,
+                      size: 16,
+                    ),
                     label: Text(_accountLabel()),
                     onPressed: _pickAccount,
                   ),
@@ -476,50 +487,48 @@ class _TxnsScreenState extends State<TxnsScreen> {
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
                   : _error != null
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Text(
-                              _error!,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: scheme.error,
-                              ),
-                            ),
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          _error!,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.error,
                           ),
-                        )
-                      : _rows.isEmpty
-                          ? Center(
-                              child: Text(
-                                _hasActiveFilters
-                                    ? 'No matching transactions.'
-                                    : 'No transactions yet.',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            )
-                          : RefreshIndicator(
-                              onRefresh: _load,
-                              child: ListView.separated(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                padding: const EdgeInsets.only(bottom: 24),
-                                itemCount: _rows.length,
-                                separatorBuilder: (_, _) => const Divider(),
-                                itemBuilder: (context, index) {
-                                  final tx = _rows[index];
-                                  return _TransactionRow(
-                                    tx: tx,
-                                    masked: masked,
-                                    onTap: () => _openEditor(tx),
-                                    onUnlinkTransfer: tx.transferPairId == null
-                                        ? null
-                                        : () => _unlinkTransfer(
-                                              tx.transferPairId!,
-                                            ),
-                                  );
-                                },
-                              ),
-                            ),
+                        ),
+                      ),
+                    )
+                  : _rows.isEmpty
+                  ? Center(
+                      child: Text(
+                        _hasActiveFilters
+                            ? 'No matching transactions.'
+                            : 'No transactions yet.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  : RefreshIndicator(
+                      onRefresh: _load,
+                      child: ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.only(bottom: 24),
+                        itemCount: _rows.length,
+                        separatorBuilder: (_, _) => const Divider(),
+                        itemBuilder: (context, index) {
+                          final tx = _rows[index];
+                          return _TransactionRow(
+                            tx: tx,
+                            masked: masked,
+                            onTap: () => _openEditor(tx),
+                            onUnlinkTransfer: tx.transferPairId == null
+                                ? null
+                                : () => _unlinkTransfer(tx.transferPairId!),
+                          );
+                        },
+                      ),
+                    ),
             ),
           ],
         );

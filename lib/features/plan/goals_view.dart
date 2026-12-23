@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/formatters.dart';
 import '../../theme/money_text.dart';
-import '../transactions/tx_editor_sheet.dart';
 
 /// Savings goals list with progress, contributions, and CRUD sheets.
 class GoalsView extends StatefulWidget {
@@ -64,8 +64,9 @@ class _GoalsViewState extends State<GoalsView> {
       });
     }
     try {
-      final list = await widget.appState.repository
-          .listGoals(DateTime.now().millisecondsSinceEpoch);
+      final list = await widget.appState.repository.listGoals(
+        DateTime.now().millisecondsSinceEpoch,
+      );
       if (!mounted || seq != _loadSeq) return;
       setState(() {
         _goals = list;
@@ -89,10 +90,8 @@ class _GoalsViewState extends State<GoalsView> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (_) => _GoalEditorSheet(
-        appState: widget.appState,
-        existing: existing,
-      ),
+      builder: (_) =>
+          _GoalEditorSheet(appState: widget.appState, existing: existing),
     );
     if (saved == true) await _load();
   }
@@ -100,10 +99,7 @@ class _GoalsViewState extends State<GoalsView> {
   Future<void> _contribute(GoalProgressDto goal) async {
     final saved = await showDialog<bool>(
       context: context,
-      builder: (_) => _ContributeDialog(
-        appState: widget.appState,
-        goal: goal,
-      ),
+      builder: (_) => _ContributeDialog(appState: widget.appState, goal: goal),
     );
     if (saved == true) await _load();
   }
@@ -136,9 +132,8 @@ class _GoalsViewState extends State<GoalsView> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not delete goal: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not delete goal: $e')));
     }
   }
 
@@ -168,7 +163,10 @@ class _GoalsViewState extends State<GoalsView> {
               Row(
                 children: [
                   Expanded(
-                    child: Text('Savings goals', style: theme.textTheme.titleMedium),
+                    child: Text(
+                      'Savings goals',
+                      style: theme.textTheme.titleMedium,
+                    ),
                   ),
                   TextButton.icon(
                     onPressed: () => _openEditor(),
@@ -544,18 +542,14 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final accounts = widget.appState.accounts.where((a) => !a.isArchived).toList();
+    final accounts = widget.appState.accounts
+        .where((a) => !a.isArchived)
+        .toList();
     final linkedId = _linkedAccountId;
     final accountItems = <DropdownMenuItem<int?>>[
-      const DropdownMenuItem<int?>(
-        value: null,
-        child: Text('None'),
-      ),
+      const DropdownMenuItem<int?>(value: null, child: Text('None')),
       for (final acc in accounts)
-        DropdownMenuItem<int?>(
-          value: acc.id,
-          child: Text(acc.name),
-        ),
+        DropdownMenuItem<int?>(value: acc.id, child: Text(acc.name)),
     ];
     if (linkedId != null && !accounts.any((a) => a.id == linkedId)) {
       AccountDto? archived;
@@ -609,8 +603,9 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
           const SizedBox(height: 12),
           DropdownButtonFormField<int?>(
             initialValue: _linkedAccountId,
-            decoration:
-                const InputDecoration(labelText: 'Linked bank account (optional)'),
+            decoration: const InputDecoration(
+              labelText: 'Linked bank account (optional)',
+            ),
             items: accountItems,
             onChanged: (v) => setState(() => _linkedAccountId = v),
           ),

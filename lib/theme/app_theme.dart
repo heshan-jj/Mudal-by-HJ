@@ -94,11 +94,11 @@ ThemeData buildAppTheme({
 
   final baseScheme =
       (dynamicScheme != null && dynamicScheme.brightness == brightness)
-          ? dynamicScheme
-          : ColorScheme.fromSeed(
-              seedColor: accent.seedColor,
-              brightness: brightness,
-            );
+      ? dynamicScheme
+      : ColorScheme.fromSeed(
+          seedColor: accent.seedColor,
+          brightness: brightness,
+        );
 
   final scheme = baseScheme.copyWith(
     surface: surface,
@@ -186,11 +186,7 @@ ThemeData buildAppTheme({
         side: hairlineSide,
       ),
     ),
-    dividerTheme: DividerThemeData(
-      color: divider,
-      thickness: 1,
-      space: 1,
-    ),
+    dividerTheme: DividerThemeData(color: divider, thickness: 1, space: 1),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: surface,
       elevation: 0,
@@ -217,9 +213,7 @@ ThemeData buildAppTheme({
       backgroundColor: surface,
       selectedColor: scheme.primary.withValues(alpha: isDark ? 0.22 : 0.14),
       side: hairlineSide,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(999),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       labelStyle: textTheme.labelLarge?.copyWith(fontSize: 13),
       checkmarkColor: scheme.primary,
     ),
@@ -227,9 +221,7 @@ ThemeData buildAppTheme({
       style: FilledButton.styleFrom(
         elevation: 0,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         textStyle: textTheme.labelLarge?.copyWith(fontSize: 15),
       ),
     ),
@@ -237,9 +229,7 @@ ThemeData buildAppTheme({
       style: OutlinedButton.styleFrom(
         side: hairlineSide,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         textStyle: textTheme.labelLarge?.copyWith(fontSize: 15),
       ),
     ),

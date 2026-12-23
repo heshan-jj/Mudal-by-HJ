@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/formatters.dart';
 import '../../theme/money_text.dart';
-import '../transactions/tx_editor_sheet.dart';
 
 const List<String> _accountPaletteHex = [
   '#5EA0FF',
@@ -15,10 +15,10 @@ const List<String> _accountPaletteHex = [
 ];
 
 String _accountTypeLabel(String type) => switch (type) {
-      'current' => 'Current',
-      'cash' => 'Cash',
-      _ => 'Savings',
-    };
+  'current' => 'Current',
+  'cash' => 'Cash',
+  _ => 'Savings',
+};
 
 /// Manages bank and cash accounts (`savings` | `current` | `cash`) and merges.
 class AccountsScreen extends StatefulWidget {
@@ -47,8 +47,9 @@ class _AccountsScreenState extends State<AccountsScreen> {
       _error = null;
     });
     try {
-      final rows = await widget.appState.repository
-          .listAccounts(includeArchived: true);
+      final rows = await widget.appState.repository.listAccounts(
+        includeArchived: true,
+      );
       if (!mounted) return;
       setState(() {
         _accounts = rows;
@@ -69,10 +70,8 @@ class _AccountsScreenState extends State<AccountsScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (_) => _AccountEditorSheet(
-        appState: widget.appState,
-        existing: existing,
-      ),
+      builder: (_) =>
+          _AccountEditorSheet(appState: widget.appState, existing: existing),
     );
     if (saved == true) {
       await _load();
@@ -142,14 +141,12 @@ class _AccountsScreenState extends State<AccountsScreen> {
       await widget.appState.refreshAll();
       await _load();
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('Merged "${source.name}"')),
-      );
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text('Merged "${source.name}"')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('Merge failed: $e')),
-      );
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text('Merge failed: $e')));
     }
   }
 
@@ -174,65 +171,65 @@ class _AccountsScreenState extends State<AccountsScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  _error!,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.error,
+                  ),
+                ),
+              ),
+            )
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+              children: [
+                if (active.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24),
                     child: Text(
-                      _error!,
+                      'No bank or cash accounts yet.',
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.error,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
-                  ),
-                )
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-                  children: [
-                    if (active.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 24),
-                        child: Text(
-                          'No bank or cash accounts yet.',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      )
-                    else
-                      for (var i = 0; i < active.length; i++) ...[
-                        if (i > 0) const Divider(),
-                        _AccountRow(
-                          account: active[i],
-                          canMerge: active.length >= 2,
-                          onTap: () => _openEditor(active[i]),
-                          onMerge: () => _openMerge(active[i]),
-                        ),
-                      ],
-                    if (archived.isNotEmpty) ...[
-                      const SizedBox(height: 24),
-                      const Divider(),
-                      const SizedBox(height: 16),
-                      Text(
-                        'ARCHIVED',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          letterSpacing: 1.2,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      for (var i = 0; i < archived.length; i++) ...[
-                        if (i > 0) const Divider(),
-                        _AccountRow(
-                          account: archived[i],
-                          canMerge: false,
-                          onTap: archived[i].mergedIntoId != null
-                              ? null
-                              : () => _openEditor(archived[i]),
-                        ),
-                      ],
-                    ],
+                  )
+                else
+                  for (var i = 0; i < active.length; i++) ...[
+                    if (i > 0) const Divider(),
+                    _AccountRow(
+                      account: active[i],
+                      canMerge: active.length >= 2,
+                      onTap: () => _openEditor(active[i]),
+                      onMerge: () => _openMerge(active[i]),
+                    ),
                   ],
-                ),
+                if (archived.isNotEmpty) ...[
+                  const SizedBox(height: 24),
+                  const Divider(),
+                  const SizedBox(height: 16),
+                  Text(
+                    'ARCHIVED',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      letterSpacing: 1.2,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  for (var i = 0; i < archived.length; i++) ...[
+                    if (i > 0) const Divider(),
+                    _AccountRow(
+                      account: archived[i],
+                      canMerge: false,
+                      onTap: archived[i].mergedIntoId != null
+                          ? null
+                          : () => _openEditor(archived[i]),
+                    ),
+                  ],
+                ],
+              ],
+            ),
     );
   }
 }
@@ -279,7 +276,10 @@ class _AccountRow extends StatelessWidget {
                   Row(
                     children: [
                       Flexible(
-                        child: Text(account.name, style: theme.textTheme.titleMedium),
+                        child: Text(
+                          account.name,
+                          style: theme.textTheme.titleMedium,
+                        ),
                       ),
                       if (isMerged) ...[
                         const SizedBox(width: 8),
@@ -314,10 +314,7 @@ class _AccountRow extends StatelessWidget {
                 ],
               ),
             ),
-            MoneyText(
-              account.balanceMinor,
-              style: theme.textTheme.titleMedium,
-            ),
+            MoneyText(account.balanceMinor, style: theme.textTheme.titleMedium),
             if (canMerge && onMerge != null) ...[
               const SizedBox(width: 4),
               IconButton(

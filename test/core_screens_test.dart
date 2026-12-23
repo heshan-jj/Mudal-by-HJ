@@ -10,6 +10,7 @@ import 'package:moneyyyy/features/transactions/txns_screen.dart';
 import 'package:moneyyyy/src/rust/api.dart';
 import 'package:moneyyyy/state/app_state.dart';
 import 'package:moneyyyy/theme/app_theme.dart';
+import 'package:moneyyyy/theme/formatters.dart';
 
 class _CoreFakeRepository implements MoneyRepository {
   _CoreFakeRepository({
@@ -20,13 +21,13 @@ class _CoreFakeRepository implements MoneyRepository {
     List<BudgetProgressDto>? budgets,
     List<GoalProgressDto>? goals,
     List<SubscriptionDto>? subscriptions,
-  })  : homeSummary = homeSummary ?? _defaultSummary(),
-        accounts = accounts ?? _defaultAccounts,
-        categories = categories ?? _defaultCategories,
-        transactions = transactions ?? _defaultTransactions,
-        budgets = budgets ?? _defaultBudgets,
-        goals = goals ?? _defaultGoals,
-        subscriptions = subscriptions ?? _defaultSubscriptions;
+  }) : homeSummary = homeSummary ?? _defaultSummary(),
+       accounts = accounts ?? _defaultAccounts,
+       categories = categories ?? _defaultCategories,
+       transactions = transactions ?? _defaultTransactions,
+       budgets = budgets ?? _defaultBudgets,
+       goals = goals ?? _defaultGoals,
+       subscriptions = subscriptions ?? _defaultSubscriptions;
 
   HomeSummaryDto homeSummary;
   List<AccountDto> accounts;
@@ -217,9 +218,6 @@ class _CoreFakeRepository implements MoneyRepository {
   Future<void> ackQueuedSms(int count) async {}
 
   @override
-  Future<List<RawSmsDto>> drainQueuedSms() async => const [];
-
-  @override
   Future<bool> saveCsvWithPicker(String filename, String content) async {
     savedCsvCalls.add((filename, content));
     return true;
@@ -260,8 +258,7 @@ class _CoreFakeRepository implements MoneyRepository {
     required String direction,
     required List<SpanAssignmentDto> assignments,
     String? regexOverride,
-  }) =>
-      throw UnimplementedError();
+  }) => throw UnimplementedError();
 
   @override
   Future<TemplateSaveResultDto> saveTemplateAndBackfill({
@@ -271,8 +268,7 @@ class _CoreFakeRepository implements MoneyRepository {
     required String direction,
     required List<SpanAssignmentDto> assignments,
     String? regexOverride,
-  }) =>
-      throw UnimplementedError();
+  }) => throw UnimplementedError();
 
   @override
   Future<List<SmsTemplateDto>> listTemplates() async => const [];
@@ -491,10 +487,7 @@ void main() {
     var unparsedTapped = 0;
     await tester.pumpWidget(
       _wrap(
-        HomeScreen(
-          appState: state,
-          onOpenUnparsedSms: () => unparsedTapped++,
-        ),
+        HomeScreen(appState: state, onOpenUnparsedSms: () => unparsedTapped++),
       ),
     );
     await tester.pumpAndSettle();
@@ -567,344 +560,351 @@ void main() {
     expect(repo.savedCsvCalls.single.$1, endsWith('.csv'));
   });
 
-  testWidgets('tx_editor_creates_manual_tx_and_recategorizes_with_merchant_rule',
-      (tester) async {
-    final repo = _CoreFakeRepository();
-    final state = AppState(repository: repo);
-    await state.loadInitial();
+  testWidgets(
+    'tx_editor_creates_manual_tx_and_recategorizes_with_merchant_rule',
+    (tester) async {
+      final repo = _CoreFakeRepository();
+      final state = AppState(repository: repo);
+      await state.loadInitial();
 
-    await tester.pumpWidget(
-      _wrap(
-        Builder(
-          builder: (context) => Column(
-            children: [
-              ElevatedButton(
-                onPressed: () => TxEditorSheet.show(
-                  context,
-                  appState: state,
+      await tester.pumpWidget(
+        _wrap(
+          Builder(
+            builder: (context) => Column(
+              children: [
+                ElevatedButton(
+                  onPressed: () => TxEditorSheet.show(context, appState: state),
+                  child: const Text('Open Create'),
                 ),
-                child: const Text('Open Create'),
-              ),
-              ElevatedButton(
-                onPressed: () => TxEditorSheet.show(
-                  context,
-                  appState: state,
-                  existing: repo.transactions.first,
+                ElevatedButton(
+                  onPressed: () => TxEditorSheet.show(
+                    context,
+                    appState: state,
+                    existing: repo.transactions.first,
+                  ),
+                  child: const Text('Open Edit'),
                 ),
-                child: const Text('Open Edit'),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
-    );
+      );
 
-    // Create manual transaction
-    await tester.tap(find.text('Open Create'));
-    await tester.pumpAndSettle();
+      // Create manual transaction
+      await tester.tap(find.text('Open Create'));
+      await tester.pumpAndSettle();
 
-    await tester.enterText(
-      find.byKey(const Key('tx_amount_field')),
-      '3,450.50',
-    );
-    await tester.enterText(
-      find.byKey(const Key('tx_merchant_field')),
-      'Cargills Food City',
-    );
-    await tester.tap(find.byKey(const Key('tx_save_button')));
-    await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('tx_amount_field')),
+        '3,450.50',
+      );
+      await tester.enterText(
+        find.byKey(const Key('tx_merchant_field')),
+        'Cargills Food City',
+      );
+      await tester.tap(find.byKey(const Key('tx_save_button')));
+      await tester.pumpAndSettle();
 
-    expect(repo.manualTxCalls.length, 1);
-    expect(repo.manualTxCalls.single.direction, 'expense');
-    expect(repo.manualTxCalls.single.amountMinor, 345050);
-    expect(repo.manualTxCalls.single.merchant, 'Cargills Food City');
-    expect(repo.manualTxCalls.single.accountId, 1);
+      expect(repo.manualTxCalls.length, 1);
+      expect(repo.manualTxCalls.single.direction, 'expense');
+      expect(repo.manualTxCalls.single.amountMinor, 345050);
+      expect(repo.manualTxCalls.single.merchant, 'Cargills Food City');
+      expect(repo.manualTxCalls.single.accountId, 1);
 
-    // Edit existing transaction and save merchant rule
-    await tester.tap(find.text('Open Edit'));
-    await tester.pumpAndSettle();
+      // Edit existing transaction and save merchant rule
+      await tester.tap(find.text('Open Edit'));
+      await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.textContaining('Always categorize'));
-    await tester.tap(find.textContaining('Always categorize'));
-    await tester.pumpAndSettle();
+      await tester.ensureVisible(find.textContaining('Always categorize'));
+      await tester.tap(find.textContaining('Always categorize'));
+      await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.byKey(const Key('tx_save_button')));
-    await tester.tap(find.byKey(const Key('tx_save_button')));
-    await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('tx_save_button')));
+      await tester.tap(find.byKey(const Key('tx_save_button')));
+      await tester.pumpAndSettle();
 
-    expect(repo.updatedTxCalls.length, 1);
-    expect(repo.updatedTxCalls.single.id, 100);
-    expect(repo.updatedTxCalls.single.saveMerchantRule, isTrue);
-    expect(repo.updatedTxCalls.single.categoryId, 10);
-  });
-
-  testWidgets(
-      'plan_switches_between_budgets_goals_and_subscriptions_with_candidates',
-      (tester) async {
-    final repo = _CoreFakeRepository();
-    final state = AppState(repository: repo);
-    await state.loadInitial();
-
-    await tester.pumpWidget(_wrap(PlanScreen(appState: state)));
-    await tester.pumpAndSettle();
-
-    // Default tab: Budgets
-    expect(find.text('Monthly Groceries'), findsOneWidget);
-
-    // Switch to Goals and add contribution
-    await tester.tap(find.text('Goals'));
-    await tester.pumpAndSettle();
-    expect(find.text('Emergency Fund'), findsOneWidget);
-
-    await tester.tap(find.text('+ Contribute'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('goal_contrib_amount')),
-      '5,000.00',
-    );
-    await tester.tap(find.text('Save'));
-    await tester.pumpAndSettle();
-
-    expect(repo.contributionCalls.length, 1);
-    expect(repo.contributionCalls.single.$1, 7);
-    expect(repo.contributionCalls.single.$2, 500000);
-
-    // Switch to Subscriptions and track candidate
-    await tester.tap(find.text('Subscriptions'));
-    await tester.pumpAndSettle();
-    expect(find.text('Auto-detected'), findsOneWidget);
-    expect(find.text('Spotify'), findsOneWidget);
-    expect(find.text('Netflix'), findsOneWidget);
-    expect(find.textContaining('Renews in 4 days'), findsOneWidget);
-
-    await tester.tap(find.text('Track'));
-    await tester.pumpAndSettle();
-
-    expect(repo.statusUpdates, [(32, 'active')]);
-  });
+      expect(repo.updatedTxCalls.length, 1);
+      expect(repo.updatedTxCalls.single.id, 100);
+      expect(repo.updatedTxCalls.single.saveMerchantRule, isTrue);
+      expect(repo.updatedTxCalls.single.categoryId, 10);
+    },
+  );
 
   testWidgets(
-      'goal_and_subscription_editors_handle_overdue_date_and_archived_account',
-      (tester) async {
-    final repo = _CoreFakeRepository(
-      accounts: const [
-        AccountDto(
-          id: 1,
-          bankKey: 'COMBANK',
-          name: 'ComBank Savings',
-          accountType: 'savings',
-          balanceMinor: 15000000,
-          isArchived: false,
+    'plan_switches_between_budgets_goals_and_subscriptions_with_candidates',
+    (tester) async {
+      final repo = _CoreFakeRepository();
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      await tester.pumpWidget(_wrap(PlanScreen(appState: state)));
+      await tester.pumpAndSettle();
+
+      // Default tab: Budgets
+      expect(find.text('Monthly Groceries'), findsOneWidget);
+
+      // Switch to Goals and add contribution
+      await tester.tap(find.text('Goals'));
+      await tester.pumpAndSettle();
+      expect(find.text('Emergency Fund'), findsOneWidget);
+
+      await tester.tap(find.text('+ Contribute'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('goal_contrib_amount')),
+        '5,000.00',
+      );
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(repo.contributionCalls.length, 1);
+      expect(repo.contributionCalls.single.$1, 7);
+      expect(repo.contributionCalls.single.$2, 500000);
+
+      // Switch to Subscriptions and track candidate
+      await tester.tap(find.text('Subscriptions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Auto-detected'), findsOneWidget);
+      expect(find.text('Spotify'), findsOneWidget);
+      expect(find.text('Netflix'), findsOneWidget);
+      expect(find.textContaining('Renews in 4 days'), findsOneWidget);
+
+      await tester.tap(find.text('Track'));
+      await tester.pumpAndSettle();
+
+      expect(repo.statusUpdates, [(32, 'active')]);
+    },
+  );
+
+  testWidgets(
+    'goal_and_subscription_editors_handle_overdue_date_and_archived_account',
+    (tester) async {
+      final repo = _CoreFakeRepository(
+        accounts: const [
+          AccountDto(
+            id: 1,
+            bankKey: 'COMBANK',
+            name: 'ComBank Savings',
+            accountType: 'savings',
+            balanceMinor: 15000000,
+            isArchived: false,
+          ),
+          AccountDto(
+            id: 99,
+            bankKey: 'HNB',
+            name: 'Old Closed Savings',
+            accountType: 'savings',
+            balanceMinor: 0,
+            isArchived: true,
+          ),
+        ],
+        goals: [
+          GoalProgressDto(
+            goalId: 8,
+            name: 'Laptop',
+            targetMinor: 20000000,
+            currentMinor: 5000000,
+            percent: 25.0,
+            isCompleted: false,
+            targetDateMs: DateTime(2020, 5, 10).millisecondsSinceEpoch,
+            linkedAccountId: 99,
+          ),
+        ],
+        subscriptions: const [
+          SubscriptionDto(
+            id: 41,
+            merchantKey: 'cloud',
+            displayName: 'Cloud Storage',
+            amountMinor: 90000,
+            cadence: 'monthly',
+            monthlyEquivalentMinor: 90000,
+            accountId: 99,
+            categoryId: 999,
+            status: 'active',
+          ),
+        ],
+      );
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      await tester.pumpWidget(_wrap(PlanScreen(appState: state)));
+      await tester.pumpAndSettle();
+
+      // Overdue goal with archived linked account opens and opens DatePicker cleanly.
+      await tester.tap(find.text('Goals'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Edit goal'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Old Closed Savings'), findsOneWidget);
+
+      await tester.ensureVisible(find.textContaining('10 May 2020'));
+      await tester.tap(find.textContaining('10 May 2020'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      Navigator.of(tester.element(find.text('Edit goal'))).pop();
+      await tester.pumpAndSettle();
+
+      // Subscription with archived account and missing category opens cleanly.
+      await tester.tap(find.text('Subscriptions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Edit subscription'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Old Closed Savings'), findsOneWidget);
+      expect(find.text('Category #999'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'tx_editor_guards_linked_transfer_and_allows_fixing_unlinked_transfer',
+    (tester) async {
+      const linked = LedgerRowDto(
+        id: 201,
+        accountId: 1,
+        accountName: 'ComBank Savings',
+        direction: 'transfer',
+        amountMinor: 500000,
+        merchant: 'Linked Transfer',
+        categoryName: 'Transfer',
+        labels: [],
+        occurredAtMs: 1743465600000,
+        source: 'sms',
+        transferPairId: 'trf_201_202',
+        isExcluded: false,
+      );
+      final unlinked = LedgerRowDto(
+        id: 202,
+        accountId: 1,
+        accountName: 'ComBank Savings',
+        direction: 'transfer',
+        amountMinor: 500000,
+        merchant: 'Unlinked Transfer',
+        categoryName: 'Transfer',
+        labels: const [],
+        occurredAtMs: DateTime.now().millisecondsSinceEpoch,
+        source: 'sms',
+        transferPairId: null,
+        isExcluded: false,
+      );
+      final repo = _CoreFakeRepository(transactions: [linked, unlinked]);
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      await tester.pumpWidget(
+        _wrap(
+          Builder(
+            builder: (context) => Column(
+              children: [
+                ElevatedButton(
+                  onPressed: () => TxEditorSheet.show(
+                    context,
+                    appState: state,
+                    existing: linked,
+                  ),
+                  child: const Text('Open Linked'),
+                ),
+                ElevatedButton(
+                  onPressed: () => TxEditorSheet.show(
+                    context,
+                    appState: state,
+                    existing: unlinked,
+                  ),
+                  child: const Text('Open Unlinked'),
+                ),
+              ],
+            ),
+          ),
         ),
-        AccountDto(
-          id: 99,
-          bankKey: 'HNB',
-          name: 'Old Closed Savings',
-          accountType: 'savings',
-          balanceMinor: 0,
-          isArchived: true,
+      );
+      await tester.tap(find.text('Open Linked'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(SegmentedButton<String>), findsNothing);
+      expect(find.textContaining('Unlink the pair'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Edit transaction'))).pop();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Open Unlinked'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final seg = tester.widget<SegmentedButton<String>>(
+        find.byType(SegmentedButton<String>),
+      );
+      expect(seg.selected, {'expense'});
+    },
+  );
+
+  testWidgets(
+    'plan_views_refresh_silently_when_app_state_home_summary_changes',
+    (tester) async {
+      final repo = _CoreFakeRepository();
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      await tester.pumpWidget(_wrap(PlanScreen(appState: state)));
+      await tester.pumpAndSettle();
+      expect(find.text('Monthly Groceries'), findsOneWidget);
+
+      repo.budgets = [
+        BudgetProgressDto(
+          budgetId: 2,
+          name: 'Dining Cap',
+          period: 'monthly',
+          limitMinor: 3000000,
+          spentMinor: 500000,
+          remainingMinor: 2500000,
+          paceRatio: 0.4,
+          isOver: false,
+          categoryIds: Int64List(0),
+          accountIds: Int64List(0),
+          isEnabled: true,
         ),
-      ],
-      goals: [
-        GoalProgressDto(
-          goalId: 8,
-          name: 'Laptop',
-          targetMinor: 20000000,
-          currentMinor: 5000000,
-          percent: 25.0,
+      ];
+      repo.goals = [
+        const GoalProgressDto(
+          goalId: 9,
+          name: 'Travel Fund',
+          targetMinor: 50000000,
+          currentMinor: 10000000,
+          percent: 20.0,
           isCompleted: false,
-          targetDateMs: DateTime(2020, 5, 10).millisecondsSinceEpoch,
-          linkedAccountId: 99,
         ),
-      ],
-      subscriptions: const [
-        SubscriptionDto(
-          id: 41,
-          merchantKey: 'cloud',
-          displayName: 'Cloud Storage',
+      ];
+      repo.subscriptions = [
+        const SubscriptionDto(
+          id: 42,
+          merchantKey: 'icloud',
+          displayName: 'iCloud+',
           amountMinor: 90000,
           cadence: 'monthly',
           monthlyEquivalentMinor: 90000,
-          accountId: 99,
-          categoryId: 999,
           status: 'active',
         ),
-      ],
-    );
-    final state = AppState(repository: repo);
-    await state.loadInitial();
+      ];
 
-    await tester.pumpWidget(_wrap(PlanScreen(appState: state)));
-    await tester.pumpAndSettle();
+      repo.homeSummary = _CoreFakeRepository._defaultSummary(
+        pendingUnparsed: 1,
+      );
+      await state.refreshAll();
+      await tester.pumpAndSettle();
 
-    // Overdue goal with archived linked account opens and opens DatePicker cleanly.
-    await tester.tap(find.text('Goals'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Edit goal'));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(find.text('Old Closed Savings'), findsOneWidget);
+      expect(find.text('Dining Cap'), findsOneWidget);
+      await tester.tap(find.text('Goals'));
+      await tester.pumpAndSettle();
+      expect(find.text('Travel Fund'), findsOneWidget);
+      await tester.tap(find.text('Subscriptions'));
+      await tester.pumpAndSettle();
+      expect(find.text('iCloud+'), findsOneWidget);
+    },
+  );
 
-    await tester.ensureVisible(find.textContaining('10 May 2020'));
-    await tester.tap(find.textContaining('10 May 2020'));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(find.byType(DatePickerDialog), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    Navigator.of(tester.element(find.text('Edit goal'))).pop();
-    await tester.pumpAndSettle();
-
-    // Subscription with archived account and missing category opens cleanly.
-    await tester.tap(find.text('Subscriptions'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Edit subscription'));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(find.text('Old Closed Savings'), findsOneWidget);
-    expect(find.text('Category #999'), findsOneWidget);
-  });
-
-  testWidgets(
-      'tx_editor_guards_linked_transfer_and_allows_fixing_unlinked_transfer',
-      (tester) async {
-    const linked = LedgerRowDto(
-      id: 201,
-      accountId: 1,
-      accountName: 'ComBank Savings',
-      direction: 'transfer',
-      amountMinor: 500000,
-      merchant: 'Linked Transfer',
-      categoryName: 'Transfer',
-      labels: [],
-      occurredAtMs: 1743465600000,
-      source: 'sms',
-      transferPairId: 'trf_201_202',
-      isExcluded: false,
-    );
-    final unlinked = LedgerRowDto(
-      id: 202,
-      accountId: 1,
-      accountName: 'ComBank Savings',
-      direction: 'transfer',
-      amountMinor: 500000,
-      merchant: 'Unlinked Transfer',
-      categoryName: 'Transfer',
-      labels: const [],
-      occurredAtMs: DateTime.now().millisecondsSinceEpoch,
-      source: 'sms',
-      transferPairId: null,
-      isExcluded: false,
-    );
-    final repo = _CoreFakeRepository(transactions: [linked, unlinked]);
-    final state = AppState(repository: repo);
-    await state.loadInitial();
-
-    await tester.pumpWidget(
-      _wrap(
-        Builder(
-          builder: (context) => Column(
-            children: [
-              ElevatedButton(
-                onPressed: () => TxEditorSheet.show(
-                  context,
-                  appState: state,
-                  existing: linked,
-                ),
-                child: const Text('Open Linked'),
-              ),
-              ElevatedButton(
-                onPressed: () => TxEditorSheet.show(
-                  context,
-                  appState: state,
-                  existing: unlinked,
-                ),
-                child: const Text('Open Unlinked'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('Open Linked'));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    expect(find.byType(SegmentedButton<String>), findsNothing);
-    expect(find.textContaining('Unlink the pair'), findsOneWidget);
-    Navigator.of(tester.element(find.text('Edit transaction'))).pop();
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Open Unlinked'));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    final seg = tester.widget<SegmentedButton<String>>(
-      find.byType(SegmentedButton<String>),
-    );
-    expect(seg.selected, {'expense'});
-  });
-
-  testWidgets('plan_views_refresh_silently_when_app_state_home_summary_changes',
-      (tester) async {
-    final repo = _CoreFakeRepository();
-    final state = AppState(repository: repo);
-    await state.loadInitial();
-
-    await tester.pumpWidget(_wrap(PlanScreen(appState: state)));
-    await tester.pumpAndSettle();
-    expect(find.text('Monthly Groceries'), findsOneWidget);
-
-    repo.budgets = [
-      BudgetProgressDto(
-        budgetId: 2,
-        name: 'Dining Cap',
-        period: 'monthly',
-        limitMinor: 3000000,
-        spentMinor: 500000,
-        remainingMinor: 2500000,
-        paceRatio: 0.4,
-        isOver: false,
-        categoryIds: Int64List(0),
-        accountIds: Int64List(0),
-        isEnabled: true,
-      ),
-    ];
-    repo.goals = [
-      const GoalProgressDto(
-        goalId: 9,
-        name: 'Travel Fund',
-        targetMinor: 50000000,
-        currentMinor: 10000000,
-        percent: 20.0,
-        isCompleted: false,
-      ),
-    ];
-    repo.subscriptions = [
-      const SubscriptionDto(
-        id: 42,
-        merchantKey: 'icloud',
-        displayName: 'iCloud+',
-        amountMinor: 90000,
-        cadence: 'monthly',
-        monthlyEquivalentMinor: 90000,
-        status: 'active',
-      ),
-    ];
-
-    repo.homeSummary = _CoreFakeRepository._defaultSummary(pendingUnparsed: 1);
-    await state.refreshAll();
-    await tester.pumpAndSettle();
-
-    expect(find.text('Dining Cap'), findsOneWidget);
-    await tester.tap(find.text('Goals'));
-    await tester.pumpAndSettle();
-    expect(find.text('Travel Fund'), findsOneWidget);
-    await tester.tap(find.text('Subscriptions'));
-    await tester.pumpAndSettle();
-    expect(find.text('iCloud+'), findsOneWidget);
-  });
-
-  testWidgets('home_pull_to_refresh_falls_back_on_error_and_duplicates',
-      (tester) async {
+  testWidgets('home_pull_to_refresh_falls_back_on_error_and_duplicates', (
+    tester,
+  ) async {
     final repo = _CoreFakeRepository();
     final state = AppState(repository: repo);
     await state.loadInitial();
@@ -967,12 +967,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Track'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Could not update subscription'), findsOneWidget);
+    expect(
+      find.textContaining('Could not update subscription'),
+      findsOneWidget,
+    );
     ScaffoldMessenger.of(tester.element(find.byType(PlanScreen)))
         .clearSnackBars();
     await tester.pumpAndSettle();
 
-    await tester.pumpWidget(_wrap(TxnsScreen(key: UniqueKey(), appState: state)));
+    await tester.pumpWidget(
+      _wrap(TxnsScreen(key: UniqueKey(), appState: state)),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Export CSV'));
     await tester.pumpAndSettle();

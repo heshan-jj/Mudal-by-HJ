@@ -127,7 +127,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Use wallpaper colors'),
-                  subtitle: const Text('Follow Android dynamic color when available'),
+                  subtitle: const Text(
+                    'Follow Android dynamic color when available',
+                  ),
                   value: state.useDynamicColor,
                   onChanged: state.setUseDynamicColor,
                 ),
@@ -155,7 +157,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.sms_outlined, size: 18),
-                  label: Text(_scanning ? 'Scanning inbox...' : 'Scan SMS inbox'),
+                  label: Text(
+                    _scanning ? 'Scanning inbox...' : 'Scan SMS inbox',
+                  ),
                 ),
                 if (_permissionGranted == false) ...[
                   const SizedBox(height: 12),

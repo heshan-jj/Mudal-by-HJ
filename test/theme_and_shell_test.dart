@@ -18,17 +18,18 @@ class FakeMoneyRepository implements MoneyRepository {
     this.inboxMessages = const [],
     this.queuedMessages = const [],
     HomeSummaryDto? homeSummary,
-  })  : settings = Map<String, String>.from(initialSettings ?? const {}),
-        _homeSummary = homeSummary ??
-            const HomeSummaryDto(
-              netBalanceMinor: 2500000,
-              monthSpentMinor: 450000,
-              monthIncomeMinor: 18500000,
-              monthBudgetLimitMinor: 1000000,
-              pendingUnparsedCount: 2,
-              accounts: [],
-              recentTransactions: [],
-            );
+  }) : settings = Map<String, String>.from(initialSettings ?? const {}),
+       _homeSummary =
+           homeSummary ??
+           const HomeSummaryDto(
+             netBalanceMinor: 2500000,
+             monthSpentMinor: 450000,
+             monthIncomeMinor: 18500000,
+             monthBudgetLimitMinor: 1000000,
+             pendingUnparsedCount: 2,
+             accounts: [],
+             recentTransactions: [],
+           );
 
   final Map<String, String> settings;
   bool smsPermission;
@@ -68,13 +69,6 @@ class FakeMoneyRepository implements MoneyRepository {
   }
 
   @override
-  Future<List<RawSmsDto>> drainQueuedSms() async {
-    final drained = List<RawSmsDto>.from(queuedMessages);
-    queuedMessages = const [];
-    return drained;
-  }
-
-  @override
   Future<bool> saveCsvWithPicker(String filename, String content) async => true;
 
   @override
@@ -111,8 +105,7 @@ class FakeMoneyRepository implements MoneyRepository {
     required String direction,
     required List<SpanAssignmentDto> assignments,
     String? regexOverride,
-  }) =>
-      throw UnimplementedError();
+  }) => throw UnimplementedError();
 
   @override
   Future<TemplateSaveResultDto> saveTemplateAndBackfill({
@@ -122,8 +115,7 @@ class FakeMoneyRepository implements MoneyRepository {
     required String direction,
     required List<SpanAssignmentDto> assignments,
     String? regexOverride,
-  }) =>
-      throw UnimplementedError();
+  }) => throw UnimplementedError();
 
   @override
   Future<List<SmsTemplateDto>> listTemplates() async => const [];
@@ -229,40 +221,43 @@ class FakeMoneyRepository implements MoneyRepository {
 
 void main() {
   group('buildAppTheme', () {
-    test('uses exact Editorial M3 surface colors for Light, Dark, and OLED', () {
-      final light = buildAppTheme(
-        brightness: Brightness.light,
-        oled: false,
-        accent: AccentSeed.cobalt,
-      );
-      final dark = buildAppTheme(
-        brightness: Brightness.dark,
-        oled: false,
-        accent: AccentSeed.cobalt,
-      );
-      final oled = buildAppTheme(
-        brightness: Brightness.dark,
-        oled: true,
-        accent: AccentSeed.cobalt,
-      );
+    test(
+      'uses exact Editorial M3 surface colors for Light, Dark, and OLED',
+      () {
+        final light = buildAppTheme(
+          brightness: Brightness.light,
+          oled: false,
+          accent: AccentSeed.cobalt,
+        );
+        final dark = buildAppTheme(
+          brightness: Brightness.dark,
+          oled: false,
+          accent: AccentSeed.cobalt,
+        );
+        final oled = buildAppTheme(
+          brightness: Brightness.dark,
+          oled: true,
+          accent: AccentSeed.cobalt,
+        );
 
-      expect(light.scaffoldBackgroundColor, const Color(0xFFFAFAF8));
-      expect(light.colorScheme.surface, const Color(0xFFFFFFFF));
-      expect(light.dividerTheme.color, const Color(0xFFE4E4E7));
+        expect(light.scaffoldBackgroundColor, const Color(0xFFFAFAF8));
+        expect(light.colorScheme.surface, const Color(0xFFFFFFFF));
+        expect(light.dividerTheme.color, const Color(0xFFE4E4E7));
 
-      expect(dark.scaffoldBackgroundColor, const Color(0xFF121316));
-      expect(dark.colorScheme.surface, const Color(0xFF1A1C21));
-      expect(dark.dividerTheme.color, const Color(0xFF282B33));
+        expect(dark.scaffoldBackgroundColor, const Color(0xFF121316));
+        expect(dark.colorScheme.surface, const Color(0xFF1A1C21));
+        expect(dark.dividerTheme.color, const Color(0xFF282B33));
 
-      expect(oled.scaffoldBackgroundColor, const Color(0xFF0A0A0B));
-      expect(oled.colorScheme.surface, const Color(0xFF121215));
-      expect(oled.dividerTheme.color, const Color(0xFF1E1E24));
+        expect(oled.scaffoldBackgroundColor, const Color(0xFF0A0A0B));
+        expect(oled.colorScheme.surface, const Color(0xFF121215));
+        expect(oled.dividerTheme.color, const Color(0xFF1E1E24));
 
-      expect(light.useMaterial3, isTrue);
-      expect(light.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
-      expect(dark.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
-      expect(oled.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
-    });
+        expect(light.useMaterial3, isTrue);
+        expect(light.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
+        expect(dark.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
+        expect(oled.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
+      },
+    );
 
     test('all 5 accent seeds produce distinct primary colors', () {
       final primaries = AccentSeed.values
@@ -302,9 +297,7 @@ void main() {
             oled: false,
             accent: AccentSeed.cobalt,
           ),
-          home: const Scaffold(
-            body: MoneyText(345005),
-          ),
+          home: const Scaffold(body: MoneyText(345005)),
         ),
       );
 
@@ -318,37 +311,40 @@ void main() {
   });
 
   group('AppState', () {
-    test('loads and persists theme settings and onboarding completion', () async {
-      final repo = FakeMoneyRepository(
-        initialSettings: {
-          'theme_mode': '"oled"',
-          'accent_seed': '"emerald"',
-          'use_dynamic_color': 'true',
-          'onboarding_done': 'false',
-        },
-      );
-      final state = AppState(repository: repo);
-      await state.loadInitial();
+    test(
+      'loads and persists theme settings and onboarding completion',
+      () async {
+        final repo = FakeMoneyRepository(
+          initialSettings: {
+            'theme_mode': '"oled"',
+            'accent_seed': '"emerald"',
+            'use_dynamic_color': 'true',
+            'onboarding_done': 'false',
+          },
+        );
+        final state = AppState(repository: repo);
+        await state.loadInitial();
 
-      expect(state.themeMode, AppThemeMode.oled);
-      expect(state.accentSeed, AccentSeed.emerald);
-      expect(state.useDynamicColor, isTrue);
-      expect(state.onboardingDone, isFalse);
-      expect(state.homeSummary?.netBalanceMinor, 2500000);
+        expect(state.themeMode, AppThemeMode.oled);
+        expect(state.accentSeed, AccentSeed.emerald);
+        expect(state.useDynamicColor, isTrue);
+        expect(state.onboardingDone, isFalse);
+        expect(state.homeSummary?.netBalanceMinor, 2500000);
 
-      await state.setThemeMode(AppThemeMode.light);
-      await state.setAccentSeed(AccentSeed.rose);
-      await state.setUseDynamicColor(false);
-      state.toggleBalanceMask();
-      await state.completeOnboarding();
+        await state.setThemeMode(AppThemeMode.light);
+        await state.setAccentSeed(AccentSeed.rose);
+        await state.setUseDynamicColor(false);
+        state.toggleBalanceMask();
+        await state.completeOnboarding();
 
-      expect(repo.settings['theme_mode'], '"light"');
-      expect(repo.settings['accent_seed'], '"rose"');
-      expect(repo.settings['use_dynamic_color'], 'false');
-      expect(repo.settings['onboarding_done'], 'true');
-      expect(state.balanceMasked, isTrue);
-      expect(state.onboardingDone, isTrue);
-    });
+        expect(repo.settings['theme_mode'], '"light"');
+        expect(repo.settings['accent_seed'], '"rose"');
+        expect(repo.settings['use_dynamic_color'], 'false');
+        expect(repo.settings['onboarding_done'], 'true');
+        expect(state.balanceMasked, isTrue);
+        expect(state.onboardingDone, isTrue);
+      },
+    );
 
     test('scans inbox and drains queued SMS into Rust ingest', () async {
       final repo = FakeMoneyRepository(
@@ -449,43 +445,46 @@ void main() {
           .setMockMethodCallHandler(channel, null);
     });
 
-    test('maps valid bridge rows and throws FormatException on malformed row', () async {
-      var malformed = false;
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (call) async {
-        if (call.method == 'drainQueuedSms') {
-          if (!malformed) {
-            return <Map<String, dynamic>>[
-              {
-                'sender': 'COMBANK',
-                'body': 'Debited Rs. 500.00',
-                'receivedAtMs': 1743465600000,
-              },
-            ];
-          }
-          return <Map<String, dynamic>>[
-            {
-              'sender': 'COMBANK',
-              'body': 'Debited Rs. 500.00',
-              'date': 1743465600000, // wrong key
-            },
-          ];
-        }
-        return null;
-      });
+    test(
+      'maps valid bridge rows and throws FormatException on malformed row',
+      () async {
+        var malformed = false;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+              if (call.method == 'peekQueuedSms') {
+                if (!malformed) {
+                  return <Map<String, dynamic>>[
+                    {
+                      'sender': 'COMBANK',
+                      'body': 'Debited Rs. 500.00',
+                      'receivedAtMs': 1743465600000,
+                    },
+                  ];
+                }
+                return <Map<String, dynamic>>[
+                  {
+                    'sender': 'COMBANK',
+                    'body': 'Debited Rs. 500.00',
+                    'date': 1743465600000, // wrong key
+                  },
+                ];
+              }
+              return null;
+            });
 
-      final repo = RustMoneyRepository();
-      final valid = await repo.drainQueuedSms();
-      expect(valid.single.sender, 'COMBANK');
-      expect(valid.single.body, 'Debited Rs. 500.00');
-      expect(valid.single.receivedAtMs, 1743465600000);
+        final repo = RustMoneyRepository();
+        final valid = await repo.peekQueuedSms();
+        expect(valid.single.sender, 'COMBANK');
+        expect(valid.single.body, 'Debited Rs. 500.00');
+        expect(valid.single.receivedAtMs, 1743465600000);
 
-      malformed = true;
-      await expectLater(
-        repo.drainQueuedSms(),
-        throwsA(isA<FormatException>()),
-      );
-    });
+        malformed = true;
+        await expectLater(
+          repo.peekQueuedSms(),
+          throwsA(isA<FormatException>()),
+        );
+      },
+    );
   });
 
   group('HomeShell', () {
@@ -526,10 +525,12 @@ void main() {
 
       expect(find.byType(NavigationDestination), findsNWidgets(4));
       final navBarBox = tester.widget<DecoratedBox>(
-        find.ancestor(
-          of: find.byType(NavigationBar),
-          matching: find.byType(DecoratedBox),
-        ).first,
+        find
+            .ancestor(
+              of: find.byType(NavigationBar),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
       );
       expect(navBarBox.position, DecorationPosition.foreground);
       expect(find.text('Home'), findsOneWidget);
@@ -638,7 +639,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(onboardingRepo.ingestedBatches, isEmpty);
 
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         await tester.pumpAndSettle();
         expect(onboardingRepo.ingestedBatches, isEmpty);
 
@@ -669,7 +672,9 @@ void main() {
             receivedAtMs: 3000,
           ),
         ];
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
         await tester.pumpAndSettle();
         expect(readyRepo.ingestedBatches.length, 2);
         expect(readyRepo.ingestedBatches.last.single.receivedAtMs, 3000);
@@ -686,9 +691,6 @@ class _GatedIngestRepository extends FakeMoneyRepository {
 
   @override
   Future<List<RawSmsDto>> peekQueuedSms() => onDrain();
-
-  @override
-  Future<List<RawSmsDto>> drainQueuedSms() => onDrain();
 
   @override
   Future<List<RawSmsDto>> readInboxSms({int sinceMs = 0}) => onRead();

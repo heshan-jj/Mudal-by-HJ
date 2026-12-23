@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
-import '../transactions/tx_editor_sheet.dart';
+import '../../theme/formatters.dart';
 import 'accounts_screen.dart';
 import 'appearance_screen.dart';
 import 'auto_rules_screen.dart';
@@ -101,8 +101,9 @@ class _RulesScreenState extends State<RulesScreen> {
         widget.appState.repository.getSettings(),
       ]);
       if (!mounted || seq != _countsSeq) return;
-      final ignoredSenders =
-          _decodeIgnoredSenders(results[3] as List<SettingEntryDto>);
+      final ignoredSenders = _decodeIgnoredSenders(
+        results[3] as List<SettingEntryDto>,
+      );
       setState(() {
         _unparsedCount = (results[0] as List<UnparsedSmsDto>).length;
         _templateCount = (results[1] as List<SmsTemplateDto>).length;
@@ -115,9 +116,8 @@ class _RulesScreenState extends State<RulesScreen> {
   }
 
   Future<void> _pushAndRefresh(Widget screen) async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => screen),
-    );
+    await Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => screen));
     await _loadCounts();
   }
 
@@ -146,7 +146,9 @@ class _RulesScreenState extends State<RulesScreen> {
           children: [
             Row(
               children: [
-                Expanded(child: Text('Rules', style: theme.textTheme.titleLarge)),
+                Expanded(
+                  child: Text('Rules', style: theme.textTheme.titleLarge),
+                ),
                 TextButton.icon(
                   onPressed: () async {
                     final saved = await promptPasteSampleSms(
@@ -206,10 +208,12 @@ class _RulesScreenState extends State<RulesScreen> {
               icon: Icons.block_outlined,
               title: 'Ignored Senders',
               subtitle: 'Blocked SMS senders you can restore',
-              trailingText:
-                  _ignoredSenderCount > 0 ? '$_ignoredSenderCount' : null,
-              onTap: () =>
-                  _pushAndRefresh(_IgnoredSendersScreen(appState: widget.appState)),
+              trailingText: _ignoredSenderCount > 0
+                  ? '$_ignoredSenderCount'
+                  : null,
+              onTap: () => _pushAndRefresh(
+                _IgnoredSendersScreen(appState: widget.appState),
+              ),
             ),
             const Divider(),
             _RulesNavRow(
@@ -287,8 +291,7 @@ class _RulesNavRow extends StatelessWidget {
             ),
             if (trailingBadge != null)
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: highlightBadge
                       ? scheme.primary.withValues(alpha: 0.16)
@@ -366,7 +369,10 @@ class _UnparsedSmsScreenState extends State<_UnparsedSmsScreen> {
     }
   }
 
-  Future<void> _ignore(UnparsedSmsDto item, {required bool ignoreSender}) async {
+  Future<void> _ignore(
+    UnparsedSmsDto item, {
+    required bool ignoreSender,
+  }) async {
     if (ignoreSender) {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -392,15 +398,16 @@ class _UnparsedSmsScreenState extends State<_UnparsedSmsScreen> {
       if (confirmed != true || !mounted) return;
     }
     try {
-      await widget.appState.repository
-          .ignoreUnparsed(item.id, ignoreSender: ignoreSender);
+      await widget.appState.repository.ignoreUnparsed(
+        item.id,
+        ignoreSender: ignoreSender,
+      );
       await widget.appState.refreshAll();
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('Action failed: $e')),
-      );
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text('Action failed: $e')));
     }
   }
 
@@ -417,8 +424,10 @@ class _UnparsedSmsScreenState extends State<_UnparsedSmsScreen> {
   }
 
   Future<void> _pasteSample() async {
-    final saved =
-        await promptPasteSampleSms(context, appState: widget.appState);
+    final saved = await promptPasteSampleSms(
+      context,
+      appState: widget.appState,
+    );
     if (saved != null) {
       await _load();
     }
@@ -443,112 +452,113 @@ class _UnparsedSmsScreenState extends State<_UnparsedSmsScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      _error!,
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  _error!,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.error,
+                  ),
+                ),
+              ),
+            )
+          : _items.isEmpty
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'No pending unparsed SMS.',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Paste a sample bank SMS to teach a new format anytime.',
+                      textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.error,
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
-                  ),
-                )
-              : _items.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
+                  ],
+                ),
+              ),
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+              itemCount: _items.length,
+              separatorBuilder: (_, _) => const Divider(),
+              itemBuilder: (context, index) {
+                final item = _items[index];
+                return InkWell(
+                  onTap: () => _teach(item),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
                           children: [
-                            Text(
-                              'No pending unparsed SMS.',
-                              style: theme.textTheme.titleMedium,
+                            Expanded(
+                              child: Text(
+                                item.sender,
+                                style: theme.textTheme.titleMedium,
+                              ),
                             ),
-                            const SizedBox(height: 8),
                             Text(
-                              'Paste a sample bank SMS to teach a new format anytime.',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyMedium?.copyWith(
+                              formatRelativeTime(item.receivedAtMs),
+                              style: theme.textTheme.bodySmall?.copyWith(
                                 color: scheme.onSurfaceVariant,
                               ),
                             ),
                           ],
                         ),
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-                      itemCount: _items.length,
-                      separatorBuilder: (_, _) => const Divider(),
-                      itemBuilder: (context, index) {
-                        final item = _items[index];
-                        return InkWell(
-                          onTap: () => _teach(item),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        item.sender,
-                                        style: theme.textTheme.titleMedium,
-                                      ),
-                                    ),
-                                    Text(
-                                      formatRelativeTime(item.receivedAtMs),
-                                      style: theme.textTheme.bodySmall?.copyWith(
-                                        color: scheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  item.body,
-                                  maxLines: 3,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                Row(
-                                  children: [
-                                    TextButton(
-                                      key: Key('ignore_unparsed_${item.id}'),
-                                      onPressed: () =>
-                                          _ignore(item, ignoreSender: false),
-                                      child: const Text('Ignore'),
-                                    ),
-                                    TextButton(
-                                      key: Key('ignore_sender_${item.id}'),
-                                      onPressed: () =>
-                                          _ignore(item, ignoreSender: true),
-                                      child: const Text('Ignore Sender'),
-                                    ),
-                                    const Spacer(),
-                                    Text(
-                                      'Teach',
-                                      style: theme.textTheme.labelLarge
-                                          ?.copyWith(color: scheme.primary),
-                                    ),
-                                    Icon(
-                                      Icons.chevron_right_rounded,
-                                      size: 18,
-                                      color: scheme.primary,
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
+                        const SizedBox(height: 6),
+                        Text(
+                          item.body,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
                           ),
-                        );
-                      },
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            TextButton(
+                              key: Key('ignore_unparsed_${item.id}'),
+                              onPressed: () =>
+                                  _ignore(item, ignoreSender: false),
+                              child: const Text('Ignore'),
+                            ),
+                            TextButton(
+                              key: Key('ignore_sender_${item.id}'),
+                              onPressed: () =>
+                                  _ignore(item, ignoreSender: true),
+                              child: const Text('Ignore Sender'),
+                            ),
+                            const Spacer(),
+                            Text(
+                              'Teach',
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: scheme.primary,
+                              ),
+                            ),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 18,
+                              color: scheme.primary,
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
+                  ),
+                );
+              },
+            ),
     );
   }
 }
@@ -613,15 +623,17 @@ class _IgnoredSendersScreenState extends State<_IgnoredSendersScreen> {
   Future<void> _remove(String sender) async {
     final updated = _senders.where((s) => s != sender).toList();
     try {
-      await widget.appState.repository
-          .setSetting('ignored_senders', jsonEncode(updated));
+      await widget.appState.repository.setSetting(
+        'ignored_senders',
+        jsonEncode(updated),
+      );
       if (!mounted) return;
       setState(() => _senders = updated);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('Could not restore sender: $e')),
-      );
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text('Could not restore sender: $e')));
     }
   }
 
@@ -635,55 +647,52 @@ class _IgnoredSendersScreenState extends State<_IgnoredSendersScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      _error!,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.error,
-                      ),
-                    ),
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  _error!,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.error,
                   ),
-                )
-              : _senders.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          'No ignored senders.',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
+                ),
+              ),
+            )
+          : _senders.isEmpty
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  'No ignored senders.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+              itemCount: _senders.length,
+              separatorBuilder: (_, _) => const Divider(),
+              itemBuilder: (context, index) {
+                final sender = _senders[index];
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(sender, style: theme.textTheme.titleMedium),
                       ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-                      itemCount: _senders.length,
-                      separatorBuilder: (_, _) => const Divider(),
-                      itemBuilder: (context, index) {
-                        final sender = _senders[index];
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  sender,
-                                  style: theme.textTheme.titleMedium,
-                                ),
-                              ),
-                              TextButton(
-                                key: Key('unignore_sender_$sender'),
-                                onPressed: () => _remove(sender),
-                                child: const Text('Un-ignore'),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
+                      TextButton(
+                        key: Key('unignore_sender_$sender'),
+                        onPressed: () => _remove(sender),
+                        child: const Text('Un-ignore'),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
     );
   }
 }

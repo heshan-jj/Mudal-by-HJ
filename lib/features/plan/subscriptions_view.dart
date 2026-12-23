@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/formatters.dart';
 import '../../theme/money_text.dart';
-import '../transactions/tx_editor_sheet.dart';
 
 /// Recurring subscriptions tracker with auto-detected candidates and in-app renewal cues.
 class SubscriptionsView extends StatefulWidget {
@@ -100,9 +100,8 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Detection failed: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Detection failed: $e')));
     } finally {
       if (mounted) setState(() => _refreshing = false);
     }
@@ -143,8 +142,9 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
       listenable: widget.appState,
       builder: (context, _) {
         final masked = widget.appState.balanceMasked;
-        final candidates =
-            _items.where((s) => s.status == 'candidate').toList();
+        final candidates = _items
+            .where((s) => s.status == 'candidate')
+            .toList();
         final tracked = _items
             .where((s) => s.status == 'active' || s.status == 'paused')
             .toList();
@@ -207,10 +207,7 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
                   const SizedBox(height: 20),
                   const Divider(),
                   const SizedBox(height: 14),
-                  Text(
-                    'Auto-detected',
-                    style: theme.textTheme.titleMedium,
-                  ),
+                  Text('Auto-detected', style: theme.textTheme.titleMedium),
                   const SizedBox(height: 6),
                   for (var i = 0; i < candidates.length; i++) ...[
                     if (i > 0) const Divider(),
@@ -218,7 +215,8 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
                       sub: candidates[i],
                       masked: masked,
                       onTrack: () => _setStatus(candidates[i].id, 'active'),
-                      onDismiss: () => _setStatus(candidates[i].id, 'dismissed'),
+                      onDismiss: () =>
+                          _setStatus(candidates[i].id, 'dismissed'),
                     ),
                   ],
                 ],
@@ -309,10 +307,7 @@ class _CandidateRow extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              TextButton(
-                onPressed: onDismiss,
-                child: const Text('Dismiss'),
-              ),
+              TextButton(onPressed: onDismiss, child: const Text('Dismiss')),
               const SizedBox(width: 8),
               FilledButton.tonal(
                 onPressed: onTrack,
@@ -401,12 +396,12 @@ class _TrackedSubRow extends StatelessWidget {
 }
 
 String _cadenceLabel(String cadence) => switch (cadence) {
-      'weekly' => 'Weekly',
-      'monthly' => 'Monthly',
-      'quarterly' => 'Quarterly',
-      'yearly' => 'Yearly',
-      _ => cadence,
-    };
+  'weekly' => 'Weekly',
+  'monthly' => 'Monthly',
+  'quarterly' => 'Quarterly',
+  'yearly' => 'Yearly',
+  _ => cadence,
+};
 
 String? _renewalLabel(int? nextDueAtMs) {
   if (nextDueAtMs == null) return null;
@@ -522,7 +517,9 @@ class _SubscriptionEditorSheetState extends State<_SubscriptionEditorSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final accounts = widget.appState.accounts.where((a) => !a.isArchived).toList();
+    final accounts = widget.appState.accounts
+        .where((a) => !a.isArchived)
+        .toList();
     final selectedAccountId = _accountId;
     final accountItems = <DropdownMenuItem<int?>>[
       const DropdownMenuItem<int?>(value: null, child: Text('Any')),

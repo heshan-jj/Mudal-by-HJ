@@ -43,30 +43,30 @@ class _RulesFakeRepository implements MoneyRepository {
     List<AccountDto>? accounts,
     List<CategoryDto>? categories,
     AutoGuessDto? guess,
-  })  : unparsed = List.of(unparsed ?? _defaultUnparsed),
-        templates = List.of(templates ?? _defaultTemplates),
-        rules = List.of(rules ?? _defaultRules),
-        accounts = List.of(accounts ?? _defaultAccounts),
-        categories = List.of(categories ?? _defaultCategories),
-        guess = guess ?? _defaultGuess();
+  }) : unparsed = List.of(unparsed ?? _defaultUnparsed),
+       templates = List.of(templates ?? _defaultTemplates),
+       rules = List.of(rules ?? _defaultRules),
+       accounts = List.of(accounts ?? _defaultAccounts),
+       categories = List.of(categories ?? _defaultCategories),
+       guess = guess ?? _defaultGuess();
 
   static const sampleSender = 'COMBANK';
   static const sampleBody =
       'Paid Rs. 2,450.00 at KEELLS COLOMBO using **4821 Bal Rs. 15,000.00';
 
   static AutoGuessDto _defaultGuess() => AutoGuessDto(
-        sender: sampleSender,
-        body: sampleBody,
-        tokens: _tokenize(sampleBody),
-        direction: 'expense',
-        assignments: [
-          _spanFor(sampleBody, 'Rs. 2,450.00', 'amount'),
-          _spanFor(sampleBody, 'KEELLS', 'merchant'),
-          _spanFor(sampleBody, '**4821', 'account'),
-          _spanFor(sampleBody, 'Rs. 15,000.00', 'balance'),
-        ],
-        matchCount: 3,
-      );
+    sender: sampleSender,
+    body: sampleBody,
+    tokens: _tokenize(sampleBody),
+    direction: 'expense',
+    assignments: [
+      _spanFor(sampleBody, 'Rs. 2,450.00', 'amount'),
+      _spanFor(sampleBody, 'KEELLS', 'merchant'),
+      _spanFor(sampleBody, '**4821', 'account'),
+      _spanFor(sampleBody, 'Rs. 15,000.00', 'balance'),
+    ],
+    matchCount: 3,
+  );
 
   static const _defaultUnparsed = <UnparsedSmsDto>[
     UnparsedSmsDto(
@@ -163,7 +163,7 @@ class _RulesFakeRepository implements MoneyRepository {
   final List<(int, bool)> ignoredCalls = [];
   final List<(String, List<SpanAssignmentDto>, String?)> previewCalls = [];
   final List<(String, String, String, List<SpanAssignmentDto>, String?)>
-      saveTemplateCalls = [];
+  saveTemplateCalls = [];
   final List<(int, bool)> toggledTemplates = [];
   final List<int> deletedTemplates = [];
   final List<RuleUpsertDto> upsertedRules = [];
@@ -185,9 +185,6 @@ class _RulesFakeRepository implements MoneyRepository {
 
   @override
   Future<void> ackQueuedSms(int count) async {}
-
-  @override
-  Future<List<RawSmsDto>> drainQueuedSms() async => const [];
 
   @override
   Future<bool> saveCsvWithPicker(String filename, String content) async => true;
@@ -237,10 +234,17 @@ class _RulesFakeRepository implements MoneyRepository {
     required List<SpanAssignmentDto> assignments,
     String? regexOverride,
   }) async {
-    saveTemplateCalls.add(
-      (name, senderPattern, direction, List.of(assignments), regexOverride),
+    saveTemplateCalls.add((
+      name,
+      senderPattern,
+      direction,
+      List.of(assignments),
+      regexOverride,
+    ));
+    return TemplateSaveResultDto(
+      templateId: 99,
+      backfilledCount: previewResult,
     );
-    return TemplateSaveResultDto(templateId: 99, backfilledCount: previewResult);
   }
 
   @override
@@ -277,19 +281,19 @@ class _RulesFakeRepository implements MoneyRepository {
 
   @override
   Future<HomeSummaryDto> getHomeSummary(int nowMs) async => HomeSummaryDto(
-        netBalanceMinor: 22500000,
-        monthSpentMinor: 0,
-        monthIncomeMinor: 0,
-        pendingUnparsedCount: unparsed.length,
-        accounts: accounts,
-        recentTransactions: const [],
-      );
+    netBalanceMinor: 22500000,
+    monthSpentMinor: 0,
+    monthIncomeMinor: 0,
+    pendingUnparsedCount: unparsed.length,
+    accounts: accounts,
+    recentTransactions: const [],
+  );
 
   @override
   Future<List<AccountDto>> listAccounts({bool includeArchived = false}) async =>
       includeArchived
-          ? accounts
-          : accounts.where((a) => !a.isArchived).toList();
+      ? accounts
+      : accounts.where((a) => !a.isArchived).toList();
 
   @override
   Future<int> upsertAccount(AccountUpsertDto input) async {
@@ -401,99 +405,105 @@ Widget _wrap(Widget child) {
 
 void main() {
   testWidgets(
-      'sms_builder_renders_autoguess_tap_to_fix_updates_preview_and_saves',
-      (tester) async {
+    'sms_builder_renders_autoguess_tap_to_fix_updates_preview_and_saves',
+    (tester) async {
+      final repo = _RulesFakeRepository();
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      await tester.pumpWidget(
+        _wrap(
+          SmsBuilderScreen(
+            appState: state,
+            sender: _RulesFakeRepository.sampleSender,
+            body: _RulesFakeRepository.sampleBody,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Teach COMBANK'), findsOneWidget);
+      expect(find.text('3 matches'), findsOneWidget);
+      expect(find.text('Amount'), findsOneWidget);
+      expect(find.text('Rs. 2,450.00'), findsOneWidget);
+      expect(find.text('Merchant'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('field_row_merchant')),
+          matching: find.text('KEELLS'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Account'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('field_row_account')),
+          matching: find.text('**4821'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Balance after'), findsOneWidget);
+      expect(find.text('Rs. 15,000.00'), findsOneWidget);
+
+      // Inline colored spans are rendered inside the SMS preview box.
+      final tokenBox = find.byKey(const Key('sms_token_box'));
+      expect(
+        find.descendant(of: tokenBox, matching: find.text('KEELLS')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: tokenBox, matching: find.text('COLOMBO')),
+        findsOneWidget,
+      );
+
+      // Tap Merchant row to activate tap-to-tag token picker.
+      await tester.tap(find.byKey(const Key('field_row_merchant')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Tap a token'), findsOneWidget);
+
+      // Tap COLOMBO token to replace Merchant span and trigger preview.
+      repo.previewResult = 5;
+      await tester.tap(
+        find.descendant(of: tokenBox, matching: find.text('COLOMBO')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('5 matches'), findsOneWidget);
+      expect(repo.previewCalls, isNotEmpty);
+      final updatedMerchant = repo.previewCalls.last.$2.firstWhere(
+        (a) => a.role == 'merchant',
+      );
+      final sliced = utf8.decode(
+        utf8
+            .encode(_RulesFakeRepository.sampleBody)
+            .sublist(updatedMerchant.start, updatedMerchant.end),
+      );
+      expect(sliced, 'COLOMBO');
+
+      // Save & scan sends updated assignments.
+      await tester.tap(find.text('Looks Right — Save & Scan'));
+      await tester.pumpAndSettle();
+
+      expect(repo.saveTemplateCalls.length, 1);
+      final savedAssignments = repo.saveTemplateCalls.single.$4;
+      final savedMerchant = savedAssignments.firstWhere(
+        (a) => a.role == 'merchant',
+      );
+      expect(savedMerchant, updatedMerchant);
+    },
+  );
+
+  testWidgets('rules_screen_navigates_to_appearance_and_updates_theme', (
+    tester,
+  ) async {
     final repo = _RulesFakeRepository();
     final state = AppState(repository: repo);
     await state.loadInitial();
 
     await tester.pumpWidget(
-      _wrap(
-        SmsBuilderScreen(
-          appState: state,
-          sender: _RulesFakeRepository.sampleSender,
-          body: _RulesFakeRepository.sampleBody,
-        ),
-      ),
+      _wrap(Scaffold(body: RulesScreen(appState: state))),
     );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Teach COMBANK'), findsOneWidget);
-    expect(find.text('3 matches'), findsOneWidget);
-    expect(find.text('Amount'), findsOneWidget);
-    expect(find.text('Rs. 2,450.00'), findsOneWidget);
-    expect(find.text('Merchant'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('field_row_merchant')),
-        matching: find.text('KEELLS'),
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('Account'), findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('field_row_account')),
-        matching: find.text('**4821'),
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('Balance after'), findsOneWidget);
-    expect(find.text('Rs. 15,000.00'), findsOneWidget);
-
-    // Inline colored spans are rendered inside the SMS preview box.
-    final tokenBox = find.byKey(const Key('sms_token_box'));
-    expect(
-      find.descendant(of: tokenBox, matching: find.text('KEELLS')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: tokenBox, matching: find.text('COLOMBO')),
-      findsOneWidget,
-    );
-
-    // Tap Merchant row to activate tap-to-tag token picker.
-    await tester.tap(find.byKey(const Key('field_row_merchant')));
-    await tester.pumpAndSettle();
-
-    expect(find.textContaining('Tap a token'), findsOneWidget);
-
-    // Tap COLOMBO token to replace Merchant span and trigger preview.
-    repo.previewResult = 5;
-    await tester.tap(
-      find.descendant(of: tokenBox, matching: find.text('COLOMBO')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('5 matches'), findsOneWidget);
-    expect(repo.previewCalls, isNotEmpty);
-    final updatedMerchant = repo.previewCalls.last.$2
-        .firstWhere((a) => a.role == 'merchant');
-    final sliced = utf8.decode(
-      utf8
-          .encode(_RulesFakeRepository.sampleBody)
-          .sublist(updatedMerchant.start, updatedMerchant.end),
-    );
-    expect(sliced, 'COLOMBO');
-
-    // Save & scan sends updated assignments.
-    await tester.tap(find.text('Looks Right — Save & Scan'));
-    await tester.pumpAndSettle();
-
-    expect(repo.saveTemplateCalls.length, 1);
-    final savedAssignments = repo.saveTemplateCalls.single.$4;
-    final savedMerchant =
-        savedAssignments.firstWhere((a) => a.role == 'merchant');
-    expect(savedMerchant, updatedMerchant);
-  });
-
-  testWidgets('rules_screen_navigates_to_appearance_and_updates_theme',
-      (tester) async {
-    final repo = _RulesFakeRepository();
-    final state = AppState(repository: repo);
-    await state.loadInitial();
-
-    await tester.pumpWidget(_wrap(Scaffold(body: RulesScreen(appState: state))));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Appearance'));
@@ -515,19 +525,19 @@ void main() {
     await tester.tap(find.text('Use wallpaper colors'));
     await tester.pumpAndSettle();
     expect(state.useDynamicColor, isTrue);
-    expect(
-      find.textContaining('Wallpaper colors override'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Wallpaper colors override'), findsOneWidget);
   });
 
-  testWidgets('rules_screen_navigates_to_accounts_and_merges_accounts',
-      (tester) async {
+  testWidgets('rules_screen_navigates_to_accounts_and_merges_accounts', (
+    tester,
+  ) async {
     final repo = _RulesFakeRepository();
     final state = AppState(repository: repo);
     await state.loadInitial();
 
-    await tester.pumpWidget(_wrap(Scaffold(body: RulesScreen(appState: state))));
+    await tester.pumpWidget(
+      _wrap(Scaffold(body: RulesScreen(appState: state))),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Bank Accounts'));
@@ -546,8 +556,9 @@ void main() {
     expect(repo.mergeCalls, [(1, 2)]);
   });
 
-  testWidgets('rules_screen_formats_rules_and_unparsed_queue_actions',
-      (tester) async {
+  testWidgets('rules_screen_formats_rules_and_unparsed_queue_actions', (
+    tester,
+  ) async {
     final repo = _RulesFakeRepository();
     final state = AppState(repository: repo);
     await state.loadInitial();
@@ -606,70 +617,78 @@ void main() {
     expect(find.byType(SmsBuilderScreen), findsOneWidget);
   });
 
-  testWidgets('rules_screen_updates_counts_when_app_state_home_summary_changes',
-      (tester) async {
-    final repo = _RulesFakeRepository();
-    final state = AppState(repository: repo);
-    await state.loadInitial();
+  testWidgets(
+    'rules_screen_updates_counts_when_app_state_home_summary_changes',
+    (tester) async {
+      final repo = _RulesFakeRepository();
+      final state = AppState(repository: repo);
+      await state.loadInitial();
 
-    await tester.pumpWidget(_wrap(Scaffold(body: RulesScreen(appState: state))));
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        _wrap(Scaffold(body: RulesScreen(appState: state))),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('2'), findsNWidgets(3)); // unparsed=2, templates=2, accounts=2
+      expect(
+        find.text('2'),
+        findsNWidgets(3),
+      ); // unparsed=2, templates=2, accounts=2
 
-    // Simulate background sync adding an unparsed SMS, template, and rule.
-    repo.unparsed.add(
-      const UnparsedSmsDto(
-        id: 3,
-        sender: 'SAMP',
-        body: 'Paid Rs. 999.00 at Shop',
-        receivedAtMs: 1743465800000,
-        status: 'pending',
-      ),
-    );
-    repo.templates.add(
-      const SmsTemplateDto(
-        id: 12,
-        senderPattern: 'SAMP',
-        name: 'Sampath Custom',
-        direction: 'expense',
-        anchorsJson: '[]',
-        priority: 50,
-        isBuiltin: false,
-        isEnabled: true,
-        sampleBody: 'Paid Rs. 999.00 at Shop',
-      ),
-    );
-    repo.rules.add(
-      const RuleDto(
-        id: 21,
-        name: 'Sampath Rule',
-        matchField: 'sender',
-        matchPattern: 'SAMP',
-        addLabels: [],
-        priority: 40,
-        isEnabled: true,
-      ),
-    );
-
-    await state.refreshAll();
-    await tester.pumpAndSettle();
-
-    expect(find.text('3'), findsNWidgets(2)); // unparsed=3, templates=3
-    expect(
-      find.descendant(
-        of: find.ancestor(
-          of: find.text('Auto-Rules'),
-          matching: find.byType(InkWell),
+      // Simulate background sync adding an unparsed SMS, template, and rule.
+      repo.unparsed.add(
+        const UnparsedSmsDto(
+          id: 3,
+          sender: 'SAMP',
+          body: 'Paid Rs. 999.00 at Shop',
+          receivedAtMs: 1743465800000,
+          status: 'pending',
         ),
-        matching: find.text('2'),
-      ),
-      findsOneWidget,
-    );
-  });
+      );
+      repo.templates.add(
+        const SmsTemplateDto(
+          id: 12,
+          senderPattern: 'SAMP',
+          name: 'Sampath Custom',
+          direction: 'expense',
+          anchorsJson: '[]',
+          priority: 50,
+          isBuiltin: false,
+          isEnabled: true,
+          sampleBody: 'Paid Rs. 999.00 at Shop',
+        ),
+      );
+      repo.rules.add(
+        const RuleDto(
+          id: 21,
+          name: 'Sampath Rule',
+          matchField: 'sender',
+          matchPattern: 'SAMP',
+          addLabels: [],
+          priority: 40,
+          isEnabled: true,
+        ),
+      );
 
-  testWidgets('merged_account_shows_badge_and_cannot_open_editor',
-      (tester) async {
+      await state.refreshAll();
+      await tester.pumpAndSettle();
+
+      expect(find.text('3'), findsNWidgets(2)); // unparsed=3, templates=3
+      expect(
+        find.descendant(
+          of: find.ancestor(
+            of: find.text('Auto-Rules'),
+            matching: find.byType(InkWell),
+          ),
+          matching: find.text('2'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('merged_account_shows_badge_and_cannot_open_editor', (
+    tester,
+  ) async {
     final repo = _RulesFakeRepository(
       accounts: const [
         AccountDto(
@@ -703,14 +722,17 @@ void main() {
     expect(find.text('Edit account'), findsNothing);
   });
 
-  testWidgets('ignore_sender_confirms_and_ignored_senders_screen_restores',
-      (tester) async {
+  testWidgets('ignore_sender_confirms_and_ignored_senders_screen_restores', (
+    tester,
+  ) async {
     final repo = _RulesFakeRepository();
     repo.settings['ignored_senders'] = '["OLD_SPAM"]';
     final state = AppState(repository: repo);
     await state.loadInitial();
 
-    await tester.pumpWidget(_wrap(Scaffold(body: RulesScreen(appState: state))));
+    await tester.pumpWidget(
+      _wrap(Scaffold(body: RulesScreen(appState: state))),
+    );
     await tester.pumpAndSettle();
 
     // Confirm dialog guards Ignore Sender.
@@ -742,46 +764,48 @@ void main() {
     expect(repo.settings['ignored_senders'], '[]');
   });
 
-  testWidgets('sms_builder_pops_cleanly_even_if_refresh_all_throws_after_save',
-      (tester) async {
-    final repo = _RulesFakeRepository();
-    final state = _ThrowingRefreshAppState(repository: repo);
-    await state.loadInitial();
+  testWidgets(
+    'sms_builder_pops_cleanly_even_if_refresh_all_throws_after_save',
+    (tester) async {
+      final repo = _RulesFakeRepository();
+      final state = _ThrowingRefreshAppState(repository: repo);
+      await state.loadInitial();
 
-    await tester.pumpWidget(
-      _wrap(
-        Scaffold(
-          body: Builder(
-            builder: (context) => FilledButton(
-              onPressed: () => SmsBuilderScreen.open(
-                context,
-                appState: state,
-                sender: _RulesFakeRepository.sampleSender,
-                body: _RulesFakeRepository.sampleBody,
+      await tester.pumpWidget(
+        _wrap(
+          Scaffold(
+            body: Builder(
+              builder: (context) => FilledButton(
+                onPressed: () => SmsBuilderScreen.open(
+                  context,
+                  appState: state,
+                  sender: _RulesFakeRepository.sampleSender,
+                  body: _RulesFakeRepository.sampleBody,
+                ),
+                child: const Text('Open Builder'),
               ),
-              child: const Text('Open Builder'),
             ),
           ),
         ),
-      ),
-    );
+      );
 
-    await tester.tap(find.text('Open Builder'));
-    await tester.pumpAndSettle();
-    expect(find.byType(SmsBuilderScreen), findsOneWidget);
+      await tester.tap(find.text('Open Builder'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SmsBuilderScreen), findsOneWidget);
 
-    await tester.tap(find.text('Looks Right — Save & Scan'));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('Looks Right — Save & Scan'));
+      await tester.pumpAndSettle();
 
-    expect(repo.saveTemplateCalls.length, 1);
-    expect(find.byType(SmsBuilderScreen), findsNothing);
-    expect(find.text('Open Builder'), findsOneWidget);
-    expect(
-      find.textContaining('Saved format · 5 backfilled'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('refresh will retry'), findsOneWidget);
-  });
+      expect(repo.saveTemplateCalls.length, 1);
+      expect(find.byType(SmsBuilderScreen), findsNothing);
+      expect(find.text('Open Builder'), findsOneWidget);
+      expect(
+        find.textContaining('Saved format · 5 backfilled'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('refresh will retry'), findsOneWidget);
+    },
+  );
 }
 
 class _ThrowingRefreshAppState extends AppState {

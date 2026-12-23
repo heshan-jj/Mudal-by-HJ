@@ -75,9 +75,8 @@ class _AutoRulesScreenState extends State<AutoRulesScreen> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('Failed to update rule: $e')),
-      );
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text('Failed to update rule: $e')));
     }
   }
 
@@ -87,10 +86,8 @@ class _AutoRulesScreenState extends State<AutoRulesScreen> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (_) => _RuleEditorSheet(
-        appState: widget.appState,
-        existing: existing,
-      ),
+      builder: (_) =>
+          _RuleEditorSheet(appState: widget.appState, existing: existing),
     );
     if (saved == true) {
       await _load();
@@ -116,81 +113,79 @@ class _AutoRulesScreenState extends State<AutoRulesScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      _error!,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.error,
-                      ),
-                    ),
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  _error!,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.error,
                   ),
-                )
-              : _rules.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          'No auto-rules yet. Add one to categorize merchants automatically.',
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
+                ),
+              ),
+            )
+          : _rules.isEmpty
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  'No auto-rules yet. Add one to categorize merchants automatically.',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+              itemCount: _rules.length,
+              separatorBuilder: (_, _) => const Divider(),
+              itemBuilder: (context, index) {
+                final rule = _rules[index];
+                final dir = rule.directionFilter;
+                final details = <String>[
+                  '${rule.matchField}: "${rule.matchPattern}"',
+                  if (dir != null) directionLabel(dir),
+                  _categoryName(rule.setCategoryId),
+                  if (rule.addLabels.isNotEmpty)
+                    rule.addLabels.map((l) => '#$l').join(' '),
+                ].join(' · ');
+
+                return InkWell(
+                  onTap: () => _openEditor(rule),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                rule.name,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                details,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-                      itemCount: _rules.length,
-                      separatorBuilder: (_, _) => const Divider(),
-                      itemBuilder: (context, index) {
-                        final rule = _rules[index];
-                        final dir = rule.directionFilter;
-                        final details = <String>[
-                          '${rule.matchField}: "${rule.matchPattern}"',
-                          if (dir != null) directionLabel(dir),
-                          _categoryName(rule.setCategoryId),
-                          if (rule.addLabels.isNotEmpty)
-                            rule.addLabels.map((l) => '#$l').join(' '),
-                        ].join(' · ');
-
-                        return InkWell(
-                          onTap: () => _openEditor(rule),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        rule.name,
-                                        style: theme.textTheme.titleMedium,
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        details,
-                                        style:
-                                            theme.textTheme.bodySmall?.copyWith(
-                                          color: scheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Switch(
-                                  value: rule.isEnabled,
-                                  onChanged: (v) => _toggleRule(rule, v),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
+                        Switch(
+                          value: rule.isEnabled,
+                          onChanged: (v) => _toggleRule(rule, v),
+                        ),
+                      ],
                     ),
+                  ),
+                );
+              },
+            ),
     );
   }
 }
@@ -223,10 +218,12 @@ class _RuleEditorSheetState extends State<_RuleEditorSheet> {
     super.initState();
     final existing = widget.existing;
     _nameController = TextEditingController(text: existing?.name ?? '');
-    _patternController =
-        TextEditingController(text: existing?.matchPattern ?? '');
-    _merchantController =
-        TextEditingController(text: existing?.setMerchant ?? '');
+    _patternController = TextEditingController(
+      text: existing?.matchPattern ?? '',
+    );
+    _merchantController = TextEditingController(
+      text: existing?.setMerchant ?? '',
+    );
     _labelsController = TextEditingController(
       text: existing?.addLabels.join(', ') ?? '',
     );
@@ -350,8 +347,8 @@ class _RuleEditorSheetState extends State<_RuleEditorSheet> {
     final scheme = theme.colorScheme;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final categories = widget.appState.categories;
-    final hasCategory = _categoryId != null &&
-        categories.any((c) => c.id == _categoryId);
+    final hasCategory =
+        _categoryId != null && categories.any((c) => c.id == _categoryId);
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),

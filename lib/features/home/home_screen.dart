@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../state/app_state.dart';
+import '../../theme/formatters.dart';
 import '../../theme/money_text.dart';
 import '../shell/home_shell.dart';
 import '../transactions/tx_editor_sheet.dart';
@@ -23,7 +24,8 @@ class HomeScreen extends StatelessWidget {
   Future<void> _onRefresh() async {
     final report = await appState.scanInboxAndIngest();
     // scanInboxAndIngest() skips refreshAll() when the batch is empty or throws.
-    final noMessages = report != null &&
+    final noMessages =
+        report != null &&
         report.parsed == 0 &&
         report.queuedUnparsed == 0 &&
         report.ignored == 0 &&
@@ -62,8 +64,9 @@ class HomeScreen extends StatelessWidget {
       builder: (context, _) {
         final summary = appState.homeSummary;
         final masked = appState.balanceMasked;
-        final accounts =
-            (summary?.accounts ?? appState.accounts).where((a) => !a.isArchived).toList();
+        final accounts = (summary?.accounts ?? appState.accounts)
+            .where((a) => !a.isArchived)
+            .toList();
         final recent = summary?.recentTransactions ?? const [];
         final spent = summary?.monthSpentMinor ?? 0;
         final income = summary?.monthIncomeMinor ?? 0;
@@ -72,9 +75,9 @@ class HomeScreen extends StatelessWidget {
 
         final subtitle = budgetLimit != null
             ? 'Spent ${formatLkr(spent, masked: masked)} of '
-                '${formatLkr(budgetLimit, masked: masked)} budget'
+                  '${formatLkr(budgetLimit, masked: masked)} budget'
             : 'Spent ${formatLkr(spent, masked: masked)} · '
-                'In ${formatLkr(income, masked: masked)}';
+                  'In ${formatLkr(income, masked: masked)}';
 
         return RefreshIndicator(
           onRefresh: _onRefresh,

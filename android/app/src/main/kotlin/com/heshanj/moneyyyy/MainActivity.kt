@@ -98,10 +98,6 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
-            "drainQueuedSms" -> runAsync(result) {
-                SmsReceiver.drainQueuedSms(applicationContext)
-            }
-
             "saveCsvWithPicker" -> {
                 val filename = sanitizeCsvFilename(call.argument<String>("filename"))
                 val content = call.argument<String>("content")

@@ -103,16 +103,6 @@ class SmsReceiver : BroadcastReceiver() {
             }
         }
 
-        fun drainQueuedSms(context: Context): List<Map<String, Any>> = synchronized(lock) {
-            val out = toMessageList(readQueueArrayLocked(context))
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .remove(KEY_QUEUE_CT)
-                .remove(KEY_QUEUE_IV)
-                .commit()
-            out
-        }
-
         private fun toMessageList(arr: JSONArray): List<Map<String, Any>> {
             val out = ArrayList<Map<String, Any>>(arr.length())
             for (i in 0 until arr.length()) {

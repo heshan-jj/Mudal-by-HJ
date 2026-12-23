@@ -13,7 +13,6 @@ abstract class MoneyRepository {
   Future<List<api.RawSmsDto>> readInboxSms({int sinceMs = 0});
   Future<List<api.RawSmsDto>> peekQueuedSms();
   Future<void> ackQueuedSms(int count);
-  Future<List<api.RawSmsDto>> drainQueuedSms();
   Future<bool> saveCsvWithPicker(String filename, String content);
   Future<bool> shareCsv(String filename, String content);
 
@@ -83,7 +82,7 @@ abstract class MoneyRepository {
 /// Default production implementation backed by FRB and `AndroidBridge`.
 class RustMoneyRepository implements MoneyRepository {
   RustMoneyRepository({AndroidBridge? bridge})
-      : _bridge = bridge ?? AndroidBridge();
+    : _bridge = bridge ?? AndroidBridge();
 
   final AndroidBridge _bridge;
 
@@ -108,12 +107,6 @@ class RustMoneyRepository implements MoneyRepository {
   @override
   Future<void> ackQueuedSms(int count) => _bridge.ackQueuedSms(count);
 
-  @override
-  Future<List<api.RawSmsDto>> drainQueuedSms() async {
-    final rows = await _bridge.drainQueuedSms();
-    return _mapRawSms(rows);
-  }
-
   static List<api.RawSmsDto> _mapRawSms(List<Map<String, dynamic>> rows) {
     final result = <api.RawSmsDto>[];
     for (var i = 0; i < rows.length; i++) {
@@ -128,11 +121,7 @@ class RustMoneyRepository implements MoneyRepository {
         );
       }
       result.add(
-        api.RawSmsDto(
-          sender: sender,
-          body: body,
-          receivedAtMs: receivedAtMs,
-        ),
+        api.RawSmsDto(sender: sender, body: body, receivedAtMs: receivedAtMs),
       );
     }
     return result;
@@ -169,14 +158,13 @@ class RustMoneyRepository implements MoneyRepository {
     required String direction,
     required List<api.SpanAssignmentDto> assignments,
     String? regexOverride,
-  }) =>
-      api.previewTemplateMatches(
-        sender: sender,
-        body: body,
-        direction: direction,
-        assignments: assignments,
-        regexOverride: regexOverride,
-      );
+  }) => api.previewTemplateMatches(
+    sender: sender,
+    body: body,
+    direction: direction,
+    assignments: assignments,
+    regexOverride: regexOverride,
+  );
 
   @override
   Future<api.TemplateSaveResultDto> saveTemplateAndBackfill({
@@ -186,15 +174,14 @@ class RustMoneyRepository implements MoneyRepository {
     required String direction,
     required List<api.SpanAssignmentDto> assignments,
     String? regexOverride,
-  }) =>
-      api.saveTemplateAndBackfill(
-        name: name,
-        senderPattern: senderPattern,
-        sampleBody: sampleBody,
-        direction: direction,
-        assignments: assignments,
-        regexOverride: regexOverride,
-      );
+  }) => api.saveTemplateAndBackfill(
+    name: name,
+    senderPattern: senderPattern,
+    sampleBody: sampleBody,
+    direction: direction,
+    assignments: assignments,
+    regexOverride: regexOverride,
+  );
 
   @override
   Future<List<api.SmsTemplateDto>> listTemplates() => api.listTemplates();
@@ -225,8 +212,7 @@ class RustMoneyRepository implements MoneyRepository {
   @override
   Future<List<api.LedgerRowDto>> queryTransactions(
     api.LedgerFilterDto filter,
-  ) =>
-      api.queryTransactions(filter: filter);
+  ) => api.queryTransactions(filter: filter);
 
   @override
   Future<int> upsertManualTransaction(api.ManualTxInputDto input) =>
@@ -254,7 +240,8 @@ class RustMoneyRepository implements MoneyRepository {
   Future<List<api.RuleDto>> listRules() => api.listRules();
 
   @override
-  Future<int> upsertRule(api.RuleUpsertDto input) => api.upsertRule(input: input);
+  Future<int> upsertRule(api.RuleUpsertDto input) =>
+      api.upsertRule(input: input);
 
   @override
   Future<void> deleteRule(int id) => api.deleteRule(id: id);
@@ -290,7 +277,8 @@ class RustMoneyRepository implements MoneyRepository {
       api.listGoals(nowMs: nowMs);
 
   @override
-  Future<int> upsertGoal(api.GoalUpsertDto input) => api.upsertGoal(input: input);
+  Future<int> upsertGoal(api.GoalUpsertDto input) =>
+      api.upsertGoal(input: input);
 
   @override
   Future<void> addGoalContribution({
@@ -298,13 +286,12 @@ class RustMoneyRepository implements MoneyRepository {
     required int amountMinor,
     String? note,
     required int createdAtMs,
-  }) =>
-      api.addGoalContribution(
-        goalId: goalId,
-        amountMinor: amountMinor,
-        note: note,
-        createdAtMs: createdAtMs,
-      );
+  }) => api.addGoalContribution(
+    goalId: goalId,
+    amountMinor: amountMinor,
+    note: note,
+    createdAtMs: createdAtMs,
+  );
 
   @override
   Future<void> deleteGoal(int id) => api.deleteGoal(id: id);

@@ -48,14 +48,16 @@ class _SmsFormatsScreenState extends State<SmsFormatsScreen> {
 
   Future<void> _toggle(SmsTemplateDto template, bool enabled) async {
     try {
-      await widget.appState.repository
-          .toggleTemplate(template.id, enabled: enabled);
+      await widget.appState.repository.toggleTemplate(
+        template.id,
+        enabled: enabled,
+      );
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('Failed to update format: $e')),
-      );
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text('Failed to update format: $e')));
     }
   }
 
@@ -88,15 +90,16 @@ class _SmsFormatsScreenState extends State<SmsFormatsScreen> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('Delete failed: $e')),
-      );
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text('Delete failed: $e')));
     }
   }
 
   Future<void> _newFormat() async {
-    final saved =
-        await promptPasteSampleSms(context, appState: widget.appState);
+    final saved = await promptPasteSampleSms(
+      context,
+      appState: widget.appState,
+    );
     if (saved != null) {
       await _load();
     }
@@ -123,67 +126,67 @@ class _SmsFormatsScreenState extends State<SmsFormatsScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      _error!,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.error,
-                      ),
-                    ),
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  _error!,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.error,
                   ),
-                )
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-                  children: [
-                    Text(
-                      'YOUR FORMATS',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        letterSpacing: 1.2,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    if (userTemplates.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text(
-                          'No custom formats yet. Tap New Format or teach from Unparsed SMS.',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                      )
-                    else
-                      for (var i = 0; i < userTemplates.length; i++) ...[
-                        if (i > 0) const Divider(),
-                        _TemplateRow(
-                          template: userTemplates[i],
-                          onToggle: (v) => _toggle(userTemplates[i], v),
-                          onDelete: () => _confirmDelete(userTemplates[i]),
-                        ),
-                      ],
-                    const SizedBox(height: 24),
-                    const Divider(),
-                    const SizedBox(height: 16),
-                    Text(
-                      'BUILT-IN',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        letterSpacing: 1.2,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    for (var i = 0; i < builtinTemplates.length; i++) ...[
-                      if (i > 0) const Divider(),
-                      _TemplateRow(
-                        template: builtinTemplates[i],
-                        onToggle: (v) => _toggle(builtinTemplates[i], v),
-                      ),
-                    ],
-                  ],
                 ),
+              ),
+            )
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+              children: [
+                Text(
+                  'YOUR FORMATS',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    letterSpacing: 1.2,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                if (userTemplates.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      'No custom formats yet. Tap New Format or teach from Unparsed SMS.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                else
+                  for (var i = 0; i < userTemplates.length; i++) ...[
+                    if (i > 0) const Divider(),
+                    _TemplateRow(
+                      template: userTemplates[i],
+                      onToggle: (v) => _toggle(userTemplates[i], v),
+                      onDelete: () => _confirmDelete(userTemplates[i]),
+                    ),
+                  ],
+                const SizedBox(height: 24),
+                const Divider(),
+                const SizedBox(height: 16),
+                Text(
+                  'BUILT-IN',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    letterSpacing: 1.2,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                for (var i = 0; i < builtinTemplates.length; i++) ...[
+                  if (i > 0) const Divider(),
+                  _TemplateRow(
+                    template: builtinTemplates[i],
+                    onToggle: (v) => _toggle(builtinTemplates[i], v),
+                  ),
+                ],
+              ],
+            ),
     );
   }
 }

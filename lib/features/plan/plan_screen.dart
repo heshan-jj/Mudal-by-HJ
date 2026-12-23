@@ -65,8 +65,9 @@ class _PlanScreenState extends State<PlanScreen> {
           child: switch (_section) {
             _PlanSection.budgets => BudgetsView(appState: widget.appState),
             _PlanSection.goals => GoalsView(appState: widget.appState),
-            _PlanSection.subscriptions =>
-              SubscriptionsView(appState: widget.appState),
+            _PlanSection.subscriptions => SubscriptionsView(
+              appState: widget.appState,
+            ),
           },
         ),
       ],

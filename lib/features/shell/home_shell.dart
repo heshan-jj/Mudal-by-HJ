@@ -118,10 +118,7 @@ class HomeShellState extends State<HomeShell> {
 
     return Scaffold(
       body: SafeArea(
-        child: IndexedStack(
-          index: _selectedIndex,
-          children: pages,
-        ),
+        child: IndexedStack(index: _selectedIndex, children: pages),
       ),
       bottomNavigationBar: DecoratedBox(
         position: DecorationPosition.foreground,

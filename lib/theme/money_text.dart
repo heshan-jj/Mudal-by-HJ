@@ -3,11 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_theme.dart';
 
 /// Formats integer minor units (LKR cents) using integer math only.
-String formatLkr(
-  int minorUnits, {
-  bool signed = false,
-  bool masked = false,
-}) {
+String formatLkr(int minorUnits, {bool signed = false, bool masked = false}) {
   if (masked) {
     return 'Rs. •••••';
   }
@@ -16,9 +12,7 @@ String formatLkr(
   final rupees = absUnits ~/ 100;
   final cents = (absUnits % 100).toString().padLeft(2, '0');
   final formattedRupees = _groupThousands(rupees.toString());
-  final sign = isNegative
-      ? '-'
-      : (signed && minorUnits > 0 ? '+' : '');
+  final sign = isNegative ? '-' : (signed && minorUnits > 0 ? '+' : '');
   return '${sign}Rs. $formattedRupees.$cents';
 }
 
@@ -65,7 +59,10 @@ class MoneyText extends StatelessWidget {
     );
     final mergedFeatures = hasTabular
         ? existingFeatures
-        : <FontFeature>[...existingFeatures, const FontFeature.tabularFigures()];
+        : <FontFeature>[
+            ...existingFeatures,
+            const FontFeature.tabularFigures(),
+          ];
 
     final resolvedStyle = (style ?? const TextStyle()).copyWith(
       fontFamily: kAppFontFamily,

@@ -2,10 +2,12 @@ import 'package:flutter/services.dart';
 
 /// Typed Dart wrapper around the Android Kotlin OS bridge channel.
 class AndroidBridge {
-  AndroidBridge({MethodChannel? channel}) : _channel = channel ?? defaultChannel;
+  AndroidBridge({MethodChannel? channel})
+    : _channel = channel ?? defaultChannel;
 
-  static const MethodChannel defaultChannel =
-      MethodChannel('com.heshanj.moneyyyy/platform');
+  static const MethodChannel defaultChannel = MethodChannel(
+    'com.heshanj.moneyyyy/platform',
+  );
 
   final MethodChannel _channel;
 
@@ -53,15 +55,9 @@ class AndroidBridge {
   }
 
   Future<void> ackQueuedSms(int count) async {
-    await _channel.invokeMethod<void>(
-      'ackQueuedSms',
-      <String, dynamic>{'count': count},
-    );
-  }
-
-  Future<List<Map<String, dynamic>>> drainQueuedSms() async {
-    final rows = await _channel.invokeListMethod<dynamic>('drainQueuedSms');
-    return _normalizeSmsList(rows);
+    await _channel.invokeMethod<void>('ackQueuedSms', <String, dynamic>{
+      'count': count,
+    });
   }
 
   Future<bool> saveCsvWithPicker(String filename, String content) async {
@@ -73,10 +69,10 @@ class AndroidBridge {
   }
 
   Future<bool> shareCsv(String filename, String content) async {
-    return await _channel.invokeMethod<bool>(
-          'shareCsv',
-          <String, dynamic>{'filename': filename, 'content': content},
-        ) ??
+    return await _channel.invokeMethod<bool>('shareCsv', <String, dynamic>{
+          'filename': filename,
+          'content': content,
+        }) ??
         false;
   }
 

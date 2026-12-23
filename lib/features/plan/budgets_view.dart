@@ -4,8 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/formatters.dart';
 import '../../theme/money_text.dart';
-import '../transactions/tx_editor_sheet.dart';
 
 /// Budgets progress list with create, edit, and delete support.
 class BudgetsView extends StatefulWidget {
@@ -66,8 +66,9 @@ class _BudgetsViewState extends State<BudgetsView> {
       });
     }
     try {
-      final list = await widget.appState.repository
-          .listBudgets(DateTime.now().millisecondsSinceEpoch);
+      final list = await widget.appState.repository.listBudgets(
+        DateTime.now().millisecondsSinceEpoch,
+      );
       if (!mounted || seq != _loadSeq) return;
       setState(() {
         _budgets = list;
@@ -91,10 +92,8 @@ class _BudgetsViewState extends State<BudgetsView> {
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (_) => _BudgetEditorSheet(
-        appState: widget.appState,
-        existing: existing,
-      ),
+      builder: (_) =>
+          _BudgetEditorSheet(appState: widget.appState, existing: existing),
     );
     if (saved == true) {
       await widget.appState.refreshAll();
@@ -131,9 +130,8 @@ class _BudgetsViewState extends State<BudgetsView> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not delete budget: $e')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not delete budget: $e')));
     }
   }
 
@@ -217,11 +215,11 @@ class _BudgetRow extends StatelessWidget {
   final VoidCallback onDelete;
 
   String _periodLabel(String period) => switch (period) {
-        'weekly' => 'Weekly',
-        'monthly' => 'Monthly',
-        'one_off' => 'One-off',
-        _ => period,
-      };
+    'weekly' => 'Weekly',
+    'monthly' => 'Monthly',
+    'one_off' => 'One-off',
+    _ => period,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -451,7 +449,9 @@ class _BudgetEditorSheetState extends State<_BudgetEditorSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
-    final accounts = widget.appState.accounts.where((a) => !a.isArchived).toList();
+    final accounts = widget.appState.accounts
+        .where((a) => !a.isArchived)
+        .toList();
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
