@@ -1,0 +1,85 @@
+{
+  "bank_messages": [
+    {
+      "label": "combank_debit_pos",
+      "sender": "COMBANK",
+      "body": "Rs. 3,450.00 debited from A/C XX1234 for POS purchase at KEELLS SUPER. Avl Bal Rs. 45,200.50",
+      "received_at_ms": 1700000040000,
+      "expected_direction": "expense",
+      "expected_amount_minor": 345000,
+      "expected_balance_minor": 4520050,
+      "expected_merchant": "KEELLS SUPER",
+      "expected_account_hint": "XX1234"
+    },
+    {
+      "label": "hnb_atm_missing_decimals",
+      "sender": "HNB",
+      "body": "HNB Alert: ATM withdrawal of Rs. 5,000 from A/C *4567 at HNB COLOMBO 03. Bal: Rs. 12,300",
+      "received_at_ms": 1700000100000,
+      "expected_direction": "expense",
+      "expected_amount_minor": 500000,
+      "expected_balance_minor": 1230000,
+      "expected_merchant": "HNB COLOMBO 03",
+      "expected_account_hint": "*4567"
+    },
+    {
+      "label": "sampath_salary_credit",
+      "sender": "SAMPATH",
+      "body": "Your A/C 1001XXXX8910 has been credited with LKR 250,000.00 from ACME LANKA PVT LTD. Available Balance LKR 310,450.75",
+      "received_at_ms": 1700000160000,
+      "expected_direction": "income",
+      "expected_amount_minor": 25000000,
+      "expected_balance_minor": 31045075,
+      "expected_merchant": "ACME LANKA PVT LTD",
+      "expected_account_hint": "1001XXXX8910"
+    },
+    {
+      "label": "boc_transfer_out",
+      "sender": "BOC",
+      "body": "BOC: LKR 15,000.00 transferred from A/C XX9012 to JOHN PERERA. Bal LKR 82,100.00",
+      "received_at_ms": 1700000220000,
+      "expected_direction": "transfer",
+      "expected_amount_minor": 1500000,
+      "expected_balance_minor": 8210000,
+      "expected_merchant": "JOHN PERERA",
+      "expected_account_hint": "XX9012"
+    },
+    {
+      "label": "ntb_debit_missing_balance",
+      "sender": "NTB",
+      "body": "NTB Alert: A/C 2002XXXX3456 debited LKR 1,250.50 at PICKME FOOD",
+      "received_at_ms": 1700000280000,
+      "expected_direction": "expense",
+      "expected_amount_minor": 125050,
+      "expected_balance_minor": null,
+      "expected_merchant": "PICKME FOOD",
+      "expected_account_hint": "2002XXXX3456"
+    }
+  ],
+  "ignored_messages": [
+    {
+      "label": "otp_with_amount",
+      "sender": "COMBANK",
+      "body": "Your OTP is 482910 for Rs. 5,000.00. Do not share this code.",
+      "received_at_ms": 1700000340000
+    },
+    {
+      "label": "promo_discount",
+      "sender": "SAMPATH",
+      "body": "Get 50% OFF up to Rs. 2,500 at DARAZ with your card! T&C apply.",
+      "received_at_ms": 1700000400000
+    },
+    {
+      "label": "personal_phone_sender",
+      "sender": "+94771234567",
+      "body": "Bro I sent Rs. 2,000.00 to your account",
+      "received_at_ms": 1700000460000
+    },
+    {
+      "label": "non_lkr_foreign_alert",
+      "sender": "COMBANK",
+      "body": "USD 12.99 charged at NETFLIX.COM on your card ending 1234",
+      "received_at_ms": 1700000520000
+    }
+  ]
+}

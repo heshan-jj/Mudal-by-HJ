@@ -1,0 +1,303 @@
+use moneyyyy_core::db::open_in_memory_for_test;
+use moneyyyy_core::sms::{
+    compute_sms_hash, ingest_sms_batch, is_candidate_bank_sms, match_template, parse_lkr_minor,
+    seed_builtin_templates, Direction, RawSms, SlotKind, SmsTemplate, TemplatePart,
+};
+use rusqlite::params;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct SyntheticFixtures {
+    bank_messages: Vec<BankFixture>,
+    ignored_messages: Vec<IgnoredFixture>,
+}
+
+#[derive(Deserialize)]
+struct BankFixture {
+    label: String,
+    sender: String,
+    body: String,
+    received_at_ms: i64,
+    expected_direction: String,
+    expected_amount_minor: i64,
+    expected_balance_minor: Option<i64>,
+    expected_merchant: String,
+    expected_account_hint: String,
+}
+
+#[derive(Deserialize)]
+struct IgnoredFixture {
+    sender: String,
+    body: String,
+    received_at_ms: i64,
+}
+
+fn load_fixtures() -> SyntheticFixtures {
+    let raw = include_str!("fixtures/synthetic_sms.json");
+    serde_json::from_str(raw).expect("valid synthetic_sms.json")
+}
+
+#[test]
+fn dedupe_across_60s_window() {
+    let db = open_in_memory_for_test();
+    // 1700000040000 / 60000 == 28333334 remainder 0; +4s stays in the same 60s bucket.
+    let batch = vec![
+        RawSms {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 3,450.00 debited from A/C XX1234 for POS purchase at KEELLS SUPER. Avl Bal Rs. 45,200.50".to_string(),
+            received_at_ms: 1_700_000_040_000,
+        },
+        RawSms {
+            sender: " combank ".to_string(),
+            body: "Rs. 3,450.00  debited from A/C XX1234 for POS purchase at KEELLS SUPER. Avl Bal Rs. 45,200.50".to_string(),
+            received_at_ms: 1_700_000_044_000,
+        },
+    ];
+
+    assert_eq!(
+        compute_sms_hash(&batch[0].sender, &batch[0].body, batch[0].received_at_ms),
+        compute_sms_hash(&batch[1].sender, &batch[1].body, batch[1].received_at_ms),
+    );
+
+    let report = ingest_sms_batch(&db, &batch).expect("ingest batch");
+    assert_eq!(report.parsed, 1);
+    assert_eq!(report.duplicates, 1);
+    assert_eq!(report.ignored, 0);
+    assert_eq!(report.queued_unparsed, 0);
+}
+
+#[test]
+fn filters_otp_promo_personal_and_non_lkr() {
+    let db = open_in_memory_for_test();
+    let fixtures = load_fixtures();
+    let batch: Vec<RawSms> = fixtures
+        .ignored_messages
+        .into_iter()
+        .map(|m| RawSms {
+            sender: m.sender,
+            body: m.body,
+            received_at_ms: m.received_at_ms,
+        })
+        .collect();
+
+    assert_eq!(batch.len(), 4);
+
+    let report = ingest_sms_batch(&db, &batch).expect("ingest ignored messages");
+    assert_eq!(report.ignored, 4);
+    assert_eq!(report.queued_unparsed, 0);
+    assert_eq!(report.parsed, 0);
+    assert_eq!(report.duplicates, 0);
+
+    // Also verify balance-only, failed/declined, and explicitly ignored senders drop cleanly.
+    assert!(!is_candidate_bank_sms(
+        "COMBANK",
+        "Your available balance is LKR 45,200.00",
+        &[],
+    ));
+    assert!(!is_candidate_bank_sms(
+        "COMBANK",
+        "Transaction of Rs. 2,500.00 declined due to insufficient funds.",
+        &[],
+    ));
+    assert!(!is_candidate_bank_sms(
+        "MYBANK",
+        "Rs. 1,000.00 debited from A/C 1234 at SHOP",
+        &["mybank".to_string()],
+    ));
+}
+
+#[test]
+fn parses_missing_decimals_and_commas() {
+    assert_eq!(parse_lkr_minor("Rs. 5,000"), Some(500_000));
+    assert_eq!(parse_lkr_minor("Rs 5,000"), Some(500_000));
+    assert_eq!(parse_lkr_minor("LKR 3,450.5"), Some(345_050));
+    assert_eq!(parse_lkr_minor("LKR 1,200.75"), Some(120_075));
+    assert_eq!(parse_lkr_minor("1200.75"), Some(120_075));
+    assert_eq!(parse_lkr_minor("Rs. 0.00"), Some(0));
+    assert_eq!(parse_lkr_minor("-100"), None);
+    assert_eq!(parse_lkr_minor(""), None);
+    assert_eq!(parse_lkr_minor("not a number"), None);
+    assert_eq!(parse_lkr_minor("99999999999999999999"), None);
+}
+
+#[test]
+fn user_template_beats_builtin() {
+    let db = open_in_memory_for_test();
+    db.with_conn(|conn| seed_builtin_templates(conn))
+        .expect("seed builtins");
+
+    let anchors = vec![
+        TemplatePart::Slot(SlotKind::Amount),
+        TemplatePart::Literal(" debited from A/C ".to_string()),
+        TemplatePart::Slot(SlotKind::Account),
+        TemplatePart::Literal(" for POS purchase at ".to_string()),
+        TemplatePart::Slot(SlotKind::Merchant),
+        TemplatePart::Literal(". Avl Bal ".to_string()),
+        TemplatePart::Slot(SlotKind::Balance),
+    ];
+    let anchors_json = serde_json::to_string(&anchors).expect("serialize anchors");
+
+    let user_tpl_id: i64 = db
+        .with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO sms_templates (sender_pattern, name, direction, anchors_json, regex_override, priority, is_builtin, is_enabled, sample_body)
+                 VALUES (?1, ?2, ?3, ?4, NULL, ?5, 0, 1, ?6)",
+                params![
+                    "COMBANK",
+                    "User Override Transfer",
+                    Direction::Transfer.as_str(),
+                    anchors_json,
+                    1,
+                    "sample",
+                ],
+            )
+            .unwrap();
+            Ok(conn.last_insert_rowid())
+        })
+        .expect("insert user template");
+
+    let batch = vec![RawSms {
+        sender: "COMBANK".to_string(),
+        body: "Rs. 3,450.00 debited from A/C XX1234 for POS purchase at KEELLS SUPER. Avl Bal Rs. 45,200.50".to_string(),
+        received_at_ms: 1_700_000_040_000,
+    }];
+
+    let report = ingest_sms_batch(&db, &batch).expect("ingest");
+    assert_eq!(report.parsed, 1);
+
+    let (direction, template_id): (String, i64) = db
+        .with_conn(|conn| {
+            let row = conn
+                .query_row(
+                    "SELECT direction, template_id FROM transactions LIMIT 1",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+            Ok(row)
+        })
+        .expect("query transaction");
+
+    assert_eq!(direction, "transfer");
+    assert_eq!(template_id, user_tpl_id);
+}
+
+#[test]
+fn unknown_bank_sms_queued_once() {
+    let db = open_in_memory_for_test();
+    let batch = vec![RawSms {
+        sender: "NEWBANK".to_string(),
+        body: "Alert: Account ending 7788 charged LKR 2,500.00 at CAFE MOCHA".to_string(),
+        received_at_ms: 1_700_000_040_000,
+    }];
+
+    let first = ingest_sms_batch(&db, &batch).expect("first ingest");
+    assert_eq!(first.queued_unparsed, 1);
+    assert_eq!(first.parsed, 0);
+    assert_eq!(first.ignored, 0);
+    assert_eq!(first.duplicates, 0);
+
+    let status: String = db
+        .with_conn(|conn| {
+            let s = conn
+                .query_row("SELECT status FROM unparsed_sms LIMIT 1", [], |r| r.get(0))
+                .unwrap();
+            Ok(s)
+        })
+        .expect("query unparsed_sms");
+    assert_eq!(status, "pending");
+
+    let second = ingest_sms_batch(&db, &batch).expect("second ingest");
+    assert_eq!(second.duplicates, 1);
+    assert_eq!(second.queued_unparsed, 0);
+}
+
+#[test]
+fn synthetic_fixtures_parse_all_five_bank_styles() {
+    let db = open_in_memory_for_test();
+    let fixtures = load_fixtures();
+    let batch: Vec<RawSms> = fixtures
+        .bank_messages
+        .iter()
+        .map(|m| RawSms {
+            sender: m.sender.clone(),
+            body: m.body.clone(),
+            received_at_ms: m.received_at_ms,
+        })
+        .collect();
+
+    let report = ingest_sms_batch(&db, &batch).expect("ingest all 5 bank styles");
+    assert_eq!(report.parsed, 5);
+    assert_eq!(report.queued_unparsed, 0);
+    assert_eq!(report.ignored, 0);
+    assert_eq!(report.duplicates, 0);
+
+    db.with_conn(|conn| {
+        for fx in &fixtures.bank_messages {
+            let (direction, amount_minor, balance_after_minor, merchant, account_hint): (
+                String,
+                i64,
+                Option<i64>,
+                String,
+                Option<String>,
+            ) = conn
+                .query_row(
+                    "SELECT t.direction, t.amount_minor, t.balance_after_minor, t.merchant, a.account_hint
+                     FROM transactions t
+                     JOIN accounts a ON a.id = t.account_id
+                     WHERE t.occurred_at = ?1",
+                    params![fx.received_at_ms],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                )
+                .unwrap_or_else(|e| panic!("missing tx for {}: {e}", fx.label));
+
+            assert_eq!(direction, fx.expected_direction, "direction for {}", fx.label);
+            assert_eq!(amount_minor, fx.expected_amount_minor, "amount for {}", fx.label);
+            assert_eq!(balance_after_minor, fx.expected_balance_minor, "balance for {}", fx.label);
+            assert_eq!(merchant, fx.expected_merchant, "merchant for {}", fx.label);
+            assert_eq!(
+                account_hint.as_deref(),
+                Some(fx.expected_account_hint.as_str()),
+                "account hint for {}",
+                fx.label
+            );
+        }
+        Ok(())
+    })
+    .expect("verify fixture rows");
+}
+
+#[test]
+fn match_template_supports_regex_override_and_date_slot() {
+    let tpl = SmsTemplate {
+        id: 42,
+        sender_pattern: "DFCC*".to_string(),
+        name: "DFCC Custom".to_string(),
+        direction: Direction::Expense,
+        anchors_json: "[]".to_string(),
+        regex_override: Some(
+            r"(?i)paid\s+(?P<amount>LKR\s+[\d,]+(?:\.\d{1,2})?)\s+to\s+(?P<merchant>.+?)\s+on\s+(?P<date>\d{4}-\d{2}-\d{2})\s+acct\s+(?P<account>\S+)(?:\s+bal\s+(?P<balance>LKR\s+[\d,]+(?:\.\d{1,2})?))?"
+                .to_string(),
+        ),
+        priority: 50,
+        is_builtin: false,
+        is_enabled: true,
+        sample_body: String::new(),
+    };
+
+    let parsed = match_template(
+        &tpl,
+        "DFCCBANK",
+        "Paid LKR 2,340.50 to DIALOG on 2026-12-23 acct XX9988 bal LKR 10,000.00",
+        1_700_000_040_000,
+    )
+    .expect("regex_override should match");
+
+    assert_eq!(parsed.direction, Direction::Expense);
+    assert_eq!(parsed.amount_minor, 234_050);
+    assert_eq!(parsed.merchant_raw.as_deref(), Some("DIALOG"));
+    assert_eq!(parsed.account_hint.as_deref(), Some("XX9988"));
+    assert_eq!(parsed.balance_after_minor, Some(1_000_000));
+    assert_eq!(parsed.occurred_at_ms, 1_700_000_040_000);
+    assert_eq!(parsed.template_id, Some(42));
+}
