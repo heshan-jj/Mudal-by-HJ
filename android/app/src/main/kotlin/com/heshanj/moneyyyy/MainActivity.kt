@@ -124,20 +124,33 @@ class MainActivity : FlutterActivity() {
                     result.error("INVALID_ARGS", "content is required", null)
                     return
                 }
-                try {
-                    val exportDir = File(cacheDir, EXPORTS_DIR).apply { mkdirs() }
-                    val file = File(exportDir, filename)
-                    file.writeText(content, Charsets.UTF_8)
-                    val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/csv"
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                ioExecutor.execute {
+                    try {
+                        val exportDir = File(cacheDir, EXPORTS_DIR).apply { mkdirs() }
+                        exportDir.listFiles()?.forEach { it.delete() }
+                        val file = File(exportDir, filename)
+                        file.writeText(content, Charsets.UTF_8)
+                        val uri = FileProvider.getUriForFile(
+                            applicationContext,
+                            "$packageName.fileprovider",
+                            file,
+                        )
+                        runOnUiThread {
+                            try {
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/csv"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                startActivity(Intent.createChooser(shareIntent, "Export CSV"))
+                                result.success(true)
+                            } catch (e: Exception) {
+                                result.error("SHARE_ERROR", e.message, null)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread { result.error("SHARE_ERROR", e.message, null) }
                     }
-                    startActivity(Intent.createChooser(shareIntent, "Export CSV"))
-                    result.success(true)
-                } catch (e: Exception) {
-                    result.error("SHARE_ERROR", e.message, null)
                 }
             }
 

@@ -47,6 +47,14 @@ fn cleanup(path: &str) {
     let _ = std::fs::remove_file(format!("{path}-shm"));
 }
 
+struct DbCleanup(String);
+
+impl Drop for DbCleanup {
+    fn drop(&mut self) {
+        cleanup(&self.0);
+    }
+}
+
 #[test]
 fn end_to_end_api_lifecycle_sms_templates_ledger_plan_and_settings() {
     let _guard = TEST_LOCK.lock().unwrap();
@@ -57,6 +65,7 @@ fn end_to_end_api_lifecycle_sms_templates_ledger_plan_and_settings() {
     assert!(list_categories().is_err());
 
     let db_path = test_db_path("e2e");
+    let _db_cleanup = DbCleanup(db_path.clone());
     let key = vec![0x42u8; 32];
     init_db(db_path.clone(), key.clone()).unwrap();
 
@@ -141,11 +150,12 @@ fn end_to_end_api_lifecycle_sms_templates_ledger_plan_and_settings() {
     assert!(custom_sub > 0);
     assert_eq!(refresh_subscriptions().unwrap(), 0);
 
-    // Ignore one unparsed row and block its sender.
+    // Ignore one unparsed row and block its sender; re-ignoring non-pending row fails.
     let pending = list_pending_unparsed().unwrap();
     assert_eq!(pending.len(), 3);
     let spam_row = pending.iter().find(|u| u.sender == "SPAMBANK").unwrap();
     ignore_unparsed(spam_row.id, true).unwrap();
+    assert!(ignore_unparsed(spam_row.id, false).is_err());
     assert_eq!(list_pending_unparsed().unwrap().len(), 2);
 
     let settings = get_settings().unwrap();
@@ -168,7 +178,7 @@ fn end_to_end_api_lifecycle_sms_templates_ledger_plan_and_settings() {
         sample.body.clone(),
         guess.direction.clone(),
         guess.assignments.clone(),
-        None,
+        Some("".to_string()),
     )
     .unwrap();
     assert_eq!(preview, 2);
@@ -179,7 +189,7 @@ fn end_to_end_api_lifecycle_sms_templates_ledger_plan_and_settings() {
         sample.body.clone(),
         guess.direction,
         guess.assignments,
-        None,
+        Some("   ".to_string()),
     )
     .unwrap();
     assert_eq!(saved.backfilled_count, 2);
@@ -192,6 +202,50 @@ fn end_to_end_api_lifecycle_sms_templates_ledger_plan_and_settings() {
         .iter()
         .find(|t| t.merchant.to_lowercase().contains("cafe"))
         .unwrap();
+    // save_merchant_rule requires category_id; unlinked transfer direction rejected.
+    assert!(update_transaction(TxUpdateDto {
+        id: cafe_tx.id,
+        account_id: cafe_tx.account_id,
+        direction: cafe_tx.direction.clone(),
+        amount_minor: cafe_tx.amount_minor,
+        merchant: "Cafe Mocha".to_string(),
+        category_id: None,
+        labels: vec![],
+        occurred_at_ms: cafe_tx.occurred_at_ms,
+        notes: None,
+        is_excluded: false,
+        save_merchant_rule: true,
+    })
+    .is_err());
+    assert!(update_transaction(TxUpdateDto {
+        id: cafe_tx.id,
+        account_id: cafe_tx.account_id,
+        direction: "transfer".to_string(),
+        amount_minor: cafe_tx.amount_minor,
+        merchant: "Cafe Mocha".to_string(),
+        category_id: Some(dining_id),
+        labels: vec![],
+        occurred_at_ms: cafe_tx.occurred_at_ms,
+        notes: None,
+        is_excluded: false,
+        save_merchant_rule: false,
+    })
+    .is_err());
+    // SMS rows cannot be edited via upsert_manual_transaction.
+    assert!(upsert_manual_transaction(ManualTxInputDto {
+        id: Some(cafe_tx.id),
+        account_id: cafe_tx.account_id,
+        direction: cafe_tx.direction.clone(),
+        amount_minor: cafe_tx.amount_minor,
+        merchant: "Cafe Mocha".to_string(),
+        category_id: Some(dining_id),
+        labels: vec![],
+        occurred_at_ms: cafe_tx.occurred_at_ms,
+        notes: None,
+        is_excluded: false,
+    })
+    .is_err());
+
     update_transaction(TxUpdateDto {
         id: cafe_tx.id,
         account_id: cafe_tx.account_id,
@@ -207,8 +261,50 @@ fn end_to_end_api_lifecycle_sms_templates_ledger_plan_and_settings() {
     })
     .unwrap();
 
+    // Editing amount on an SMS row clears its historical balance_after_minor snapshot.
+    let keells_tx = all_txs
+        .iter()
+        .find(|t| t.merchant.to_lowercase().contains("keells"))
+        .unwrap();
+    assert!(keells_tx.balance_after_minor.is_some());
+    update_transaction(TxUpdateDto {
+        id: keells_tx.id,
+        account_id: keells_tx.account_id,
+        direction: keells_tx.direction.clone(),
+        amount_minor: keells_tx.amount_minor + 100,
+        merchant: keells_tx.merchant.clone(),
+        category_id: keells_tx.category_id,
+        labels: keells_tx.labels.clone(),
+        occurred_at_ms: keells_tx.occurred_at_ms,
+        notes: keells_tx.notes.clone(),
+        is_excluded: false,
+        save_merchant_rule: false,
+    })
+    .unwrap();
+    let updated_keells = query_transactions(empty_filter())
+        .unwrap()
+        .into_iter()
+        .find(|t| t.id == keells_tx.id)
+        .unwrap();
+    assert!(updated_keells.balance_after_minor.is_none());
+
     let rules = list_rules().unwrap();
     assert!(rules.iter().any(|r| r.set_category_id == Some(dining_id)));
+    assert!(upsert_rule(RuleUpsertDto {
+        id: None,
+        name: "Neg Min".to_string(),
+        match_field: "merchant".to_string(),
+        match_pattern: "pizza".to_string(),
+        direction_filter: None,
+        min_amount_minor: Some(-1),
+        max_amount_minor: None,
+        set_category_id: Some(dining_id),
+        set_merchant: None,
+        add_labels: vec![],
+        priority: 1,
+        is_enabled: true,
+    })
+    .is_err());
     let rule_id = upsert_rule(RuleUpsertDto {
         id: None,
         name: "Rule Test".to_string(),
@@ -249,6 +345,19 @@ fn end_to_end_api_lifecycle_sms_templates_ledger_plan_and_settings() {
         is_archived: false,
     })
     .unwrap();
+    assert!(upsert_manual_transaction(ManualTxInputDto {
+        id: None,
+        account_id: other_id,
+        direction: "transfer".to_string(),
+        amount_minor: 50_000,
+        merchant: "Self".to_string(),
+        category_id: None,
+        labels: vec![],
+        occurred_at_ms: base_ms + 10_000_000,
+        notes: None,
+        is_excluded: false,
+    })
+    .is_err());
     let manual_id = upsert_manual_transaction(ManualTxInputDto {
         id: None,
         account_id: other_id,
@@ -267,7 +376,43 @@ fn end_to_end_api_lifecycle_sms_templates_ledger_plan_and_settings() {
     assert_eq!(list_accounts(true).unwrap().iter().filter(|a| a.id == other_id).count(), 1);
     delete_transaction(manual_id).unwrap();
 
-    // Budgets & Goals.
+    // Budgets & Goals validation and window filtering.
+    assert!(upsert_budget(BudgetUpsertDto {
+        id: None,
+        name: "Bad OneOff".to_string(),
+        period: "one_off".to_string(),
+        limit_minor: 100_000,
+        category_ids: vec![],
+        account_ids: vec![],
+        start_at_ms: Some(base_ms),
+        end_at_ms: None,
+        is_enabled: true,
+    })
+    .is_err());
+    assert!(upsert_budget(BudgetUpsertDto {
+        id: None,
+        name: "Reversed Window".to_string(),
+        period: "monthly".to_string(),
+        limit_minor: 100_000,
+        category_ids: vec![],
+        account_ids: vec![],
+        start_at_ms: Some(base_ms + 10 * day_ms),
+        end_at_ms: Some(base_ms),
+        is_enabled: true,
+    })
+    .is_err());
+    let future_budget_id = upsert_budget(BudgetUpsertDto {
+        id: None,
+        name: "Future Monthly".to_string(),
+        period: "monthly".to_string(),
+        limit_minor: 9_000_000,
+        category_ids: vec![],
+        account_ids: vec![],
+        start_at_ms: Some(base_ms + 60 * day_ms),
+        end_at_ms: Some(base_ms + 90 * day_ms),
+        is_enabled: true,
+    })
+    .unwrap();
     let budget_id = upsert_budget(BudgetUpsertDto {
         id: None,
         name: "Monthly Overall".to_string(),
@@ -281,9 +426,21 @@ fn end_to_end_api_lifecycle_sms_templates_ledger_plan_and_settings() {
     })
     .unwrap();
     let budgets = list_budgets(base_ms + 2 * day_ms).unwrap();
-    assert_eq!(budgets.len(), 1);
-    assert!(budgets[0].spent_minor > 0);
+    assert_eq!(budgets.len(), 2);
+    assert!(budgets.iter().any(|b| b.budget_id == budget_id && b.spent_minor > 0));
 
+    assert!(upsert_goal(GoalUpsertDto {
+        id: None,
+        name: "Negative".to_string(),
+        target_minor: 10_000,
+        current_minor: -50,
+        target_date_ms: None,
+        linked_account_id: None,
+        icon_key: None,
+        color_hex: None,
+        is_completed: false,
+    })
+    .is_err());
     let goal_id = upsert_goal(GoalUpsertDto {
         id: None,
         name: "Emergency Fund".to_string(),
@@ -302,7 +459,7 @@ fn end_to_end_api_lifecycle_sms_templates_ledger_plan_and_settings() {
     assert_eq!(goals[0].current_minor, 2_500_000);
     delete_goal(goal_id).unwrap();
 
-    // Home summary & CSV export.
+    // Out-of-window future monthly budget must not override current month's limit.
     let home = get_home_summary(base_ms + 2 * day_ms).unwrap();
     assert_eq!(home.month_budget_limit_minor, Some(5_000_000));
     assert_eq!(home.pending_unparsed_count, 0);
@@ -313,15 +470,116 @@ fn end_to_end_api_lifecycle_sms_templates_ledger_plan_and_settings() {
     assert!(csv.starts_with("date,time,direction,amount_lkr,"));
     assert!(csv.contains("Cafe Mocha"));
 
+    delete_budget(future_budget_id).unwrap();
     delete_budget(budget_id).unwrap();
+
+    // Corrupt budget JSON must surface an explicit parse error (not silently treated as overall).
+    let conn = rusqlite::Connection::open(&db_path).unwrap();
+    let mut hex_key = String::with_capacity(64);
+    for b in &key {
+        hex_key.push_str(&format!("{b:02x}"));
+    }
+    conn.execute_batch(&format!("PRAGMA key = \"x'{hex_key}'\";")).unwrap();
+    conn.execute(
+        "INSERT INTO budgets (name, period, limit_minor, category_ids_json, account_ids_json, is_enabled)
+         VALUES ('Corrupt', 'monthly', 1000, '{bad', '[]', 1)",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    assert!(get_home_summary(base_ms + 2 * day_ms).is_err());
+    assert!(list_budgets(base_ms + 2 * day_ms).is_err());
 
     // Settings validation.
     assert!(set_setting("theme".to_string(), "not-json".to_string()).is_err());
+    assert!(set_setting("ignored_senders".to_string(), "{\"bad\":1}".to_string()).is_err());
+    set_setting("ignored_senders".to_string(), "[\"FOO\"]".to_string()).unwrap();
     set_setting("theme".to_string(), "\"dark\"".to_string()).unwrap();
     assert!(get_settings().unwrap().iter().any(|s| s.key == "theme" && s.value_json == "\"dark\""));
 
     // Transfer unlink error path.
     assert!(unlink_transfer("bad_pair".to_string()).is_err());
+}
 
-    cleanup(&db_path);
+#[test]
+fn update_transaction_guards_linked_transfer_pair() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let db_path = test_db_path("transfer_guard");
+    let _db_cleanup = DbCleanup(db_path.clone());
+    init_db(db_path, vec![0x33u8; 32]).unwrap();
+
+    let a1 = upsert_account(AccountUpsertDto {
+        id: None,
+        bank_key: "COMBANK".to_string(),
+        name: "Savings 1".to_string(),
+        account_hint: Some("1111".to_string()),
+        account_type: "savings".to_string(),
+        balance_minor: 500_000,
+        color_hex: None,
+        is_archived: false,
+    })
+    .unwrap();
+    let a2 = upsert_account(AccountUpsertDto {
+        id: None,
+        bank_key: "HNB".to_string(),
+        name: "Savings 2".to_string(),
+        account_hint: Some("2222".to_string()),
+        account_type: "savings".to_string(),
+        balance_minor: 100_000,
+        color_hex: None,
+        is_archived: false,
+    })
+    .unwrap();
+
+    let base_ms: i64 = 1_743_465_600_000;
+    ingest_sms_batch(vec![
+        RawSmsDto {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 10,000.00 debited from A/C 1111 for POS purchase at OWN ACCOUNT. Avl Bal Rs. 490,000.00".to_string(),
+            received_at_ms: base_ms,
+        },
+        RawSmsDto {
+            sender: "SAMPATH".to_string(),
+            body: "Your A/C 2222 has been credited with LKR 10,000.00 from OWN ACCOUNT. Available Balance LKR 110,000.00".to_string(),
+            received_at_ms: base_ms + 60_000,
+        },
+    ])
+    .unwrap();
+    let _ = (a1, a2);
+
+    let txs = query_transactions(empty_filter()).unwrap();
+    let paired = txs.iter().find(|t| t.transfer_pair_id.is_some()).unwrap();
+    assert_eq!(paired.direction, "transfer");
+
+    // Cannot change direction of a linked transfer without unlinking first.
+    assert!(update_transaction(TxUpdateDto {
+        id: paired.id,
+        account_id: paired.account_id,
+        direction: "expense".to_string(),
+        amount_minor: paired.amount_minor,
+        merchant: paired.merchant.clone(),
+        category_id: paired.category_id,
+        labels: paired.labels.clone(),
+        occurred_at_ms: paired.occurred_at_ms,
+        notes: paired.notes.clone(),
+        is_excluded: false,
+        save_merchant_rule: false,
+    })
+    .is_err());
+
+    // Updating metadata while keeping 'transfer' succeeds.
+    update_transaction(TxUpdateDto {
+        id: paired.id,
+        account_id: paired.account_id,
+        direction: "transfer".to_string(),
+        amount_minor: paired.amount_minor,
+        merchant: paired.merchant.clone(),
+        category_id: paired.category_id,
+        labels: paired.labels.clone(),
+        occurred_at_ms: paired.occurred_at_ms,
+        notes: Some("Moved to savings".to_string()),
+        is_excluded: false,
+        save_merchant_rule: false,
+    })
+    .unwrap();
 }

@@ -388,15 +388,20 @@ pub fn ignore_unparsed(id: i64, ignore_sender: bool) -> Result<(), String> {
     with_db(|database| {
         database.with_conn(|conn| {
             let tx = conn.unchecked_transaction().map_err(db_err)?;
-            let sender: String = tx
+            let (sender, status): (String, String) = tx
                 .query_row(
-                    "SELECT sender FROM unparsed_sms WHERE id = ?1",
+                    "SELECT sender, status FROM unparsed_sms WHERE id = ?1",
                     params![id],
-                    |r| r.get(0),
+                    |r| Ok((r.get(0)?, r.get(1)?)),
                 )
                 .optional()
                 .map_err(db_err)?
                 .ok_or_else(|| CoreError::NotFound(format!("unparsed sms {id} not found")))?;
+            if status != "pending" {
+                return Err(CoreError::InvalidInput(format!(
+                    "unparsed sms {id} is not pending (status: {status})"
+                )));
+            }
 
             tx.execute(
                 "UPDATE unparsed_sms SET status = 'ignored' WHERE id = ?1",
@@ -480,6 +485,7 @@ pub fn preview_template_matches(
 ) -> Result<u32, String> {
     let dir = Direction::from_str(&direction).map_err(|e| e.to_string())?;
     let spans = parse_span_assignments(&assignments).map_err(|e| e.to_string())?;
+    let override_opt = normalize_opt(regex_override.as_deref());
     with_db(|database| {
         let count = sms::preview_template_matches(
             database,
@@ -487,7 +493,7 @@ pub fn preview_template_matches(
             &body,
             dir,
             &spans,
-            regex_override.as_deref(),
+            override_opt,
         )?;
         Ok(to_u32(count))
     })
@@ -503,6 +509,7 @@ pub fn save_template_and_backfill(
 ) -> Result<TemplateSaveResultDto, String> {
     let dir = Direction::from_str(&direction).map_err(|e| e.to_string())?;
     let spans = parse_span_assignments(&assignments).map_err(|e| e.to_string())?;
+    let override_opt = normalize_opt(regex_override.as_deref());
     with_db(|database| {
         let res = sms::save_template_and_backfill(
             database,
@@ -511,7 +518,7 @@ pub fn save_template_and_backfill(
             &sample_body,
             dir,
             &spans,
-            regex_override.as_deref(),
+            override_opt,
         )?;
         if res.backfilled_count > 0 {
             subs::detect_subscription_candidates(database)?;
@@ -642,42 +649,48 @@ pub fn get_home_summary(now_ms: i64) -> Result<HomeSummaryDto, String> {
 
                 let mut bstmt = conn
                     .prepare(
-                        "SELECT limit_minor, category_ids_json, account_ids_json
+                        "SELECT id, limit_minor, category_ids_json, account_ids_json
                          FROM budgets
-                         WHERE is_enabled = 1 AND period = 'monthly'",
+                         WHERE is_enabled = 1
+                           AND period = 'monthly'
+                           AND (start_at IS NULL OR start_at <= ?1)
+                           AND (end_at IS NULL OR end_at >= ?2)",
                     )
                     .map_err(db_err)?;
                 let brows = bstmt
-                    .query_map([], |r| {
+                    .query_map(params![month_end, month_start], |r| {
                         Ok((
                             r.get::<_, i64>(0)?,
-                            r.get::<_, String>(1)?,
+                            r.get::<_, i64>(1)?,
                             r.get::<_, String>(2)?,
+                            r.get::<_, String>(3)?,
                         ))
                     })
                     .map_err(db_err)?;
-                let mut overall_sum = 0i64;
-                let mut has_overall = false;
-                let mut total_sum = 0i64;
-                let mut has_any = false;
+                let mut overall_max: Option<i64> = None;
+                let mut scoped_sum = 0i64;
+                let mut has_scoped = false;
                 for row in brows {
-                    let (limit, cat_json, acc_json) = row.map_err(db_err)?;
-                    let cats: Vec<i64> = serde_json::from_str(&cat_json).unwrap_or_default();
-                    let accs: Vec<i64> = serde_json::from_str(&acc_json).unwrap_or_default();
-                    has_any = true;
-                    total_sum += limit;
+                    let (budget_id, limit, cat_json, acc_json) = row.map_err(db_err)?;
+                    let cats: Vec<i64> = serde_json::from_str(&cat_json).map_err(|e| {
+                        CoreError::Parse(format!(
+                            "invalid category_ids_json for budget {budget_id}: {e}"
+                        ))
+                    })?;
+                    let accs: Vec<i64> = serde_json::from_str(&acc_json).map_err(|e| {
+                        CoreError::Parse(format!(
+                            "invalid account_ids_json for budget {budget_id}: {e}"
+                        ))
+                    })?;
                     if cats.is_empty() && accs.is_empty() {
-                        has_overall = true;
-                        overall_sum += limit;
+                        overall_max = Some(overall_max.map_or(limit, |prev| prev.max(limit)));
+                    } else {
+                        has_scoped = true;
+                        scoped_sum += limit;
                     }
                 }
-                let budget_limit = if has_overall {
-                    Some(overall_sum)
-                } else if has_any {
-                    Some(total_sum)
-                } else {
-                    None
-                };
+                // shortcut: sums scoped monthly budgets without deduplicating overlapping category/account filters.
+                let budget_limit = overall_max.or(if has_scoped { Some(scoped_sum) } else { None });
 
                 let pending: i64 = conn
                     .query_row(
@@ -823,6 +836,12 @@ pub fn query_transactions(filter: LedgerFilterDto) -> Result<Vec<LedgerRowDto>, 
 
 pub fn upsert_manual_transaction(input: ManualTxInputDto) -> Result<i64, String> {
     let direction = Direction::from_str(&input.direction).map_err(|e| e.to_string())?;
+    if direction == Direction::Transfer {
+        return Err(
+            "manual transactions cannot use direction 'transfer'; transfers are paired automatically"
+                .to_string(),
+        );
+    }
     if input.amount_minor <= 0 {
         return Err("amount_minor must be positive".to_string());
     }
@@ -838,15 +857,20 @@ pub fn upsert_manual_transaction(input: ManualTxInputDto) -> Result<i64, String>
             let tx = conn.unchecked_transaction().map_err(db_err)?;
             let tx_id = match input.id {
                 Some(id) => {
-                    let old_account_id: i64 = tx
+                    let (old_account_id, source): (i64, String) = tx
                         .query_row(
-                            "SELECT account_id FROM transactions WHERE id = ?1",
+                            "SELECT account_id, source FROM transactions WHERE id = ?1",
                             params![id],
-                            |r| r.get(0),
+                            |r| Ok((r.get(0)?, r.get(1)?)),
                         )
                         .optional()
                         .map_err(db_err)?
                         .ok_or_else(|| CoreError::NotFound(format!("transaction {id} not found")))?;
+                    if source != "manual" {
+                        return Err(CoreError::InvalidInput(format!(
+                            "transaction {id} has source '{source}' and cannot be edited as manual"
+                        )));
+                    }
                     tx.execute(
                         "UPDATE transactions
                          SET account_id = ?1, direction = ?2, amount_minor = ?3, merchant = ?4,
@@ -911,41 +935,101 @@ pub fn update_transaction(input: TxUpdateDto) -> Result<(), String> {
     if merchant.is_empty() {
         return Err("merchant must not be empty".to_string());
     }
+    if input.save_merchant_rule && input.category_id.is_none() {
+        return Err("category_id is required when save_merchant_rule is true".to_string());
+    }
     let labels_json = serde_json::to_string(&input.labels).map_err(|e| e.to_string())?;
     let notes = normalize_opt(input.notes.as_deref());
 
     with_db(|database| {
         database.with_conn(|conn| {
             let tx = conn.unchecked_transaction().map_err(db_err)?;
-            let (old_account_id, raw_merchant): (i64, Option<String>) = tx
+            let (old_account_id, old_direction, old_amount_minor, raw_merchant, source, transfer_pair_id): (
+                i64,
+                String,
+                i64,
+                Option<String>,
+                String,
+                Option<String>,
+            ) = tx
                 .query_row(
-                    "SELECT account_id, raw_merchant FROM transactions WHERE id = ?1",
+                    "SELECT account_id, direction, amount_minor, raw_merchant, source, transfer_pair_id
+                     FROM transactions
+                     WHERE id = ?1",
                     params![input.id],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
+                    |r| {
+                        Ok((
+                            r.get(0)?,
+                            r.get(1)?,
+                            r.get(2)?,
+                            r.get(3)?,
+                            r.get(4)?,
+                            r.get(5)?,
+                        ))
+                    },
                 )
                 .optional()
                 .map_err(db_err)?
                 .ok_or_else(|| CoreError::NotFound(format!("transaction {} not found", input.id)))?;
 
-            tx.execute(
-                "UPDATE transactions
-                 SET account_id = ?1, direction = ?2, amount_minor = ?3, merchant = ?4,
-                     category_id = ?5, labels_json = ?6, occurred_at = ?7, notes = ?8, is_excluded = ?9
-                 WHERE id = ?10",
-                params![
-                    input.account_id,
-                    direction.as_str(),
-                    input.amount_minor,
-                    merchant,
-                    input.category_id,
-                    labels_json,
-                    input.occurred_at_ms,
-                    notes,
-                    i64::from(input.is_excluded),
-                    input.id
-                ],
-            )
-            .map_err(db_err)?;
+            if direction == Direction::Transfer && transfer_pair_id.is_none() {
+                return Err(CoreError::InvalidInput(
+                    "cannot set unlinked transaction direction to 'transfer'".to_string(),
+                ));
+            }
+            if transfer_pair_id.is_some() && direction != Direction::Transfer {
+                return Err(CoreError::InvalidInput(
+                    "unlink transfer pair before changing transaction direction".to_string(),
+                ));
+            }
+
+            let clear_sms_balance = source == "sms"
+                && (old_account_id != input.account_id
+                    || old_direction != direction.as_str()
+                    || old_amount_minor != input.amount_minor);
+
+            if clear_sms_balance {
+                tx.execute(
+                    "UPDATE transactions
+                     SET account_id = ?1, direction = ?2, amount_minor = ?3, merchant = ?4,
+                         category_id = ?5, labels_json = ?6, occurred_at = ?7, notes = ?8,
+                         is_excluded = ?9, balance_after_minor = NULL
+                     WHERE id = ?10",
+                    params![
+                        input.account_id,
+                        direction.as_str(),
+                        input.amount_minor,
+                        merchant,
+                        input.category_id,
+                        labels_json,
+                        input.occurred_at_ms,
+                        notes,
+                        i64::from(input.is_excluded),
+                        input.id
+                    ],
+                )
+                .map_err(db_err)?;
+            } else {
+                tx.execute(
+                    "UPDATE transactions
+                     SET account_id = ?1, direction = ?2, amount_minor = ?3, merchant = ?4,
+                         category_id = ?5, labels_json = ?6, occurred_at = ?7, notes = ?8, is_excluded = ?9
+                     WHERE id = ?10",
+                    params![
+                        input.account_id,
+                        direction.as_str(),
+                        input.amount_minor,
+                        merchant,
+                        input.category_id,
+                        labels_json,
+                        input.occurred_at_ms,
+                        notes,
+                        i64::from(input.is_excluded),
+                        input.id
+                    ],
+                )
+                .map_err(db_err)?;
+            }
 
             classify::recompute_account_balance(&tx, old_account_id)?;
             if old_account_id != input.account_id {
@@ -1163,6 +1247,12 @@ pub fn upsert_rule(input: RuleUpsertDto) -> Result<i64, String> {
         ),
         None => None,
     };
+    if matches!(input.min_amount_minor, Some(min) if min < 0) {
+        return Err("min_amount_minor cannot be negative".to_string());
+    }
+    if matches!(input.max_amount_minor, Some(max) if max < 0) {
+        return Err("max_amount_minor cannot be negative".to_string());
+    }
     if let (Some(min), Some(max)) = (input.min_amount_minor, input.max_amount_minor) {
         if min > max {
             return Err("min_amount_minor cannot exceed max_amount_minor".to_string());
@@ -1433,8 +1523,12 @@ pub fn list_budgets(now_ms: i64) -> Result<Vec<BudgetProgressDto>, String> {
                 HashMap::new();
             for row in rows {
                 let (id, cats_json, accs_json, start_at, end_at, is_enabled) = row.map_err(db_err)?;
-                let cats: Vec<i64> = serde_json::from_str(&cats_json).unwrap_or_default();
-                let accs: Vec<i64> = serde_json::from_str(&accs_json).unwrap_or_default();
+                let cats: Vec<i64> = serde_json::from_str(&cats_json).map_err(|e| {
+                    CoreError::Parse(format!("invalid category_ids_json for budget {id}: {e}"))
+                })?;
+                let accs: Vec<i64> = serde_json::from_str(&accs_json).map_err(|e| {
+                    CoreError::Parse(format!("invalid account_ids_json for budget {id}: {e}"))
+                })?;
                 map.insert(id, (cats, accs, start_at, end_at, is_enabled));
             }
             Ok(map)
@@ -1473,6 +1567,14 @@ pub fn upsert_budget(input: BudgetUpsertDto) -> Result<i64, String> {
     let period = validate_budget_period(&input.period).map_err(|e| e.to_string())?;
     if input.limit_minor <= 0 {
         return Err("limit_minor must be positive".to_string());
+    }
+    if period == "one_off" && (input.start_at_ms.is_none() || input.end_at_ms.is_none()) {
+        return Err("one_off budgets require both start_at_ms and end_at_ms".to_string());
+    }
+    if let (Some(start), Some(end)) = (input.start_at_ms, input.end_at_ms) {
+        if start > end {
+            return Err("start_at_ms cannot exceed end_at_ms".to_string());
+        }
     }
     let cats_json = serde_json::to_string(&input.category_ids).map_err(|e| e.to_string())?;
     let accs_json = serde_json::to_string(&input.account_ids).map_err(|e| e.to_string())?;
@@ -1602,6 +1704,9 @@ pub fn upsert_goal(input: GoalUpsertDto) -> Result<i64, String> {
     if input.target_minor <= 0 {
         return Err("target_minor must be positive".to_string());
     }
+    if input.current_minor < 0 {
+        return Err("current_minor cannot be negative".to_string());
+    }
     let icon_key = normalize_opt(input.icon_key.as_deref());
     let color_hex = normalize_opt(input.color_hex.as_deref());
 
@@ -1716,8 +1821,13 @@ pub fn set_setting(key: String, value_json: String) -> Result<(), String> {
     if trimmed_key.is_empty() {
         return Err("setting key must not be empty".to_string());
     }
-    serde_json::from_str::<serde_json::Value>(&value_json)
-        .map_err(|e| format!("value_json is not valid JSON: {e}"))?;
+    if trimmed_key == "ignored_senders" {
+        serde_json::from_str::<Vec<String>>(&value_json)
+            .map_err(|e| format!("ignored_senders must be a JSON array of strings: {e}"))?;
+    } else {
+        serde_json::from_str::<serde_json::Value>(&value_json)
+            .map_err(|e| format!("value_json is not valid JSON: {e}"))?;
+    }
     with_db(|database| {
         database.with_conn(|conn| {
             conn.execute(
