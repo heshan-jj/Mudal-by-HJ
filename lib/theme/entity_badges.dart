@@ -4,14 +4,19 @@ import '../src/rust/api.dart';
 import 'app_theme.dart';
 import 'formatters.dart';
 
-/// Visual representation for an entity badge (rounded icon or short bank monogram).
+/// Visual representation for an entity badge (bundled brand logo, icon, or bank monogram).
 @immutable
 class BadgeVisual {
-  const BadgeVisual({this.icon, this.monogram, required this.color})
-    : assert(icon != null || monogram != null);
+  const BadgeVisual({
+    this.icon,
+    this.monogram,
+    this.assetPath,
+    required this.color,
+  }) : assert(icon != null || monogram != null || assetPath != null);
 
   final IconData? icon;
   final String? monogram;
+  final String? assetPath;
   final Color color;
 }
 
@@ -19,135 +24,283 @@ const Color _defaultExpenseColor = Color(0xFF6D675E);
 const Color _defaultIncomeColor = Color(0xFF1E7E58);
 const Color _defaultTransferColor = Color(0xFF526071);
 
-const List<({List<String> keywords, IconData icon, Color color})>
+const Set<String> _wordBoundedKeywords = {'spar', 'shed'};
+
+const List<
+  ({List<String> keywords, IconData icon, Color color, String? assetPath})
+>
 _merchantMatchers = [
-  // Multi-word food delivery before ride-hailing
+  // Multi-word delivery & food chains before generic ride/food keywords
   (
-    keywords: ['pickme food', 'uber eats'],
+    keywords: ['pickme food'],
     icon: Icons.restaurant_rounded,
     color: Color(0xFFD96B16),
+    assetPath: 'assets/logos/pickme.png',
   ),
   (
-    keywords: [
-      'keells',
-      'keels',
-      'cargills',
-      'food city',
-      'arpico',
-      'glomark',
-      'spar',
-      'laugfs',
-      'laughfs',
-      'supermarket',
-      'minimart',
-      'mini mart',
-      'grocery',
-      'finagle',
-    ],
+    keywords: ['uber eats'],
+    icon: Icons.restaurant_rounded,
+    color: Color(0xFF1B8A5A),
+    assetPath: 'assets/logos/uber_eats.png',
+  ),
+  // Sri Lankan supermarkets & groceries
+  (
+    keywords: ['keells', 'keels'],
     icon: Icons.shopping_cart_rounded,
     color: Color(0xFF2E7D32),
+    assetPath: 'assets/logos/keells.png',
   ),
   (
-    keywords: [
-      'barista',
-      'coffee',
-      'cafe',
-      'bakery',
-      'bakers',
-      'perera & sons',
-      'delifrance',
-    ],
+    keywords: ['cargills', 'food city'],
+    icon: Icons.shopping_cart_rounded,
+    color: Color(0xFFC62828),
+    assetPath: 'assets/logos/cargills.png',
+  ),
+  (
+    keywords: ['arpico'],
+    icon: Icons.shopping_cart_rounded,
+    color: Color(0xFF1565C0),
+    assetPath: 'assets/logos/arpico.png',
+  ),
+  (
+    keywords: ['glomark'],
+    icon: Icons.shopping_cart_rounded,
+    color: Color(0xFF2E7D32),
+    assetPath: 'assets/logos/glomark.png',
+  ),
+  (
+    keywords: ['spar'],
+    icon: Icons.shopping_cart_rounded,
+    color: Color(0xFF2E7D32),
+    assetPath: 'assets/logos/spar.png',
+  ),
+  (
+    keywords: ['laugfs', 'laughfs'],
+    icon: Icons.shopping_cart_rounded,
+    color: Color(0xFF1565C0),
+    assetPath: 'assets/logos/laugfs.png',
+  ),
+  (
+    keywords: ['supermarket', 'minimart', 'mini mart', 'grocery', 'finagle'],
+    icon: Icons.shopping_cart_rounded,
+    color: Color(0xFF2E7D32),
+    assetPath: null,
+  ),
+  // Coffee, bakeries & dining
+  (
+    keywords: ['barista'],
+    icon: Icons.local_cafe_rounded,
+    color: Color(0xFFD9532F),
+    assetPath: 'assets/logos/barista.png',
+  ),
+  (
+    keywords: ['perera & sons', 'perera and sons'],
+    icon: Icons.local_cafe_rounded,
+    color: Color(0xFFD9822B),
+    assetPath: 'assets/logos/perera_and_sons.png',
+  ),
+  (
+    keywords: ['coffee', 'cafe', 'bakery', 'bakers', 'delifrance'],
     icon: Icons.local_cafe_rounded,
     color: Color(0xFF8D5524),
+    assetPath: null,
   ),
   (
-    keywords: [
-      'pizza',
-      'kfc',
-      'mcdonald',
-      'domino',
-      'burger',
-      'popeyes',
-      'taco',
-      'restaurant',
-      'baskin',
-    ],
+    keywords: ['pizza hut'],
+    icon: Icons.restaurant_rounded,
+    color: Color(0xFFC62828),
+    assetPath: 'assets/logos/pizza_hut.png',
+  ),
+  (
+    keywords: ['kfc'],
+    icon: Icons.restaurant_rounded,
+    color: Color(0xFFC62828),
+    assetPath: 'assets/logos/kfc.png',
+  ),
+  (
+    keywords: ['mcdonald'],
+    icon: Icons.restaurant_rounded,
+    color: Color(0xFFD9822B),
+    assetPath: 'assets/logos/mcdonalds.png',
+  ),
+  (
+    keywords: ['domino'],
+    icon: Icons.restaurant_rounded,
+    color: Color(0xFF1565C0),
+    assetPath: 'assets/logos/dominos.png',
+  ),
+  (
+    keywords: ['burger king'],
     icon: Icons.restaurant_rounded,
     color: Color(0xFFD96B16),
+    assetPath: 'assets/logos/burger_king.png',
   ),
   (
-    keywords: [
-      'pickme',
-      'uber',
-      'kangaroo',
-      'taxi',
-      'train',
-      'expressway',
-      'highway',
-      'toll',
-    ],
+    keywords: ['pizza', 'burger', 'popeyes', 'taco', 'restaurant', 'baskin'],
+    icon: Icons.restaurant_rounded,
+    color: Color(0xFFD96B16),
+    assetPath: null,
+  ),
+  // Transport & ride-hailing
+  (
+    keywords: ['pickme'],
+    icon: Icons.directions_car_rounded,
+    color: Color(0xFFD99B00),
+    assetPath: 'assets/logos/pickme.png',
+  ),
+  (
+    keywords: ['uber'],
+    icon: Icons.directions_car_rounded,
+    color: Color(0xFF1A1816),
+    assetPath: 'assets/logos/uber.png',
+  ),
+  (
+    keywords: ['kangaroo', 'taxi', 'train', 'expressway', 'highway', 'toll'],
     icon: Icons.directions_car_rounded,
     color: Color(0xFF1D63B8),
+    assetPath: null,
   ),
+  // Fuel
   (
-    keywords: ['ceypetco', 'lioc', 'ioc', 'fuel', 'petrol', 'filling', 'shed'],
+    keywords: ['ceypetco'],
     icon: Icons.local_gas_station_rounded,
     color: Color(0xFFC84B24),
+    assetPath: 'assets/logos/ceypetco.png',
   ),
   (
-    keywords: [
-      'dialog',
-      'mobitel',
-      'hutch',
-      'airtel',
-      'slt',
-      'reload',
-      'topup',
-      'fiber',
-    ],
+    keywords: ['lioc', 'ioc'],
+    icon: Icons.local_gas_station_rounded,
+    color: Color(0xFFD96B16),
+    assetPath: 'assets/logos/lioc.png',
+  ),
+  (
+    keywords: ['fuel', 'petrol', 'filling', 'shed'],
+    icon: Icons.local_gas_station_rounded,
+    color: Color(0xFFC84B24),
+    assetPath: null,
+  ),
+  // Telecom & internet
+  (
+    keywords: ['dialog'],
+    icon: Icons.wifi_rounded,
+    color: Color(0xFFB71C1C),
+    assetPath: 'assets/logos/dialog.png',
+  ),
+  (
+    keywords: ['slt', 'mobitel'],
     icon: Icons.wifi_rounded,
     color: Color(0xFF007F8C),
+    assetPath: 'assets/logos/slt.png',
   ),
   (
-    keywords: ['ceb', 'leco', 'electricity'],
+    keywords: ['hutch'],
+    icon: Icons.wifi_rounded,
+    color: Color(0xFFD96B16),
+    assetPath: 'assets/logos/hutch.png',
+  ),
+  (
+    keywords: ['airtel'],
+    icon: Icons.wifi_rounded,
+    color: Color(0xFFC62828),
+    assetPath: 'assets/logos/airtel.png',
+  ),
+  (
+    keywords: ['reload', 'topup', 'fiber'],
+    icon: Icons.wifi_rounded,
+    color: Color(0xFF007F8C),
+    assetPath: null,
+  ),
+  // Utilities
+  (
+    keywords: ['ceb'],
     icon: Icons.bolt_rounded,
     color: Color(0xFF7B3FA0),
+    assetPath: 'assets/logos/ceb.png',
+  ),
+  (
+    keywords: ['leco', 'electricity'],
+    icon: Icons.bolt_rounded,
+    color: Color(0xFF7B3FA0),
+    assetPath: null,
   ),
   (
     keywords: ['nwsdb', 'water board'],
     icon: Icons.water_drop_rounded,
     color: Color(0xFF0277BD),
+    assetPath: 'assets/logos/nwsdb.png',
   ),
+  // Streaming, music & cloud subscriptions
   (
-    keywords: ['netflix', 'youtube', 'prime video', 'disney'],
+    keywords: ['netflix'],
     icon: Icons.play_circle_rounded,
     color: Color(0xFFC62828),
+    assetPath: 'assets/logos/netflix.png',
   ),
   (
-    keywords: ['spotify', 'apple music'],
+    keywords: ['youtube'],
+    icon: Icons.play_circle_rounded,
+    color: Color(0xFFC62828),
+    assetPath: 'assets/logos/youtube.png',
+  ),
+  (
+    keywords: ['prime video', 'disney'],
+    icon: Icons.play_circle_rounded,
+    color: Color(0xFF1565C0),
+    assetPath: null,
+  ),
+  (
+    keywords: ['spotify'],
     icon: Icons.music_note_rounded,
     color: Color(0xFF1B8A5A),
+    assetPath: 'assets/logos/spotify.png',
   ),
   (
-    keywords: [
-      'icloud',
-      'google one',
-      'apple',
-      'google',
-      'openai',
-      'chatgpt',
-      'claude',
-      'cloud',
-    ],
+    keywords: ['apple music', 'icloud', 'apple'],
+    icon: Icons.cloud_rounded,
+    color: Color(0xFF526071),
+    assetPath: 'assets/logos/apple.png',
+  ),
+  (
+    keywords: ['google one', 'google'],
+    icon: Icons.cloud_rounded,
+    color: Color(0xFF4285F4),
+    assetPath: 'assets/logos/google.png',
+  ),
+  (
+    keywords: ['openai', 'chatgpt'],
+    icon: Icons.cloud_rounded,
+    color: Color(0xFF1A1816),
+    assetPath: 'assets/logos/openai.png',
+  ),
+  (
+    keywords: ['claude'],
+    icon: Icons.cloud_rounded,
+    color: Color(0xFFD97757),
+    assetPath: 'assets/logos/claude.png',
+  ),
+  (
+    keywords: ['cloud'],
     icon: Icons.cloud_rounded,
     color: Color(0xFF5E49C9),
+    assetPath: null,
+  ),
+  // Health & retail
+  (
+    keywords: ['asiri'],
+    icon: Icons.medical_services_rounded,
+    color: Color(0xFF1565C0),
+    assetPath: 'assets/logos/asiri.png',
+  ),
+  (
+    keywords: ['nawaloka'],
+    icon: Icons.medical_services_rounded,
+    color: Color(0xFF2E7D32),
+    assetPath: 'assets/logos/nawaloka.png',
   ),
   (
     keywords: [
       'pharmacy',
       'hospital',
-      'asiri',
-      'nawaloka',
       'durdans',
       'clinic',
       'medical',
@@ -156,11 +309,19 @@ _merchantMatchers = [
     ],
     icon: Icons.medical_services_rounded,
     color: Color(0xFFC62828),
+    assetPath: null,
+  ),
+  (
+    keywords: ['odel'],
+    icon: Icons.shopping_bag_rounded,
+    color: Color(0xFF1A1816),
+    assetPath: 'assets/logos/odel.png',
   ),
   (
     keywords: ['atm', 'cash withdrawal'],
     icon: Icons.atm_rounded,
     color: Color(0xFF5D4037),
+    assetPath: null,
   ),
 ];
 
@@ -170,7 +331,11 @@ BadgeVisual? _matchMerchantKeywords(String text) {
   for (final matcher in _merchantMatchers) {
     for (final kw in matcher.keywords) {
       if (_containsKeyword(lower, kw)) {
-        return BadgeVisual(icon: matcher.icon, color: matcher.color);
+        return BadgeVisual(
+          icon: matcher.icon,
+          assetPath: matcher.assetPath,
+          color: matcher.color,
+        );
       }
     }
   }
@@ -178,9 +343,12 @@ BadgeVisual? _matchMerchantKeywords(String text) {
 }
 
 bool _containsKeyword(String haystack, String keyword) {
-  // Short 3-letter acronyms require word boundaries to avoid false positives.
-  if (keyword.length <= 3 && !keyword.contains(' ')) {
-    final pattern = RegExp('(^|[^a-z0-9])${RegExp.escape(keyword)}([^a-z0-9]|\$)');
+  // Short acronyms and ambiguous words require word boundaries to avoid false matches.
+  if ((keyword.length <= 3 && !keyword.contains(' ')) ||
+      _wordBoundedKeywords.contains(keyword)) {
+    final pattern = RegExp(
+      '(^|[^a-z0-9])${RegExp.escape(keyword)}([^a-z0-9]|\$)',
+    );
     return pattern.hasMatch(haystack);
   }
   return haystack.contains(keyword);
@@ -309,7 +477,7 @@ BadgeVisual resolveTransactionBadge(
   );
 }
 
-({String? monogram, IconData? icon, Color color}) _bankSpec(
+({String? monogram, IconData? icon, String? assetPath, Color color}) _bankSpec(
   String rawKey, {
   bool isCash = false,
   Color fallback = const Color(0xFF4B8AF0),
@@ -319,6 +487,7 @@ BadgeVisual resolveTransactionBadge(
     return (
       monogram: null,
       icon: Icons.wallet_rounded,
+      assetPath: null,
       color: const Color(0xFF1E7E58),
     );
   }
@@ -326,38 +495,88 @@ BadgeVisual resolveTransactionBadge(
       upper.contains('COMBNK') ||
       upper == 'COMB' ||
       upper == 'CBC') {
-    return (monogram: 'CB', icon: null, color: const Color(0xFF1E64C8));
+    return (
+      monogram: 'CB',
+      icon: null,
+      assetPath: 'assets/logos/combank.png',
+      color: const Color(0xFF1E64C8),
+    );
   }
   if (upper.contains('SAMPATH') ||
       upper.contains('SAMP') ||
       upper.contains('VISHWA')) {
-    return (monogram: 'SB', icon: null, color: const Color(0xFFD96B16));
+    return (
+      monogram: 'SB',
+      icon: null,
+      assetPath: 'assets/logos/sampath.png',
+      color: const Color(0xFFD96B16),
+    );
   }
   if (upper.startsWith('HNB')) {
-    return (monogram: 'HN', icon: null, color: const Color(0xFF1565C0));
+    return (
+      monogram: 'HN',
+      icon: null,
+      assetPath: 'assets/logos/hnb.png',
+      color: const Color(0xFF1565C0),
+    );
   }
   if (upper.startsWith('BOC')) {
-    return (monogram: 'BO', icon: null, color: const Color(0xFFB87D00));
+    return (
+      monogram: 'BO',
+      icon: null,
+      assetPath: 'assets/logos/boc.png',
+      color: const Color(0xFFB87D00),
+    );
   }
   if (upper == 'NTB' || upper.contains('NATIONS')) {
-    return (monogram: 'NT', icon: null, color: const Color(0xFF6A35A5));
+    return (
+      monogram: 'NT',
+      icon: null,
+      assetPath: 'assets/logos/ntb.png',
+      color: const Color(0xFF6A35A5),
+    );
   }
   if (upper == 'NDB' || upper.contains('NDBBANK')) {
-    return (monogram: 'ND', icon: null, color: const Color(0xFFB8293D));
+    return (
+      monogram: 'ND',
+      icon: null,
+      assetPath: 'assets/logos/ndb.png',
+      color: const Color(0xFFB8293D),
+    );
   }
   if (upper == 'NSB') {
-    return (monogram: 'NS', icon: null, color: const Color(0xFFC88A04));
+    return (
+      monogram: 'NS',
+      icon: null,
+      assetPath: 'assets/logos/nsb.png',
+      color: const Color(0xFFC88A04),
+    );
   }
   if (upper.contains('PEOPLES') || upper == 'PB') {
-    return (monogram: 'PB', icon: null, color: const Color(0xFFB71C1C));
+    return (
+      monogram: 'PB',
+      icon: null,
+      assetPath: null,
+      color: const Color(0xFFB71C1C),
+    );
   }
   if (upper.contains('SEYLAN')) {
-    return (monogram: 'SY', icon: null, color: const Color(0xFF00796B));
+    return (
+      monogram: 'SY',
+      icon: null,
+      assetPath: null,
+      color: const Color(0xFF00796B),
+    );
   }
-  return (monogram: null, icon: Icons.account_balance_rounded, color: fallback);
+  return (
+    monogram: null,
+    icon: Icons.account_balance_rounded,
+    assetPath: null,
+    color: fallback,
+  );
 }
 
-/// Resolves a recognizable Sri Lankan bank emblem or cash wallet icon for an account.
+/// Resolves a recognizable Sri Lankan bank logo/emblem or cash wallet icon for an account.
 BadgeVisual resolveAccountBadge(AccountDto account, {Color? fallbackColor}) {
   final spec = _bankSpec(
     account.bankKey,
@@ -365,7 +584,12 @@ BadgeVisual resolveAccountBadge(AccountDto account, {Color? fallbackColor}) {
     fallback: fallbackColor ?? const Color(0xFF4B8AF0),
   );
   final color = parseHexColor(account.colorHex, spec.color);
-  return BadgeVisual(icon: spec.icon, monogram: spec.monogram, color: color);
+  return BadgeVisual(
+    icon: spec.icon,
+    monogram: spec.monogram,
+    assetPath: spec.assetPath,
+    color: color,
+  );
 }
 
 /// Resolves a bank badge from an SMS sender pattern (used in SMS Formats & Unparsed lists).
@@ -380,6 +604,7 @@ BadgeVisual resolveBankSenderBadge(
   return BadgeVisual(
     icon: spec.icon,
     monogram: spec.monogram,
+    assetPath: spec.assetPath,
     color: spec.color,
   );
 }
@@ -472,15 +697,14 @@ Color _readableForeground(Color base, bool isDark) {
   return candidate;
 }
 
-/// Soft-tinted rounded-square badge for merchants, categories, banks, and goals.
+/// Rounded-square badge rendering bundled merchant/bank logos or tinted vector icons.
 class EntityBadge extends StatelessWidget {
   const EntityBadge({super.key, required this.visual, this.size = 44});
 
   final BadgeVisual visual;
   final double size;
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildVectorBadge(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final fg = _readableForeground(visual.color, isDark);
     final bg = fg.withValues(alpha: isDark ? 0.20 : 0.13);
@@ -497,6 +721,8 @@ class EntityBadge extends StatelessWidget {
       child: visual.monogram != null
           ? Text(
               visual.monogram!,
+              maxLines: 1,
+              softWrap: false,
               style: TextStyle(
                 fontFamily: kAppFontFamily,
                 fontSize: size * 0.36,
@@ -505,7 +731,47 @@ class EntityBadge extends StatelessWidget {
                 color: fg,
               ),
             )
-          : Icon(visual.icon, size: size * 0.52, color: fg),
+          : Icon(
+              visual.icon ?? Icons.receipt_long_rounded,
+              size: size * 0.52,
+              color: fg,
+            ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final asset = visual.assetPath;
+    if (asset == null) {
+      return _buildVectorBadge(context);
+    }
+
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final radius = (size * 0.32).clamp(8.0, 16.0);
+    final innerPad = (size * 0.11).clamp(2.5, 6.0);
+
+    return Container(
+      width: size,
+      height: size,
+      padding: EdgeInsets.all(innerPad),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(
+          color: theme.dividerColor.withValues(alpha: isDark ? 0.35 : 0.9),
+          width: 1,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular((radius - innerPad).clamp(4.0, 12.0)),
+        child: Image.asset(
+          asset,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.medium,
+          errorBuilder: (_, _, _) => _buildVectorBadge(context),
+        ),
+      ),
     );
   }
 }

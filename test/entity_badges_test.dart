@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moneyyyy/src/rust/api.dart';
@@ -181,6 +183,78 @@ void main() {
       );
     });
 
+    test('resolves real bundled logo assets for Sri Lankan & global merchants and banks', () {
+      const merchantAssets = <(String, String)>[
+        ('Keells Super', 'assets/logos/keells.png'),
+        ('Cargills Food City', 'assets/logos/cargills.png'),
+        ('Arpico Supercentre', 'assets/logos/arpico.png'),
+        ('PickMe', 'assets/logos/pickme.png'),
+        ('PickMe Food', 'assets/logos/pickme.png'),
+        ('Barista Coffee', 'assets/logos/barista.png'),
+        ('Dialog Axiata', 'assets/logos/dialog.png'),
+        ('SLT Fiber', 'assets/logos/slt.png'),
+        ('CEB Electricity Bill', 'assets/logos/ceb.png'),
+        ('NWSDB Water Board', 'assets/logos/nwsdb.png'),
+        ('Ceypetco Filling Station', 'assets/logos/ceypetco.png'),
+        ('Asiri Pharmacy', 'assets/logos/asiri.png'),
+        ('Pizza Hut Colombo', 'assets/logos/pizza_hut.png'),
+        ('KFC Rajagiriya', 'assets/logos/kfc.png'),
+        ('Netflix', 'assets/logos/netflix.png'),
+        ('Spotify', 'assets/logos/spotify.png'),
+        ('Uber', 'assets/logos/uber.png'),
+        ('Uber Eats', 'assets/logos/uber_eats.png'),
+        ('iCloud+', 'assets/logos/apple.png'),
+      ];
+      for (final (merchant, expectedAsset) in merchantAssets) {
+        final visual = resolveTransactionBadge(
+          _tx(merchant: merchant),
+          categories,
+        );
+        expect(visual.assetPath, expectedAsset, reason: merchant);
+        expect(
+          File(expectedAsset).existsSync(),
+          isTrue,
+          reason: 'Missing file $expectedAsset',
+        );
+      }
+
+      const bankAssets = <(String, String)>[
+        ('COMBANK', 'assets/logos/combank.png'),
+        ('SAMPATH', 'assets/logos/sampath.png'),
+        ('HNB', 'assets/logos/hnb.png'),
+        ('BOC', 'assets/logos/boc.png'),
+        ('NTB', 'assets/logos/ntb.png'),
+        ('NDB', 'assets/logos/ndb.png'),
+        ('NSB', 'assets/logos/nsb.png'),
+      ];
+      for (final (bankKey, expectedAsset) in bankAssets) {
+        final visual = resolveAccountBadge(
+          AccountDto(
+            id: 1,
+            bankKey: bankKey,
+            name: bankKey,
+            accountType: 'savings',
+            balanceMinor: 0,
+            isArchived: false,
+          ),
+        );
+        expect(visual.assetPath, expectedAsset, reason: bankKey);
+        expect(File(expectedAsset).existsSync(), isTrue);
+      }
+
+      // Word-boundary check: Spark/Washed must not falsely match SPAR or Fuel shed.
+      expect(
+        resolveTransactionBadge(_tx(merchant: 'Spark Electronics'), categories)
+            .assetPath,
+        isNull,
+      );
+      expect(
+        resolveTransactionBadge(_tx(merchant: 'Washed Laundry'), categories)
+            .icon,
+        Icons.receipt_long_rounded,
+      );
+    });
+
     test('prioritizes transfer badge over merchant keywords', () {
       final badge = resolveTransactionBadge(
         _tx(
@@ -333,6 +407,35 @@ void main() {
       expect(icon.color, isNotNull);
       expect(icon.color!.computeLuminance(), greaterThanOrEqualTo(0.35));
       expect(HSLColor.fromColor(icon.color!).saturation, lessThan(0.10));
+    });
+
+    testWidgets('renders bundled logo Image when assetPath is set', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(
+            brightness: Brightness.dark,
+            oled: true,
+            accent: AccentSeed.cobalt,
+          ),
+          home: const Scaffold(
+            body: EntityBadge(
+              visual: BadgeVisual(
+                icon: Icons.shopping_cart_rounded,
+                assetPath: 'assets/logos/keells.png',
+                color: Color(0xFF2E7D32),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final image = tester.widget<Image>(find.byType(Image));
+      expect(
+        image.image,
+        const AssetImage('assets/logos/keells.png'),
+      );
     });
   });
 }

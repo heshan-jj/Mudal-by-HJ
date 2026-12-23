@@ -78,6 +78,7 @@ class AppearanceScreen extends StatelessWidget {
                           const EntityBadge(
                             visual: BadgeVisual(
                               icon: Icons.shopping_cart_rounded,
+                              assetPath: 'assets/logos/keells.png',
                               color: Color(0xFF2E7D32),
                             ),
                             size: 38,
