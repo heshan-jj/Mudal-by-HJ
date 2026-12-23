@@ -1,0 +1,534 @@
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show Int64List;
+import 'package:material_ui/material_ui.dart';
+
+import '../../src/rust/api.dart';
+import '../../state/app_state.dart';
+import '../../theme/money_text.dart';
+import '../transactions/tx_editor_sheet.dart';
+
+/// Budgets progress list with create, edit, and delete support.
+class BudgetsView extends StatefulWidget {
+  const BudgetsView({super.key, required this.appState});
+
+  final AppState appState;
+
+  @override
+  State<BudgetsView> createState() => _BudgetsViewState();
+}
+
+class _BudgetsViewState extends State<BudgetsView> {
+  List<BudgetProgressDto> _budgets = const [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final list = await widget.appState.repository
+          .listBudgets(DateTime.now().millisecondsSinceEpoch);
+      if (!mounted) return;
+      setState(() {
+        _budgets = list;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _openEditor([BudgetProgressDto? existing]) async {
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => _BudgetEditorSheet(
+        appState: widget.appState,
+        existing: existing,
+      ),
+    );
+    if (saved == true) {
+      await widget.appState.refreshAll();
+      await _load();
+    }
+  }
+
+  Future<void> _confirmDelete(BudgetProgressDto budget) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete budget?'),
+        content: Text('Remove "${budget.name}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await widget.appState.repository.deleteBudget(budget.budgetId);
+    await widget.appState.refreshAll();
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return ListenableBuilder(
+      listenable: widget.appState,
+      builder: (context, _) {
+        final masked = widget.appState.balanceMasked;
+        return RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Active budgets',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => _openEditor(),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Add Budget'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 32),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_error != null)
+                Text(_error!, style: TextStyle(color: scheme.error))
+              else if (_budgets.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Text(
+                    'No budgets yet. Add a weekly, monthly, or one-off limit.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                )
+              else
+                for (var i = 0; i < _budgets.length; i++) ...[
+                  if (i > 0) const Divider(),
+                  _BudgetRow(
+                    budget: _budgets[i],
+                    masked: masked,
+                    onEdit: () => _openEditor(_budgets[i]),
+                    onDelete: () => _confirmDelete(_budgets[i]),
+                  ),
+                ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _BudgetRow extends StatelessWidget {
+  const _BudgetRow({
+    required this.budget,
+    required this.masked,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final BudgetProgressDto budget;
+  final bool masked;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  String _periodLabel(String period) => switch (period) {
+        'weekly' => 'Weekly',
+        'monthly' => 'Monthly',
+        'one_off' => 'One-off',
+        _ => period,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final ratio = budget.limitMinor <= 0
+        ? 0.0
+        : (budget.spentMinor / budget.limitMinor).clamp(0.0, 1.0);
+    final paceLabel = budget.isOver
+        ? 'Over budget'
+        : (budget.paceRatio > 1.05 ? 'Ahead of pace' : 'On track');
+    final paceColor = budget.isOver
+        ? scheme.error
+        : (budget.paceRatio > 1.05 ? scheme.tertiary : scheme.primary);
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(budget.name, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${_periodLabel(budget.period)} · $paceLabel',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: paceColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Edit budget',
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                onPressed: onEdit,
+              ),
+              IconButton(
+                tooltip: 'Delete budget',
+                icon: const Icon(Icons.delete_outline, size: 18),
+                onPressed: onDelete,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: ratio,
+              minHeight: 6,
+              color: budget.isOver ? scheme.error : scheme.primary,
+              backgroundColor: scheme.surfaceContainerHigh,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              MoneyText(
+                budget.spentMinor,
+                masked: masked,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              Text(
+                ' of ',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              MoneyText(
+                budget.limitMinor,
+                masked: masked,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                budget.isOver
+                    ? '${formatLkr(budget.remainingMinor.abs(), masked: masked)} over'
+                    : '${formatLkr(budget.remainingMinor, masked: masked)} left',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: budget.isOver ? scheme.error : scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BudgetEditorSheet extends StatefulWidget {
+  const _BudgetEditorSheet({required this.appState, this.existing});
+
+  final AppState appState;
+  final BudgetProgressDto? existing;
+
+  @override
+  State<_BudgetEditorSheet> createState() => _BudgetEditorSheetState();
+}
+
+class _BudgetEditorSheetState extends State<_BudgetEditorSheet> {
+  late TextEditingController _nameController;
+  late TextEditingController _limitController;
+  late String _period;
+  late Set<int> _categoryIds;
+  late Set<int> _accountIds;
+  late DateTime _startDate;
+  late DateTime _endDate;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    _nameController = TextEditingController(text: existing?.name ?? '');
+    _limitController = TextEditingController(
+      text: existing == null ? '' : formatMinorInput(existing.limitMinor),
+    );
+    _period = existing?.period ?? 'monthly';
+    _categoryIds = existing == null
+        ? <int>{}
+        : existing.categoryIds.map((id) => id.toInt()).toSet();
+    _accountIds = existing == null
+        ? <int>{}
+        : existing.accountIds.map((id) => id.toInt()).toSet();
+    final now = DateTime.now();
+    _startDate = existing?.startAtMs == null
+        ? DateTime(now.year, now.month, now.day)
+        : DateTime.fromMillisecondsSinceEpoch(existing!.startAtMs!);
+    _endDate = existing?.endAtMs == null
+        ? _startDate.add(const Duration(days: 30))
+        : DateTime.fromMillisecondsSinceEpoch(existing!.endAtMs!);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _limitController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate(bool isStart) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: isStart ? _startDate : _endDate,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (isStart) {
+        _startDate = picked;
+        if (_endDate.isBefore(_startDate)) _endDate = _startDate;
+      } else {
+        _endDate = picked;
+      }
+    });
+  }
+
+  Future<void> _save() async {
+    final name = _nameController.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = 'Budget name is required.');
+      return;
+    }
+    final limitMinor = parseLkrMinor(_limitController.text);
+    if (limitMinor == null || limitMinor <= 0) {
+      setState(() => _error = 'Enter a valid LKR limit greater than 0.');
+      return;
+    }
+    if (_period == 'one_off' && _endDate.isBefore(_startDate)) {
+      setState(() => _error = 'End date must be on or after start date.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.appState.repository.upsertBudget(
+        BudgetUpsertDto(
+          id: widget.existing?.budgetId,
+          name: name,
+          period: _period,
+          limitMinor: limitMinor,
+          categoryIds: Int64List.fromList(_categoryIds.toList()),
+          accountIds: Int64List.fromList(_accountIds.toList()),
+          startAtMs: _period == 'one_off'
+              ? _startDate.millisecondsSinceEpoch
+              : null,
+          endAtMs: _period == 'one_off'
+              ? DateTime(
+                  _endDate.year,
+                  _endDate.month,
+                  _endDate.day,
+                  23,
+                  59,
+                  59,
+                  999,
+                ).millisecondsSinceEpoch
+              : null,
+          isEnabled: widget.existing?.isEnabled ?? true,
+        ),
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = e.toString();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final accounts = widget.appState.accounts.where((a) => !a.isArchived).toList();
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.existing == null ? 'Add budget' : 'Edit budget',
+            style: theme.textTheme.titleLarge,
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _nameController,
+            decoration: const InputDecoration(labelText: 'Name'),
+          ),
+          const SizedBox(height: 12),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'weekly', label: Text('Weekly')),
+              ButtonSegment(value: 'monthly', label: Text('Monthly')),
+              ButtonSegment(value: 'one_off', label: Text('One-off')),
+            ],
+            selected: {_period},
+            onSelectionChanged: (s) => setState(() => _period = s.first),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _limitController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Limit (LKR)',
+              prefixText: 'Rs. ',
+            ),
+          ),
+          if (_period == 'one_off') ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => _pickDate(true),
+                    child: Text(
+                      'Start: ${formatShortDate(_startDate.millisecondsSinceEpoch)}',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => _pickDate(false),
+                    child: Text(
+                      'End: ${formatShortDate(_endDate.millisecondsSinceEpoch)}',
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (widget.appState.categories.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text('Categories (optional)', style: theme.textTheme.labelLarge),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final cat in widget.appState.categories)
+                  FilterChip(
+                    label: Text(cat.name),
+                    selected: _categoryIds.contains(cat.id),
+                    onSelected: (selected) => setState(() {
+                      if (selected) {
+                        _categoryIds.add(cat.id);
+                      } else {
+                        _categoryIds.remove(cat.id);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          ],
+          if (accounts.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text('Accounts (optional)', style: theme.textTheme.labelLarge),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final acc in accounts)
+                  FilterChip(
+                    label: Text(acc.name),
+                    selected: _accountIds.contains(acc.id),
+                    onSelected: (selected) => setState(() {
+                      if (selected) {
+                        _accountIds.add(acc.id);
+                      } else {
+                        _accountIds.remove(acc.id);
+                      }
+                    }),
+                  ),
+              ],
+            ),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 10),
+            Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+          ],
+          const SizedBox(height: 16),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton(
+              onPressed: _saving ? null : _save,
+              child: Text(_saving ? 'Saving...' : 'Save'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

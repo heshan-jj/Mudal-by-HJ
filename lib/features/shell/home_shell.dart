@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../state/app_state.dart';
-import '../../theme/money_text.dart';
+import '../home/home_screen.dart';
+import '../plan/plan_screen.dart';
+import '../transactions/txns_screen.dart';
 
 /// Four-tab Editorial Material 3 shell (`Home`, `Txns`, `Plan`, `Rules`).
 class HomeShell extends StatefulWidget {
@@ -78,23 +80,26 @@ class HomeShellState extends State<HomeShell> {
       Builder(
         builder: (innerContext) =>
             widget.homeBuilder?.call(innerContext) ??
-            _HomePlaceholder(appState: widget.appState),
+            HomeScreen(
+              appState: widget.appState,
+              onOpenAccountTransactions: openTransactionsForAccount,
+              onOpenUnparsedSms: openUnparsedQueue,
+              onAddSmsFormat: openUnparsedQueue,
+            ),
       ),
       Builder(
         builder: (innerContext) =>
             widget.txnsBuilder?.call(innerContext) ??
-            const _TabPlaceholder(
-              title: 'Txns',
-              subtitle: 'Ledger and manual entry screen lands in Task 9.',
+            TxnsScreen(
+              appState: widget.appState,
+              initialAccountId: _txnsAccountFilter,
+              onInitialAccountIdConsumed: clearTxnsAccountFilter,
             ),
       ),
       Builder(
         builder: (innerContext) =>
             widget.planBuilder?.call(innerContext) ??
-            const _TabPlaceholder(
-              title: 'Plan',
-              subtitle: 'Budgets, goals, and subscriptions land in Task 10.',
-            ),
+            PlanScreen(appState: widget.appState),
       ),
       Builder(
         builder: (innerContext) =>
@@ -147,69 +152,6 @@ class HomeShellState extends State<HomeShell> {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _HomePlaceholder extends StatelessWidget {
-  const _HomePlaceholder({required this.appState});
-
-  final AppState appState;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
-    return ListenableBuilder(
-      listenable: appState,
-      builder: (context, _) {
-        final summary = appState.homeSummary;
-        return ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Home', style: theme.textTheme.titleLarge),
-                IconButton(
-                  tooltip: appState.balanceMasked
-                      ? 'Show balances'
-                      : 'Hide balances',
-                  icon: Icon(
-                    appState.balanceMasked
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                  ),
-                  onPressed: appState.toggleBalanceMask,
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Text(
-              'Net balance',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 6),
-            MoneyText(
-              summary?.netBalanceMinor ?? 0,
-              masked: appState.balanceMasked,
-              style: theme.textTheme.displayMedium,
-            ),
-            const SizedBox(height: 24),
-            const Divider(),
-            const SizedBox(height: 16),
-            Text(
-              'Accounts and recent ledger views arrive in Task 9.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        );
-      },
     );
   }
 }

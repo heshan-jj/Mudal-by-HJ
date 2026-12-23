@@ -1,0 +1,592 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../src/rust/api.dart';
+import '../../state/app_state.dart';
+import '../../theme/money_text.dart';
+import '../transactions/tx_editor_sheet.dart';
+
+/// Savings goals list with progress, contributions, and CRUD sheets.
+class GoalsView extends StatefulWidget {
+  const GoalsView({super.key, required this.appState});
+
+  final AppState appState;
+
+  @override
+  State<GoalsView> createState() => _GoalsViewState();
+}
+
+class _GoalsViewState extends State<GoalsView> {
+  List<GoalProgressDto> _goals = const [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final list = await widget.appState.repository
+          .listGoals(DateTime.now().millisecondsSinceEpoch);
+      if (!mounted) return;
+      setState(() {
+        _goals = list;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _openEditor([GoalProgressDto? existing]) async {
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => _GoalEditorSheet(
+        appState: widget.appState,
+        existing: existing,
+      ),
+    );
+    if (saved == true) await _load();
+  }
+
+  Future<void> _contribute(GoalProgressDto goal) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => _ContributeDialog(
+        appState: widget.appState,
+        goal: goal,
+      ),
+    );
+    if (saved == true) await _load();
+  }
+
+  Future<void> _confirmDelete(GoalProgressDto goal) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete goal?'),
+        content: Text('Remove "${goal.name}"?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await widget.appState.repository.deleteGoal(goal.goalId);
+    await _load();
+  }
+
+  String? _accountName(int? id) {
+    if (id == null) return null;
+    for (final a in widget.appState.accounts) {
+      if (a.id == id) return a.name;
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return ListenableBuilder(
+      listenable: widget.appState,
+      builder: (context, _) {
+        final masked = widget.appState.balanceMasked;
+        return RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Savings goals', style: theme.textTheme.titleMedium),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => _openEditor(),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Add Goal'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 32),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_error != null)
+                Text(_error!, style: TextStyle(color: scheme.error))
+              else if (_goals.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  child: Text(
+                    'No goals yet. Track an emergency fund or upcoming purchase.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                )
+              else
+                for (var i = 0; i < _goals.length; i++) ...[
+                  if (i > 0) const Divider(),
+                  _GoalRow(
+                    goal: _goals[i],
+                    masked: masked,
+                    linkedAccountName: _accountName(_goals[i].linkedAccountId),
+                    onContribute: () => _contribute(_goals[i]),
+                    onEdit: () => _openEditor(_goals[i]),
+                    onDelete: () => _confirmDelete(_goals[i]),
+                  ),
+                ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _GoalRow extends StatelessWidget {
+  const _GoalRow({
+    required this.goal,
+    required this.masked,
+    this.linkedAccountName,
+    required this.onContribute,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final GoalProgressDto goal;
+  final bool masked;
+  final String? linkedAccountName;
+  final VoidCallback onContribute;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final progress = (goal.percent / 100.0).clamp(0.0, 1.0);
+    final pctLabel = goal.isCompleted
+        ? 'Completed'
+        : '${goal.percent.round()}%';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(goal.name, style: theme.textTheme.titleMedium),
+                    if (linkedAccountName != null)
+                      Text(
+                        'Linked to $linkedAccountName',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Text(
+                pctLabel,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: scheme.primary,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Edit goal',
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                onPressed: onEdit,
+              ),
+              IconButton(
+                tooltip: 'Delete goal',
+                icon: const Icon(Icons.delete_outline, size: 18),
+                onPressed: onDelete,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 6,
+              color: scheme.primary,
+              backgroundColor: scheme.surfaceContainerHigh,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              MoneyText(
+                goal.currentMinor,
+                masked: masked,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              Text(
+                ' of ',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              MoneyText(
+                goal.targetMinor,
+                masked: masked,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              if (goal.requiredMonthlyMinor != null)
+                Expanded(
+                  child: Text(
+                    'Save ${formatLkr(goal.requiredMonthlyMinor!, masked: masked)} / mo',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                )
+              else
+                const Spacer(),
+              TextButton(
+                onPressed: onContribute,
+                child: const Text('+ Contribute'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ContributeDialog extends StatefulWidget {
+  const _ContributeDialog({required this.appState, required this.goal});
+
+  final AppState appState;
+  final GoalProgressDto goal;
+
+  @override
+  State<_ContributeDialog> createState() => _ContributeDialogState();
+}
+
+class _ContributeDialogState extends State<_ContributeDialog> {
+  final TextEditingController _amountController = TextEditingController();
+  final TextEditingController _noteController = TextEditingController();
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final minor = parseLkrMinor(_amountController.text);
+    if (minor == null || minor <= 0) {
+      setState(() => _error = 'Enter a valid amount greater than 0.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final note = _noteController.text.trim();
+    try {
+      await widget.appState.repository.addGoalContribution(
+        goalId: widget.goal.goalId,
+        amountMinor: minor,
+        note: note.isEmpty ? null : note,
+        createdAtMs: DateTime.now().millisecondsSinceEpoch,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = e.toString();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Contribute to ${widget.goal.name}'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            key: const Key('goal_contrib_amount'),
+            controller: _amountController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Amount (LKR)',
+              prefixText: 'Rs. ',
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _noteController,
+            decoration: const InputDecoration(labelText: 'Note (optional)'),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _save,
+          child: Text(_saving ? 'Saving...' : 'Save'),
+        ),
+      ],
+    );
+  }
+}
+
+class _GoalEditorSheet extends StatefulWidget {
+  const _GoalEditorSheet({required this.appState, this.existing});
+
+  final AppState appState;
+  final GoalProgressDto? existing;
+
+  @override
+  State<_GoalEditorSheet> createState() => _GoalEditorSheetState();
+}
+
+class _GoalEditorSheetState extends State<_GoalEditorSheet> {
+  late TextEditingController _nameController;
+  late TextEditingController _targetController;
+  late TextEditingController _currentController;
+  DateTime? _targetDate;
+  int? _linkedAccountId;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    _nameController = TextEditingController(text: existing?.name ?? '');
+    _targetController = TextEditingController(
+      text: existing == null ? '' : formatMinorInput(existing.targetMinor),
+    );
+    _currentController = TextEditingController(
+      text: existing == null ? '0.00' : formatMinorInput(existing.currentMinor),
+    );
+    _targetDate = existing?.targetDateMs == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(existing!.targetDateMs!);
+    _linkedAccountId = existing?.linkedAccountId;
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _targetController.dispose();
+    _currentController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickTargetDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _targetDate ?? DateTime.now().add(const Duration(days: 180)),
+      firstDate: DateTime.now(),
+      lastDate: DateTime(2100),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _targetDate = picked);
+  }
+
+  Future<void> _save() async {
+    final name = _nameController.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = 'Goal name is required.');
+      return;
+    }
+    final targetMinor = parseLkrMinor(_targetController.text);
+    if (targetMinor == null || targetMinor <= 0) {
+      setState(() => _error = 'Enter a valid target greater than 0.');
+      return;
+    }
+    final currentMinor = parseLkrMinor(_currentController.text);
+    if (currentMinor == null) {
+      setState(() => _error = 'Enter a valid starting amount (0 or more).');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await widget.appState.repository.upsertGoal(
+        GoalUpsertDto(
+          id: widget.existing?.goalId,
+          name: name,
+          targetMinor: targetMinor,
+          currentMinor: currentMinor,
+          targetDateMs: _targetDate?.millisecondsSinceEpoch,
+          linkedAccountId: _linkedAccountId,
+          isCompleted: currentMinor >= targetMinor,
+        ),
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = e.toString();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    final accounts = widget.appState.accounts.where((a) => !a.isArchived).toList();
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.existing == null ? 'Add goal' : 'Edit goal',
+            style: theme.textTheme.titleLarge,
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _nameController,
+            decoration: const InputDecoration(labelText: 'Goal name'),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _targetController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Target (LKR)',
+              prefixText: 'Rs. ',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _currentController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Current saved (LKR)',
+              prefixText: 'Rs. ',
+            ),
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<int?>(
+            initialValue: _linkedAccountId,
+            decoration:
+                const InputDecoration(labelText: 'Linked bank account (optional)'),
+            items: [
+              const DropdownMenuItem<int?>(
+                value: null,
+                child: Text('None'),
+              ),
+              for (final acc in accounts)
+                DropdownMenuItem<int?>(
+                  value: acc.id,
+                  child: Text(acc.name),
+                ),
+            ],
+            onChanged: (v) => setState(() => _linkedAccountId = v),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _pickTargetDate,
+                  icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                  label: Text(
+                    _targetDate == null
+                        ? 'Target date (optional)'
+                        : formatShortDate(_targetDate!.millisecondsSinceEpoch),
+                  ),
+                ),
+              ),
+              if (_targetDate != null)
+                IconButton(
+                  tooltip: 'Clear date',
+                  onPressed: () => setState(() => _targetDate = null),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                ),
+            ],
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 10),
+            Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+          ],
+          const SizedBox(height: 16),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton(
+              onPressed: _saving ? null : _save,
+              child: Text(_saving ? 'Saving...' : 'Save'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

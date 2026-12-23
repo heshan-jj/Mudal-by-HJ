@@ -1,0 +1,649 @@
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show Int64List;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:moneyyyy/features/home/home_screen.dart';
+import 'package:moneyyyy/features/plan/plan_screen.dart';
+import 'package:moneyyyy/features/transactions/tx_editor_sheet.dart';
+import 'package:moneyyyy/features/transactions/txns_screen.dart';
+import 'package:moneyyyy/src/rust/api.dart';
+import 'package:moneyyyy/state/app_state.dart';
+import 'package:moneyyyy/theme/app_theme.dart';
+
+class _CoreFakeRepository implements MoneyRepository {
+  _CoreFakeRepository({
+    HomeSummaryDto? homeSummary,
+    List<AccountDto>? accounts,
+    List<CategoryDto>? categories,
+    List<LedgerRowDto>? transactions,
+    List<BudgetProgressDto>? budgets,
+    List<GoalProgressDto>? goals,
+    List<SubscriptionDto>? subscriptions,
+  })  : homeSummary = homeSummary ?? _defaultSummary(),
+        accounts = accounts ?? _defaultAccounts,
+        categories = categories ?? _defaultCategories,
+        transactions = transactions ?? _defaultTransactions,
+        budgets = budgets ?? _defaultBudgets,
+        goals = goals ?? _defaultGoals,
+        subscriptions = subscriptions ?? _defaultSubscriptions;
+
+  HomeSummaryDto homeSummary;
+  List<AccountDto> accounts;
+  List<CategoryDto> categories;
+  List<LedgerRowDto> transactions;
+  List<BudgetProgressDto> budgets;
+  List<GoalProgressDto> goals;
+  List<SubscriptionDto> subscriptions;
+  String csvPayload = 'date,merchant,amount\n2026-12-01,Keells,-3450.50\n';
+
+  final List<LedgerFilterDto> queriedFilters = [];
+  final List<LedgerFilterDto> exportedFilters = [];
+  final List<(String, String)> savedCsvCalls = [];
+  final List<(String, String)> sharedCsvCalls = [];
+  final List<ManualTxInputDto> manualTxCalls = [];
+  final List<TxUpdateDto> updatedTxCalls = [];
+  final List<int> deletedTxIds = [];
+  final List<String> unlinkedPairs = [];
+  final List<(int, String)> statusUpdates = [];
+  final List<(int, int, String?)> contributionCalls = [];
+  final List<BudgetUpsertDto> budgetUpserts = [];
+  final List<GoalUpsertDto> goalUpserts = [];
+  final List<SubscriptionUpsertDto> subUpserts = [];
+  int refreshSubCalls = 0;
+
+  static const _defaultAccounts = <AccountDto>[
+    AccountDto(
+      id: 1,
+      bankKey: 'COMBANK',
+      name: 'ComBank Savings',
+      accountHint: '4821',
+      accountType: 'savings',
+      balanceMinor: 15000000,
+      colorHex: '#2563EB',
+      isArchived: false,
+    ),
+    AccountDto(
+      id: 2,
+      bankKey: 'HNB',
+      name: 'HNB Current',
+      accountHint: '9012',
+      accountType: 'current',
+      balanceMinor: 7500000,
+      colorHex: '#059669',
+      isArchived: false,
+    ),
+  ];
+
+  static const _defaultCategories = <CategoryDto>[
+    CategoryDto(id: 10, name: 'Groceries', isIncome: false, isSystem: true),
+    CategoryDto(id: 11, name: 'Dining', isIncome: false, isSystem: true),
+    CategoryDto(id: 20, name: 'Salary', isIncome: true, isSystem: true),
+  ];
+
+  static final _defaultTransactions = <LedgerRowDto>[
+    LedgerRowDto(
+      id: 100,
+      accountId: 1,
+      accountName: 'ComBank Savings',
+      direction: 'expense',
+      amountMinor: 345050,
+      merchant: 'Keells Super',
+      rawMerchant: 'KEELLS COLOMBO 03',
+      categoryId: 10,
+      categoryName: 'Groceries',
+      labels: const [],
+      occurredAtMs: DateTime.now()
+          .subtract(const Duration(hours: 2))
+          .millisecondsSinceEpoch,
+      source: 'sms',
+      isExcluded: false,
+    ),
+    LedgerRowDto(
+      id: 101,
+      accountId: 1,
+      accountName: 'ComBank Savings',
+      direction: 'transfer',
+      amountMinor: 2500000,
+      merchant: 'Transfer to HNB',
+      categoryId: null,
+      categoryName: 'Transfer',
+      labels: const [],
+      occurredAtMs: DateTime.now()
+          .subtract(const Duration(days: 1))
+          .millisecondsSinceEpoch,
+      source: 'sms',
+      transferPairId: 'pair-abc',
+      isExcluded: false,
+    ),
+  ];
+
+  static HomeSummaryDto _defaultSummary({int pendingUnparsed = 0}) =>
+      HomeSummaryDto(
+        netBalanceMinor: 22500000,
+        monthSpentMinor: 4215000,
+        monthIncomeMinor: 18500000,
+        monthBudgetLimitMinor: 6500000,
+        pendingUnparsedCount: pendingUnparsed,
+        accounts: _defaultAccounts,
+        recentTransactions: _defaultTransactions,
+      );
+
+  static final _defaultBudgets = <BudgetProgressDto>[
+    BudgetProgressDto(
+      budgetId: 1,
+      name: 'Monthly Groceries',
+      period: 'monthly',
+      limitMinor: 5000000,
+      spentMinor: 3200000,
+      remainingMinor: 1800000,
+      paceRatio: 0.9,
+      isOver: false,
+      categoryIds: Int64List.fromList([10]),
+      accountIds: Int64List(0),
+      isEnabled: true,
+    ),
+  ];
+
+  static final _defaultGoals = <GoalProgressDto>[
+    GoalProgressDto(
+      goalId: 7,
+      name: 'Emergency Fund',
+      targetMinor: 100000000,
+      currentMinor: 45000000,
+      percent: 45.0,
+      requiredMonthlyMinor: 5000000,
+      isCompleted: false,
+      targetDateMs: DateTime.now()
+          .add(const Duration(days: 330))
+          .millisecondsSinceEpoch,
+      linkedAccountId: 1,
+    ),
+  ];
+
+  static final _defaultSubscriptions = <SubscriptionDto>[
+    SubscriptionDto(
+      id: 31,
+      merchantKey: 'netflix',
+      displayName: 'Netflix',
+      amountMinor: 290000,
+      cadence: 'monthly',
+      monthlyEquivalentMinor: 290000,
+      nextDueAtMs: DateTime.now()
+          .add(const Duration(days: 4))
+          .millisecondsSinceEpoch,
+      status: 'active',
+    ),
+    SubscriptionDto(
+      id: 32,
+      merchantKey: 'spotify',
+      displayName: 'Spotify',
+      amountMinor: 150000,
+      cadence: 'monthly',
+      monthlyEquivalentMinor: 150000,
+      nextDueAtMs: DateTime.now()
+          .add(const Duration(days: 10))
+          .millisecondsSinceEpoch,
+      status: 'candidate',
+    ),
+  ];
+
+  @override
+  Future<bool> hasSmsPermissions() async => true;
+
+  @override
+  Future<bool> requestSmsPermissions() async => true;
+
+  @override
+  Future<List<RawSmsDto>> readInboxSms({int sinceMs = 0}) async => const [];
+
+  @override
+  Future<List<RawSmsDto>> drainQueuedSms() async => const [];
+
+  @override
+  Future<bool> saveCsvWithPicker(String filename, String content) async {
+    savedCsvCalls.add((filename, content));
+    return true;
+  }
+
+  @override
+  Future<bool> shareCsv(String filename, String content) async {
+    sharedCsvCalls.add((filename, content));
+    return true;
+  }
+
+  @override
+  Future<IngestReportDto> ingestSmsBatch(List<RawSmsDto> batch) async =>
+      const IngestReportDto(
+        parsed: 0,
+        queuedUnparsed: 0,
+        ignored: 0,
+        duplicates: 0,
+      );
+
+  @override
+  Future<List<UnparsedSmsDto>> listPendingUnparsed() async => const [];
+
+  @override
+  Future<void> ignoreUnparsed(int id, {required bool ignoreSender}) async {}
+
+  @override
+  Future<AutoGuessDto> autoGuessSms(String sender, String body) =>
+      throw UnimplementedError();
+
+  @override
+  Future<int> previewTemplateMatches({
+    required String sender,
+    required String body,
+    required String direction,
+    required List<SpanAssignmentDto> assignments,
+    String? regexOverride,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<TemplateSaveResultDto> saveTemplateAndBackfill({
+    required String name,
+    required String senderPattern,
+    required String sampleBody,
+    required String direction,
+    required List<SpanAssignmentDto> assignments,
+    String? regexOverride,
+  }) =>
+      throw UnimplementedError();
+
+  @override
+  Future<List<SmsTemplateDto>> listTemplates() async => const [];
+
+  @override
+  Future<void> toggleTemplate(int id, {required bool enabled}) async {}
+
+  @override
+  Future<void> deleteTemplate(int id) async {}
+
+  @override
+  Future<HomeSummaryDto> getHomeSummary(int nowMs) async => homeSummary;
+
+  @override
+  Future<List<AccountDto>> listAccounts({bool includeArchived = false}) async =>
+      accounts;
+
+  @override
+  Future<int> upsertAccount(AccountUpsertDto input) async => 1;
+
+  @override
+  Future<void> mergeAccounts(int sourceId, int targetId) async {}
+
+  @override
+  Future<List<LedgerRowDto>> queryTransactions(LedgerFilterDto filter) async {
+    queriedFilters.add(filter);
+    return transactions.where((tx) {
+      if (filter.accountId != null && tx.accountId != filter.accountId) {
+        return false;
+      }
+      if (filter.categoryId != null && tx.categoryId != filter.categoryId) {
+        return false;
+      }
+      if (filter.direction != null && tx.direction != filter.direction) {
+        return false;
+      }
+      if (filter.uncategorizedOnly && tx.categoryId != null) {
+        return false;
+      }
+      if (filter.search != null && filter.search!.isNotEmpty) {
+        final q = filter.search!.toLowerCase();
+        if (!tx.merchant.toLowerCase().contains(q)) return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  @override
+  Future<int> upsertManualTransaction(ManualTxInputDto input) async {
+    manualTxCalls.add(input);
+    return 999;
+  }
+
+  @override
+  Future<void> updateTransaction(TxUpdateDto input) async {
+    updatedTxCalls.add(input);
+  }
+
+  @override
+  Future<void> deleteTransaction(int id) async {
+    deletedTxIds.add(id);
+  }
+
+  @override
+  Future<void> unlinkTransfer(String pairId) async {
+    unlinkedPairs.add(pairId);
+  }
+
+  @override
+  Future<String> exportCsv(LedgerFilterDto filter) async {
+    exportedFilters.add(filter);
+    return csvPayload;
+  }
+
+  @override
+  Future<List<CategoryDto>> listCategories() async => categories;
+
+  @override
+  Future<List<RuleDto>> listRules() async => const [];
+
+  @override
+  Future<int> upsertRule(RuleUpsertDto input) async => 1;
+
+  @override
+  Future<void> deleteRule(int id) async {}
+
+  @override
+  Future<List<SubscriptionDto>> listSubscriptions() async => subscriptions;
+
+  @override
+  Future<int> refreshSubscriptions() async {
+    refreshSubCalls++;
+    return 1;
+  }
+
+  @override
+  Future<int> upsertSubscription(SubscriptionUpsertDto input) async {
+    subUpserts.add(input);
+    return 50;
+  }
+
+  @override
+  Future<void> setSubscriptionStatus(int id, String status) async {
+    statusUpdates.add((id, status));
+    subscriptions = [
+      for (final s in subscriptions)
+        if (s.id == id)
+          SubscriptionDto(
+            id: s.id,
+            merchantKey: s.merchantKey,
+            displayName: s.displayName,
+            amountMinor: s.amountMinor,
+            cadence: s.cadence,
+            monthlyEquivalentMinor: s.monthlyEquivalentMinor,
+            nextDueAtMs: s.nextDueAtMs,
+            accountId: s.accountId,
+            categoryId: s.categoryId,
+            status: status,
+            lastPaidAtMs: s.lastPaidAtMs,
+          )
+        else
+          s,
+    ];
+  }
+
+  @override
+  Future<List<BudgetProgressDto>> listBudgets(int nowMs) async => budgets;
+
+  @override
+  Future<int> upsertBudget(BudgetUpsertDto input) async {
+    budgetUpserts.add(input);
+    return 10;
+  }
+
+  @override
+  Future<void> deleteBudget(int id) async {}
+
+  @override
+  Future<List<GoalProgressDto>> listGoals(int nowMs) async => goals;
+
+  @override
+  Future<int> upsertGoal(GoalUpsertDto input) async {
+    goalUpserts.add(input);
+    return 20;
+  }
+
+  @override
+  Future<void> addGoalContribution({
+    required int goalId,
+    required int amountMinor,
+    String? note,
+    required int createdAtMs,
+  }) async {
+    contributionCalls.add((goalId, amountMinor, note));
+  }
+
+  @override
+  Future<void> deleteGoal(int id) async {}
+
+  @override
+  Future<List<SettingEntryDto>> getSettings() async => const [];
+
+  @override
+  Future<void> setSetting(String key, String valueJson) async {}
+}
+
+Widget _wrap(Widget child) {
+  return MaterialApp(
+    theme: buildAppTheme(
+      brightness: Brightness.dark,
+      oled: false,
+      accent: AccentSeed.cobalt,
+    ),
+    home: Scaffold(body: child),
+  );
+}
+
+void main() {
+  test('parseLkrMinor parses integer cents cleanly without floats', () {
+    expect(parseLkrMinor('3,450.50'), 345050);
+    expect(parseLkrMinor('5000'), 500000);
+    expect(parseLkrMinor('Rs. 1,234.5'), 123450);
+    expect(parseLkrMinor('0.05'), 5);
+    expect(parseLkrMinor('0'), 0);
+    expect(parseLkrMinor('.75'), 75);
+    expect(parseLkrMinor(''), isNull);
+    expect(parseLkrMinor('-100'), isNull);
+    expect(parseLkrMinor('12.345'), isNull);
+    expect(parseLkrMinor('abc'), isNull);
+    expect(parseLkrMinor('99999999999999999999'), isNull);
+  });
+
+  testWidgets('home_hides_unparsed_banner_when_zero_and_shows_when_nonzero', (
+    tester,
+  ) async {
+    final repo = _CoreFakeRepository(
+      homeSummary: _CoreFakeRepository._defaultSummary(pendingUnparsed: 0),
+    );
+    final state = AppState(repository: repo);
+    await state.loadInitial();
+
+    var unparsedTapped = 0;
+    await tester.pumpWidget(
+      _wrap(
+        HomeScreen(
+          appState: state,
+          onOpenUnparsedSms: () => unparsedTapped++,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('unparsed bank SMS'), findsNothing);
+    expect(
+      find.textContaining('Spent Rs. 42,150.00 of Rs. 65,000.00 budget'),
+      findsOneWidget,
+    );
+
+    repo.homeSummary = _CoreFakeRepository._defaultSummary(pendingUnparsed: 2);
+    await state.refreshAll();
+    await tester.pumpAndSettle();
+
+    final banner = find.textContaining('2 unparsed bank SMS');
+    expect(banner, findsOneWidget);
+    await tester.tap(banner);
+    expect(unparsedTapped, 1);
+  });
+
+  testWidgets('home_tap_balance_toggles_privacy_mask', (tester) async {
+    final repo = _CoreFakeRepository();
+    final state = AppState(repository: repo);
+    await state.loadInitial();
+
+    await tester.pumpWidget(_wrap(HomeScreen(appState: state)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rs. 225,000.00'), findsOneWidget);
+    await tester.tap(find.text('Rs. 225,000.00'));
+    await tester.pumpAndSettle();
+
+    expect(state.balanceMasked, isTrue);
+    expect(find.text('Rs. 225,000.00'), findsNothing);
+    expect(find.text('Rs. •••••'), findsWidgets);
+
+    await tester.tap(find.text('Rs. •••••').first);
+    await tester.pumpAndSettle();
+    expect(state.balanceMasked, isFalse);
+    expect(find.text('Rs. 225,000.00'), findsOneWidget);
+  });
+
+  testWidgets('txns_filter_and_export_csv_invokes_platform_saver', (
+    tester,
+  ) async {
+    final repo = _CoreFakeRepository();
+    final state = AppState(repository: repo);
+    await state.loadInitial();
+
+    await tester.pumpWidget(_wrap(TxnsScreen(appState: state)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Keells Super'), findsOneWidget);
+    expect(find.text('Transfer to HNB'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Expense'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Keells Super'), findsOneWidget);
+    expect(find.text('Transfer to HNB'), findsNothing);
+    expect(repo.queriedFilters.last.direction, 'expense');
+
+    await tester.tap(find.text('Export CSV'));
+    await tester.pumpAndSettle();
+
+    expect(repo.exportedFilters.length, 1);
+    expect(repo.exportedFilters.single.direction, 'expense');
+    expect(repo.savedCsvCalls.length, 1);
+    expect(repo.savedCsvCalls.single.$2, repo.csvPayload);
+    expect(repo.savedCsvCalls.single.$1, endsWith('.csv'));
+  });
+
+  testWidgets('tx_editor_creates_manual_tx_and_recategorizes_with_merchant_rule',
+      (tester) async {
+    final repo = _CoreFakeRepository();
+    final state = AppState(repository: repo);
+    await state.loadInitial();
+
+    await tester.pumpWidget(
+      _wrap(
+        Builder(
+          builder: (context) => Column(
+            children: [
+              ElevatedButton(
+                onPressed: () => TxEditorSheet.show(
+                  context,
+                  appState: state,
+                ),
+                child: const Text('Open Create'),
+              ),
+              ElevatedButton(
+                onPressed: () => TxEditorSheet.show(
+                  context,
+                  appState: state,
+                  existing: repo.transactions.first,
+                ),
+                child: const Text('Open Edit'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    // Create manual transaction
+    await tester.tap(find.text('Open Create'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('tx_amount_field')),
+      '3,450.50',
+    );
+    await tester.enterText(
+      find.byKey(const Key('tx_merchant_field')),
+      'Cargills Food City',
+    );
+    await tester.tap(find.byKey(const Key('tx_save_button')));
+    await tester.pumpAndSettle();
+
+    expect(repo.manualTxCalls.length, 1);
+    expect(repo.manualTxCalls.single.direction, 'expense');
+    expect(repo.manualTxCalls.single.amountMinor, 345050);
+    expect(repo.manualTxCalls.single.merchant, 'Cargills Food City');
+    expect(repo.manualTxCalls.single.accountId, 1);
+
+    // Edit existing transaction and save merchant rule
+    await tester.tap(find.text('Open Edit'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.textContaining('Always categorize'));
+    await tester.tap(find.textContaining('Always categorize'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('tx_save_button')));
+    await tester.tap(find.byKey(const Key('tx_save_button')));
+    await tester.pumpAndSettle();
+
+    expect(repo.updatedTxCalls.length, 1);
+    expect(repo.updatedTxCalls.single.id, 100);
+    expect(repo.updatedTxCalls.single.saveMerchantRule, isTrue);
+    expect(repo.updatedTxCalls.single.categoryId, 10);
+  });
+
+  testWidgets(
+      'plan_switches_between_budgets_goals_and_subscriptions_with_candidates',
+      (tester) async {
+    final repo = _CoreFakeRepository();
+    final state = AppState(repository: repo);
+    await state.loadInitial();
+
+    await tester.pumpWidget(_wrap(PlanScreen(appState: state)));
+    await tester.pumpAndSettle();
+
+    // Default tab: Budgets
+    expect(find.text('Monthly Groceries'), findsOneWidget);
+
+    // Switch to Goals and add contribution
+    await tester.tap(find.text('Goals'));
+    await tester.pumpAndSettle();
+    expect(find.text('Emergency Fund'), findsOneWidget);
+
+    await tester.tap(find.text('+ Contribute'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('goal_contrib_amount')),
+      '5,000.00',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(repo.contributionCalls.length, 1);
+    expect(repo.contributionCalls.single.$1, 7);
+    expect(repo.contributionCalls.single.$2, 500000);
+
+    // Switch to Subscriptions and track candidate
+    await tester.tap(find.text('Subscriptions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Auto-detected'), findsOneWidget);
+    expect(find.text('Spotify'), findsOneWidget);
+    expect(find.text('Netflix'), findsOneWidget);
+    expect(find.textContaining('Renews in 4 days'), findsOneWidget);
+
+    await tester.tap(find.text('Track'));
+    await tester.pumpAndSettle();
+
+    expect(repo.statusUpdates, [(32, 'active')]);
+  });
+}
