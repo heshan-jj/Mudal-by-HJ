@@ -458,9 +458,8 @@ Widget _wrap(Widget child, {double textScale = 1.0}) {
       accent: AccentSeed.cobalt,
     ),
     builder: (context, appChild) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(
-        textScaler: TextScaler.linear(textScale),
-      ),
+      data: MediaQuery.of(context)
+          .copyWith(textScaler: TextScaler.linear(textScale)),
       child: appChild!,
     ),
     home: Scaffold(body: child),
@@ -506,10 +505,7 @@ void main() {
     expect(homeGreeting(20), 'Good evening');
     expect(homeGreeting(9, firstName: 'Heshan Perera'), 'Good morning, Heshan');
     expect(homeGreeting(20, firstName: '   '), 'Good evening');
-    expect(
-      find.text(homeGreeting(DateTime.now().hour)),
-      findsOneWidget,
-    );
+    expect(find.text(homeGreeting(DateTime.now().hour)), findsOneWidget);
 
     await state.setUserName('Heshan Perera');
     await tester.pumpAndSettle();
@@ -1142,13 +1138,19 @@ void main() {
       final state = AppState(repository: repo);
       await state.loadInitial();
 
-      await tester.pumpWidget(_wrap(HomeScreen(appState: state), textScale: 1.3));
+      await tester.pumpWidget(
+        _wrap(HomeScreen(appState: state), textScale: 1.3),
+      );
       await tester.pumpAndSettle();
 
-      await tester.pumpWidget(_wrap(TxnsScreen(appState: state), textScale: 1.3));
+      await tester.pumpWidget(
+        _wrap(TxnsScreen(appState: state), textScale: 1.3),
+      );
       await tester.pumpAndSettle();
 
-      await tester.pumpWidget(_wrap(PlanScreen(appState: state), textScale: 1.3));
+      await tester.pumpWidget(
+        _wrap(PlanScreen(appState: state), textScale: 1.3),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Goals'));

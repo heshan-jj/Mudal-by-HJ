@@ -183,77 +183,60 @@ void main() {
       );
     });
 
-    test('resolves real bundled logo assets for Sri Lankan & global merchants and banks', () {
-      const merchantAssets = <(String, String)>[
-        ('Keells Super', 'assets/logos/keells.png'),
-        ('Cargills Food City', 'assets/logos/cargills.png'),
-        ('Arpico Supercentre', 'assets/logos/arpico.png'),
-        ('PickMe', 'assets/logos/pickme.png'),
-        ('PickMe Food', 'assets/logos/pickme.png'),
-        ('Barista Coffee', 'assets/logos/barista.png'),
-        ('Dialog Axiata', 'assets/logos/dialog.png'),
-        ('SLT Fiber', 'assets/logos/slt.png'),
-        ('CEB Electricity Bill', 'assets/logos/ceb.png'),
-        ('NWSDB Water Board', 'assets/logos/nwsdb.png'),
-        ('Ceypetco Filling Station', 'assets/logos/ceypetco.png'),
-        ('Asiri Pharmacy', 'assets/logos/asiri.png'),
-        ('Pizza Hut Colombo', 'assets/logos/pizza_hut.png'),
-        ('KFC Rajagiriya', 'assets/logos/kfc.png'),
-        ('Netflix', 'assets/logos/netflix.png'),
-        ('Spotify', 'assets/logos/spotify.png'),
-        ('Uber', 'assets/logos/uber.png'),
-        ('Uber Eats', 'assets/logos/uber_eats.png'),
-        ('iCloud+', 'assets/logos/apple.png'),
-      ];
-      for (final (merchant, expectedAsset) in merchantAssets) {
-        final visual = resolveTransactionBadge(
-          _tx(merchant: merchant),
-          categories,
-        );
-        expect(visual.assetPath, expectedAsset, reason: merchant);
+    test(
+      'resolves real bundled logo assets for Sri Lankan & global merchants',
+      () {
+        const merchantAssets = <(String, String)>[
+          ('Keells Super', 'assets/logos/keells.png'),
+          ('Cargills Food City', 'assets/logos/cargills.png'),
+          ('Arpico Supercentre', 'assets/logos/arpico.png'),
+          ('PickMe', 'assets/logos/pickme.png'),
+          ('PickMe Food', 'assets/logos/pickme.png'),
+          ('Barista Coffee', 'assets/logos/barista.png'),
+          ('Dialog Axiata', 'assets/logos/dialog.png'),
+          ('SLT Fiber', 'assets/logos/slt.png'),
+          ('CEB Electricity Bill', 'assets/logos/ceb.png'),
+          ('NWSDB Water Board', 'assets/logos/nwsdb.png'),
+          ('Ceypetco Filling Station', 'assets/logos/ceypetco.png'),
+          ('Asiri Pharmacy', 'assets/logos/asiri.png'),
+          ('Pizza Hut Colombo', 'assets/logos/pizza_hut.png'),
+          ('KFC Rajagiriya', 'assets/logos/kfc.png'),
+          ('Netflix', 'assets/logos/netflix.png'),
+          ('Spotify', 'assets/logos/spotify.png'),
+          ('Uber', 'assets/logos/uber.png'),
+          ('Uber Eats', 'assets/logos/uber_eats.png'),
+          ('iCloud+', 'assets/logos/apple.png'),
+        ];
+        for (final (merchant, expectedAsset) in merchantAssets) {
+          final visual = resolveTransactionBadge(
+            _tx(merchant: merchant),
+            categories,
+          );
+          expect(visual.assetPath, expectedAsset, reason: merchant);
+          expect(
+            File(expectedAsset).existsSync(),
+            isTrue,
+            reason: 'Missing file $expectedAsset',
+          );
+        }
+
+        // Word-boundary check: Spark/Washed must not falsely match SPAR or Fuel shed.
         expect(
-          File(expectedAsset).existsSync(),
-          isTrue,
-          reason: 'Missing file $expectedAsset',
+          resolveTransactionBadge(
+            _tx(merchant: 'Spark Electronics'),
+            categories,
+          ).assetPath,
+          isNull,
         );
-      }
-
-      const bankAssets = <(String, String)>[
-        ('COMBANK', 'assets/logos/combank.png'),
-        ('SAMPATH', 'assets/logos/sampath.png'),
-        ('HNB', 'assets/logos/hnb.png'),
-        ('BOC', 'assets/logos/boc.png'),
-        ('NTB', 'assets/logos/ntb.png'),
-        ('NDB', 'assets/logos/ndb.png'),
-        ('NSB', 'assets/logos/nsb.png'),
-      ];
-      for (final (bankKey, expectedAsset) in bankAssets) {
-        final visual = resolveAccountBadge(
-          AccountDto(
-            id: 1,
-            bankKey: bankKey,
-            name: bankKey,
-            accountType: 'savings',
-            balanceMinor: 0,
-            isArchived: false,
-          ),
+        expect(
+          resolveTransactionBadge(
+            _tx(merchant: 'Washed Laundry'),
+            categories,
+          ).icon,
+          Icons.receipt_long_rounded,
         );
-        expect(visual.assetPath, expectedAsset, reason: bankKey);
-        expect(File(expectedAsset).existsSync(), isTrue);
-      }
-
-      // Word-boundary check: Spark/Washed must not falsely match SPAR or Fuel shed.
-      expect(
-        resolveTransactionBadge(_tx(merchant: 'Spark Electronics'), categories)
-            .assetPath,
-        isNull,
-      );
-      expect(
-        resolveTransactionBadge(_tx(merchant: 'Washed Laundry'), categories)
-            .icon,
-        Icons.receipt_long_rounded,
-      );
-    });
+      },
+    );
 
     test('prioritizes transfer badge over merchant keywords', () {
       final badge = resolveTransactionBadge(
@@ -277,82 +260,89 @@ void main() {
       expect(resolvedIcons.length, 14);
     });
 
-    test('falls back safely on empty merchant, null category, and invalid hex', () {
-      const badCategory = CategoryDto(
-        id: 99,
-        name: 'Mystery',
-        iconKey: 'not_a_real_key',
-        colorHex: 'invalid-hex',
-        isIncome: false,
-        isSystem: false,
-      );
-      final expenseVisual = resolveTransactionBadge(
-        _tx(merchant: '', categoryId: null, categoryName: ''),
-        const [badCategory],
-      );
-      expect(expenseVisual.icon, Icons.receipt_long_rounded);
+    test(
+      'falls back safely on empty merchant, null category, and invalid hex',
+      () {
+        const badCategory = CategoryDto(
+          id: 99,
+          name: 'Mystery',
+          iconKey: 'not_a_real_key',
+          colorHex: 'invalid-hex',
+          isIncome: false,
+          isSystem: false,
+        );
+        final expenseVisual = resolveTransactionBadge(
+          _tx(merchant: '', categoryId: null, categoryName: ''),
+          const [badCategory],
+        );
+        expect(expenseVisual.icon, Icons.receipt_long_rounded);
 
-      final incomeVisual = resolveTransactionBadge(
-        _tx(merchant: '', direction: 'income', categoryName: ''),
-        const [badCategory],
-      );
-      expect(incomeVisual.icon, Icons.payments_rounded);
+        final incomeVisual = resolveTransactionBadge(
+          _tx(merchant: '', direction: 'income', categoryName: ''),
+          const [badCategory],
+        );
+        expect(incomeVisual.icon, Icons.payments_rounded);
 
-      final badCatVisual = resolveCategoryBadge(badCategory);
-      expect(badCatVisual.icon, isNotNull);
-    });
+        final badCatVisual = resolveCategoryBadge(badCategory);
+        expect(badCatVisual.icon, isNotNull);
+      },
+    );
   });
 
   group('resolveAccountBadge', () {
-    test('maps known Sri Lankan banks to monograms and cash to wallet icon', () {
-      const cases = <(String, String)>[
-        ('COMBANK', 'CB'),
-        ('SAMPATH', 'SB'),
-        ('HNB', 'HN'),
-        ('BOC', 'BO'),
-        ('NTB', 'NT'),
-        ('NDB', 'ND'),
-        ('NSB', 'NS'),
-      ];
-      for (final entry in cases) {
-        final visual = resolveAccountBadge(
-          AccountDto(
-            id: 1,
-            bankKey: entry.$1,
-            name: entry.$1,
-            accountType: 'savings',
+    test(
+      'maps known Sri Lankan banks to monograms and cash to wallet icon',
+      () {
+        const cases = <(String, String)>[
+          ('COMBANK', 'CB'),
+          ('SAMPATH', 'SB'),
+          ('HNB', 'HN'),
+          ('BOC', 'BO'),
+          ('NTB', 'NT'),
+          ('NDB', 'ND'),
+          ('NSB', 'NS'),
+        ];
+        for (final entry in cases) {
+          final visual = resolveAccountBadge(
+            AccountDto(
+              id: 1,
+              bankKey: entry.$1,
+              name: entry.$1,
+              accountType: 'savings',
+              balanceMinor: 0,
+              isArchived: false,
+            ),
+          );
+          expect(visual.monogram, entry.$2, reason: 'Bank ${entry.$1}');
+          expect(visual.assetPath, isNull, reason: 'Bank ${entry.$1}');
+        }
+
+        final cash = resolveAccountBadge(
+          const AccountDto(
+            id: 2,
+            bankKey: 'CASH',
+            name: 'Wallet',
+            accountType: 'cash',
             balanceMinor: 0,
             isArchived: false,
           ),
         );
-        expect(visual.monogram, entry.$2, reason: 'Bank ${entry.$1}');
-      }
+        expect(cash.icon, Icons.wallet_rounded);
 
-      final cash = resolveAccountBadge(
-        const AccountDto(
-          id: 2,
-          bankKey: 'CASH',
-          name: 'Wallet',
-          accountType: 'cash',
-          balanceMinor: 0,
-          isArchived: false,
-        ),
-      );
-      expect(cash.icon, Icons.wallet_rounded);
-
-      final custom = resolveAccountBadge(
-        const AccountDto(
-          id: 3,
-          bankKey: 'COMBANK',
-          name: 'My ComBank',
-          accountType: 'savings',
-          balanceMinor: 0,
-          colorHex: '#DF5B74',
-          isArchived: false,
-        ),
-      );
-      expect(custom.color, const Color(0xFFDF5B74));
-    });
+        final custom = resolveAccountBadge(
+          const AccountDto(
+            id: 3,
+            bankKey: 'COMBANK',
+            name: 'My ComBank',
+            accountType: 'savings',
+            balanceMinor: 0,
+            colorHex: '#DF5B74',
+            isArchived: false,
+          ),
+        );
+        expect(custom.color, const Color(0xFFDF5B74));
+      },
+    );
   });
 
   group('EntityBadge dark/OLED contrast', () {
@@ -432,10 +422,7 @@ void main() {
       );
 
       final image = tester.widget<Image>(find.byType(Image));
-      expect(
-        image.image,
-        const AssetImage('assets/logos/keells.png'),
-      );
+      expect(image.image, const AssetImage('assets/logos/keells.png'));
     });
   });
 }

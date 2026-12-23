@@ -91,9 +91,8 @@ class _SmsFormatsScreenState extends State<SmsFormatsScreen> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text('Delete failed: $e')));
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text('Delete failed: $e')));
     }
   }
 

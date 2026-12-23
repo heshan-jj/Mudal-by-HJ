@@ -338,9 +338,8 @@ class _TxnsScreenState extends State<TxnsScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('CSV export failed: $e')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('CSV export failed: $e')));
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -351,9 +350,8 @@ class _TxnsScreenState extends State<TxnsScreen> {
       await widget.appState.repository.shareCsv(filename, csv);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('CSV share failed: $e')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('CSV share failed: $e')));
     }
   }
 
@@ -414,7 +412,9 @@ class _TxnsScreenState extends State<TxnsScreen> {
       final day = DateTime(dt.year, dt.month, dt.day);
       final label = day == today
           ? 'Today'
-          : (day == yesterday ? 'Yesterday' : formatShortDate(row.occurredAtMs));
+          : (day == yesterday
+                ? 'Yesterday'
+                : formatShortDate(row.occurredAtMs));
       if (label != currentLabel) {
         currentLabel = label;
         currentItems = [row];

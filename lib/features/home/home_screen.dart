@@ -360,7 +360,10 @@ class HomeScreen extends StatelessWidget {
               const SizedBox(height: 24),
               Padding(
                 padding: const EdgeInsets.only(left: 4, bottom: 10),
-                child: Text('Your accounts', style: theme.textTheme.titleMedium),
+                child: Text(
+                  'Your accounts',
+                  style: theme.textTheme.titleMedium,
+                ),
               ),
               if (accounts.isEmpty)
                 Card(
@@ -529,7 +532,8 @@ class HomeScreen extends StatelessWidget {
                                       masked: masked,
                                       style: theme.textTheme.titleMedium
                                           ?.copyWith(
-                                            color: recent[i].direction == 'income'
+                                            color:
+                                                recent[i].direction == 'income'
                                                 ? semantic.positive
                                                 : scheme.onSurface,
                                           ),

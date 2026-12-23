@@ -221,58 +221,55 @@ class FakeMoneyRepository implements MoneyRepository {
 
 void main() {
   group('buildAppTheme', () {
-    test(
-      'uses warm Material 3 surface colors, semantic colors, and readable type scale for Light, Dark, and OLED',
-      () {
-        final light = buildAppTheme(
-          brightness: Brightness.light,
-          oled: false,
-          accent: AccentSeed.cobalt,
-        );
-        final dark = buildAppTheme(
-          brightness: Brightness.dark,
-          oled: false,
-          accent: AccentSeed.cobalt,
-        );
-        final oled = buildAppTheme(
-          brightness: Brightness.dark,
-          oled: true,
-          accent: AccentSeed.cobalt,
-        );
+    test('uses warm Material 3 surface colors, semantic colors, and readable type scale for Light, Dark, and OLED', () {
+      final light = buildAppTheme(
+        brightness: Brightness.light,
+        oled: false,
+        accent: AccentSeed.cobalt,
+      );
+      final dark = buildAppTheme(
+        brightness: Brightness.dark,
+        oled: false,
+        accent: AccentSeed.cobalt,
+      );
+      final oled = buildAppTheme(
+        brightness: Brightness.dark,
+        oled: true,
+        accent: AccentSeed.cobalt,
+      );
 
-        expect(light.scaffoldBackgroundColor, const Color(0xFFF7F5F0));
-        expect(light.colorScheme.surface, const Color(0xFFFFFFFF));
-        expect(light.dividerTheme.color, const Color(0xFFE6E0D6));
-        expect(
-          light.extension<AppSemanticColors>()?.positive,
-          const Color(0xFF1E7E58),
-        );
+      expect(light.scaffoldBackgroundColor, const Color(0xFFF7F5F0));
+      expect(light.colorScheme.surface, const Color(0xFFFFFFFF));
+      expect(light.dividerTheme.color, const Color(0xFFE6E0D6));
+      expect(
+        light.extension<AppSemanticColors>()?.positive,
+        const Color(0xFF1E7E58),
+      );
 
-        expect(dark.scaffoldBackgroundColor, const Color(0xFF141311));
-        expect(dark.colorScheme.surface, const Color(0xFF1E1C19));
-        expect(dark.dividerTheme.color, const Color(0xFF332F2A));
-        expect(
-          dark.extension<AppSemanticColors>()?.positive,
-          const Color(0xFF5CD6A3),
-        );
+      expect(dark.scaffoldBackgroundColor, const Color(0xFF141311));
+      expect(dark.colorScheme.surface, const Color(0xFF1E1C19));
+      expect(dark.dividerTheme.color, const Color(0xFF332F2A));
+      expect(
+        dark.extension<AppSemanticColors>()?.positive,
+        const Color(0xFF5CD6A3),
+      );
 
-        expect(oled.scaffoldBackgroundColor, const Color(0xFF000000));
-        expect(oled.colorScheme.surface, const Color(0xFF11100E));
-        expect(oled.dividerTheme.color, const Color(0xFF26231F));
-        expect(
-          oled.extension<AppSemanticColors>()?.positive,
-          const Color(0xFF5CD6A3),
-        );
+      expect(oled.scaffoldBackgroundColor, const Color(0xFF000000));
+      expect(oled.colorScheme.surface, const Color(0xFF11100E));
+      expect(oled.dividerTheme.color, const Color(0xFF26231F));
+      expect(
+        oled.extension<AppSemanticColors>()?.positive,
+        const Color(0xFF5CD6A3),
+      );
 
-        expect(light.useMaterial3, isTrue);
-        expect(light.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
-        expect(dark.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
-        expect(oled.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
-        expect(light.textTheme.bodySmall?.fontSize, greaterThanOrEqualTo(13));
-        expect(light.textTheme.labelSmall?.fontSize, greaterThanOrEqualTo(13));
-        expect(light.textTheme.titleMedium?.fontSize, greaterThanOrEqualTo(16));
-      },
-    );
+      expect(light.useMaterial3, isTrue);
+      expect(light.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
+      expect(dark.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
+      expect(oled.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
+      expect(light.textTheme.bodySmall?.fontSize, greaterThanOrEqualTo(13));
+      expect(light.textTheme.labelSmall?.fontSize, greaterThanOrEqualTo(13));
+      expect(light.textTheme.titleMedium?.fontSize, greaterThanOrEqualTo(16));
+    });
 
     test('all 5 accent seeds produce distinct primary colors', () {
       final primaries = AccentSeed.values
@@ -545,7 +542,7 @@ void main() {
       );
 
       expect(find.byType(NavigationDestination), findsNWidgets(4));
-      final navBarBox = tester.widget<DecoratedBox>(
+      final dockBox = tester.widget<DecoratedBox>(
         find
             .ancestor(
               of: find.byType(NavigationBar),
@@ -553,7 +550,9 @@ void main() {
             )
             .first,
       );
-      expect(navBarBox.position, DecorationPosition.foreground);
+      final dockDecoration = dockBox.decoration as BoxDecoration;
+      expect(dockDecoration.borderRadius, BorderRadius.circular(28));
+      expect(dockDecoration.border, isNotNull);
       expect(find.text('Home'), findsOneWidget);
       expect(find.text('Activity'), findsOneWidget);
       expect(find.text('Plan'), findsOneWidget);
@@ -619,6 +618,8 @@ void main() {
         expect(state.themeMode, AppThemeMode.oled);
         expect(repo.settings['theme_mode'], '"oled"');
 
+        await tester.ensureVisible(find.text('Emerald'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Emerald'));
         await tester.pumpAndSettle();
         expect(state.accentSeed, AccentSeed.emerald);

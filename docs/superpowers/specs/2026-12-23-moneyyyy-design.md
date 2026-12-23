@@ -30,13 +30,13 @@ Mudal already performs well, but it is an AGPL-3.0 fork of PennyWise AI and stil
 - **Goals:** Savings goals with target amount, current saved amount, target date, and on-pace indicator.
 - **CSV export:** Export filtered or full transactions as a UTF-8 CSV file using the Android Storage Access Framework / share sheet.
 - **Editorial Material 3 UI:** Light, Dark, and OLED modes; 5 preset accent color seeds plus optional Android wallpaper Dynamic Color; bundled open-source **Google Sans** (SIL OFL 1.1) font with tabular numerals for money values.
-- **Privacy & security:** 100% offline (no network permission), encrypted local database (SQLCipher), and hidden recents preview (`FLAG_SECURE`). Biometric/PIN app lock is deferred until after core features.
+- **Privacy & security:** 100% offline (no network permission), encrypted local database (`sqlite3mc`), and hidden recents preview (`FLAG_SECURE`). Biometric/PIN app lock is deferred until after core features.
 
 ### Non-Goals (out of v1)
 - **No PDF statement imports** *(explicit user cut)*.
 - **No credit card accounts in v1** *(explicit user decision — bank accounts only; avoids credit-limit vs. amount-owed ambiguity)*.
 - **No multi-currency / FX conversion in v1** *(explicit user decision — `LKR` / `Rs.` only)*.
-- **No biometric/PIN app lock in v1** *(explicit user decision — defer until after core features; keep SQLCipher encryption + Keystore key wrapping + `FLAG_SECURE`)*.
+- **No biometric/PIN app lock in v1** *(explicit user decision — defer until after core features; keep `sqlite3mc` encryption + Keystore key wrapping + `FLAG_SECURE`)*.
 - **No passphrase-encrypted backup/restore in v1** *(CSV export only; normal app updates keep all data via Keystore + in-place DB migrations — see Section 5)*.
 - **No OS push notifications / alarms for subscription reminders** *(my call — in-app renewal indicators only in v1 to avoid `POST_NOTIFICATIONS` / `AlarmManager` / boot-reschedule complexity)*.
 - **No cloud sync, accounts, telemetry, analytics, ads, or paywalls.**
@@ -70,8 +70,8 @@ Mudal already performs well, but it is an AGPL-3.0 fork of PennyWise AI and stil
 ## 4. Approaches Considered
 
 1. **`flutter_rust_bridge` (v2) + Pure Rust Core + Thin Kotlin OS Bridge — *Picked***
-   - **How:** Rust owns the entire domain and storage engine (SMS tokenizer, template compiler/matcher, Auto-Guess field extractor, merchant & category classifier, transfer matcher, subscription detector, SQLite+SQLCipher, budget/goal math, CSV export). `flutter_rust_bridge` generates typed async Dart↔Rust FFI bindings. A thin Kotlin layer handles Android-only APIs (`READ_SMS` cursor, `RECEIVE_SMS` broadcast receiver, Keystore key storage, biometric prompt, SAF/share sheet, and later widgets).
-   - **Trade-offs:** Fastest path with zero IPC/serialization overhead and full `cargo test` coverage on Windows without an emulator. Requires `cargo-ndk` + Android NDK cross-compilation for bundled SQLCipher and Rust `.so` binaries.
+   - **How:** Rust owns the entire domain and storage engine (SMS tokenizer, template compiler/matcher, Auto-Guess field extractor, merchant & category classifier, transfer matcher, subscription detector, `sqlite3mc` encrypted SQLite, budget/goal math, CSV export). `flutter_rust_bridge` generates typed async Dart↔Rust FFI bindings. A thin Kotlin layer handles Android-only APIs (`READ_SMS` cursor, `RECEIVE_SMS` broadcast receiver, Keystore key storage, biometric prompt, SAF/share sheet, and later widgets).
+   - **Trade-offs:** Fastest path with zero IPC/serialization overhead and full `cargo test` coverage on Windows without an emulator. Requires `cargo-ndk` + Android NDK cross-compilation for `sqlite3mc` and Rust `.so` binaries.
    - **Why picked:** Best test of Rust's real-world performance across parsing, rules, and database queries while keeping Flutter UI code thin and clean.
 
 2. **`rinf` (Rust in Flutter) Message-Passing Actor Model — *Rejected***
@@ -101,7 +101,7 @@ moneyyyy/
 ├── rust/                      # Pure Rust core crate (moneyyyy_core)
 │   └── src/
 │       ├── api/               # Thin FRB-exposed functions & DTOs
-│       ├── db/                # rusqlite (bundled-sqlcipher), migrations, repositories
+│       ├── db/                # rusqlite + sqlite3mc, migrations, repositories
 │       ├── sms/               # Tokenizer, built-in templates, user template compiler, Auto-Guess extractor, dedupe
 │       ├── classify/          # Merchant normalization, keyword/rule engine, internal transfer matcher
 │       ├── subs/              # Recurring payment detector & subscription lifecycle
@@ -123,8 +123,8 @@ moneyyyy/
 ### Security, App Lock & Update Persistence *(my call)*
 - On first launch, Kotlin generates a random 256-bit key, wraps it via Android Keystore (`AES/GCM`), and passes the key into Rust's `init_db(db_path, key_bytes)` session call.
 - **App lock deferred:** Biometric/PIN lock UI is deferred out of v1 so we can focus on core features. `FLAG_SECURE` still hides screenshots in the recent-apps switcher, and the Keystore-wrapped DB key remains ready for adding `BiometricPrompt` gating later.
-- **App updates:** Normal updates using the **same package ID and signing key** preserve both the SQLCipher database and the Android Keystore key; Rust runs forward schema migrations in place with zero data loss. Only uninstalling, clearing app data, changing phones, or switching signing keys wipes local data. (Passphrase-encrypted local backup/restore for phone transfers is deferred to v2.)
-- Rust opens SQLite with `PRAGMA key` via `rusqlite` `bundled-sqlcipher` (`foreign_keys = ON`, `journal_mode = WAL`).
+- **App updates:** Normal updates using the **same package ID and signing key** preserve both the encrypted database and the Android Keystore key; Rust runs forward schema migrations in place with zero data loss. Only uninstalling, clearing app data, changing phones, or switching signing keys wipes local data. (Passphrase-encrypted local backup/restore for phone transfers is deferred to v2.)
+- Rust opens SQLite with `PRAGMA key` via `rusqlite`, with `sqlite3mc` (`sqlite3mc-src`) linked by `build.rs` (`foreign_keys = ON`, `journal_mode = WAL`).
 
 ---
 
@@ -189,7 +189,7 @@ moneyyyy/
 
 ---
 
-## 7. Data Model (SQLite / SQLCipher — High-Level)
+## 7. Data Model (SQLite / sqlite3mc — High-Level)
 
 All monetary amounts stored as `INTEGER` LKR minor units (cents, e.g., `Rs. 3,450.00` = `345000`). Timestamps stored as Unix epoch milliseconds (`INTEGER`). Single-currency (`LKR`) invariant across v1.
 
@@ -229,7 +229,7 @@ All monetary amounts stored as `INTEGER` LKR minor units (cents, e.g., `Rs. 3,45
   - Auto-Guess extractor & anchor-template compiler round-trip tests (compile from spans → match new messages with varied amounts/merchants/dates → verify backfill).
   - Internal transfer matching tests (exact match inside window, non-matching same-amount different-day purchases).
   - Merchant normalization, rule precedence, subscription cadence detector (including ±10% drift), budget/goal math, and CSV RFC 4180 export tests.
-  - SQLite/SQLCipher round-trip test (open encrypted DB with key, reject wrong key, migrations run cleanly, dedupe constraint holds).
+  - SQLite/`sqlite3mc` round-trip test (open encrypted DB with key, reject wrong key, migrations run cleanly, dedupe constraint holds).
 - **Flutter widget & integration tests:**
   - Theme switching (Light / Dark / OLED + preset accents + tabular numerals rendering).
   - Auto-Guess & Confirm builder flow (mocked FRB API: adjust a field via tap-to-tag, confirm backfill count).

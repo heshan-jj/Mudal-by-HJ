@@ -215,8 +215,7 @@ class AppearanceScreen extends StatelessWidget {
                                 ),
                                 label: Text(seed.label),
                                 selected: appState.accentSeed == seed,
-                                onSelected: (_) =>
-                                    appState.setAccentSeed(seed),
+                                onSelected: (_) => appState.setAccentSeed(seed),
                               ),
                           ],
                         ),

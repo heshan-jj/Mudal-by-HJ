@@ -801,10 +801,7 @@ void main() {
       expect(repo.saveTemplateCalls.length, 1);
       expect(find.byType(SmsBuilderScreen), findsNothing);
       expect(find.text('Open Builder'), findsOneWidget);
-      expect(
-        find.textContaining('Saved format · 5 imported'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Saved format · 5 imported'), findsOneWidget);
       expect(find.textContaining('refresh will retry'), findsOneWidget);
     },
   );
@@ -829,9 +826,8 @@ void main() {
           accent: AccentSeed.cobalt,
         ),
         builder: (context, appChild) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(
-            textScaler: const TextScaler.linear(1.3),
-          ),
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(1.3)),
           child: appChild!,
         ),
         home: child,

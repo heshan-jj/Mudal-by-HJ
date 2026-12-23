@@ -1,7 +1,7 @@
 # Flutter UI Redesign — Warm, Readable Material 3
 
 **Date:** 2026-12-23  
-**Scope:** `lib/` Flutter UI and matching widget tests in `test/`. `rust/`, `android/`, `lib/src/rust/`, and `lib/platform/android_bridge.dart` remain untouched.
+**Scope:** `lib/` Flutter UI, bundled logo assets in `assets/logos/` (declared in `pubspec.yaml`), and matching widget tests in `test/`. `rust/`, `android/`, `lib/src/rust/`, and `lib/platform/android_bridge.dart` remain untouched.
 
 ## Intent & Why
 
@@ -19,7 +19,7 @@ The redesign makes the app immediately calm, warm, scannable at a glance, and ef
 
 ### Non-Goals
 - No edits to `rust/`, `android/`, `lib/src/rust/*`, or `lib/platform/android_bridge.dart`.
-- No new packages in `pubspec.yaml` and no external PNG/SVG brand logo assets.
+- No new packages in `pubspec.yaml`. Brand logos are bundled offline PNGs in `assets/logos/`; no SVGs or network images.
 - No new database tables, FRB endpoints, or new business logic.
 
 ### Anti-Goals
@@ -29,7 +29,7 @@ The redesign makes the app immediately calm, warm, scannable at a glance, and ef
 
 ## Constraints
 
-- **Touch boundary:** Only files under `lib/` (excluding `lib/src/rust/` and `lib/platform/`) and `test/` may change.
+- **Touch boundary:** Only files under `lib/` (excluding `lib/src/rust/` and `lib/platform/`), `test/`, `assets/logos/`, and the asset list in `pubspec.yaml` may change.
 - **Zero new dependencies:** Use existing `material_ui`, `dynamic_color`, bundled `GoogleSans`, and standard Material rounded icons.
 - **Exact money math:** Keep `formatLkr`, `parseLkrMinor`, and `MoneyText` (with `FontFeature.tabularFigures()`) intact.
 - **Persisted enums unchanged:** `AppThemeMode` (`system`, `light`, `dark`, `oled`) and `AccentSeed` (`cobalt`, `emerald`, `amber`, `rose`, `violet`) keep their enum identifiers.
@@ -38,11 +38,11 @@ The redesign makes the app immediately calm, warm, scannable at a glance, and ef
 
 ## Approaches Considered
 
-1. **Selected — Unified Warm M3 Theme + Smart Vector Badges + Full Plain-Language Overhaul (Option A / Approach 1):**
+1. **Selected — Unified Warm M3 Theme + Smart Badges + Full Plain-Language Overhaul (Option A / Approach 1):**
    Update `lib/theme/app_theme.dart` with warm tonal surfaces and larger typography, add one focused shared badge resolver (`lib/theme/entity_badges.dart`), redesign all 14 UI screens into card-grouped plain-language layouts, and update widget tests.
-   *Why chosen:* Zero dependency/asset bloat, adapts cleanly across Light/Dark/OLED and dynamic color, handles local unrecognized shops gracefully, and delivers a cohesive everyday experience end-to-end.
-2. **Rejected — Bundled SVG/PNG Brand Logo Pack:**
-   Adds asset/dependency bloat, trademark/licensing issues, inconsistent contrast on OLED/dynamic themes, and poor fallback for local merchants.
+   *Why chosen:* No new dependencies, adapts cleanly across Light/Dark/OLED and dynamic color, handles local unrecognized shops gracefully, and delivers a cohesive everyday experience end-to-end.
+2. **Adopted alongside Option A — Bundled PNG Brand Logo Pack:**
+   Known merchants and banks show a bundled logo on a white tile, with a vector icon or monogram fallback. Costs: larger APK and trademark terms to review before public release.
 3. **Rejected — Visual Refresh Keeping Old Technical Tab/Screen Names (Option B):**
    Leaves jargon (`Txns`, `Rules`, `Cashflow`, `Cadence`, `Bank key`) visible across the app and falls short of the plain-everyday-labels goal.
 
@@ -98,9 +98,9 @@ The redesign makes the app immediately calm, warm, scannable at a glance, and ef
 
 ### 2. Shared Icon & Badge System (`lib/theme/entity_badges.dart`)
 
-A single, pure-Flutter badge module with zero external dependencies:
+A single, pure-Flutter badge module with no package dependencies. The keyword lists and colors below are a summary; `entity_badges.dart` is the source of truth.
 
-- **`BadgeVisual`**: `{IconData? icon, String? monogram, Color color}`
+- **`BadgeVisual`**: `{IconData? icon, String? monogram, String? assetPath, Color color}`. When `assetPath` is set, `EntityBadge` shows the logo and falls back to the icon or monogram if it fails to load.
 - **`EntityBadge`**: renders a rounded square (`size`, default `44`, radius `size * 0.32`) with a soft tinted background (`color` at `0.13` light / `0.22` dark) and a high-contrast foreground icon or bold 2-letter monogram (lightened automatically in dark/OLED mode when luminance is too low).
 - **`resolveTransactionBadge(LedgerRowDto tx, List<CategoryDto> categories)`**:
   1. If `tx.direction == 'transfer'` or `tx.transferPairId != null` → `Icons.swap_horiz_rounded`, `#526071`.

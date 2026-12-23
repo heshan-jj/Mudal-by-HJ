@@ -81,9 +81,8 @@ class _AutoRulesScreenState extends State<AutoRulesScreen> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text('Failed to update rule: $e')));
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text('Failed to update rule: $e')));
     }
   }
 
@@ -450,7 +449,10 @@ class _RuleEditorSheetState extends State<_RuleEditorSheet> {
                     decoration: const InputDecoration(labelText: 'Type'),
                     items: const [
                       DropdownMenuItem(value: null, child: Text('Any type')),
-                      DropdownMenuItem(value: 'expense', child: Text('Expense')),
+                      DropdownMenuItem(
+                        value: 'expense',
+                        child: Text('Expense'),
+                      ),
                       DropdownMenuItem(value: 'income', child: Text('Income')),
                       DropdownMenuItem(
                         value: 'transfer',

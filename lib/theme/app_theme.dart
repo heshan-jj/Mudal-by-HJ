@@ -94,7 +94,8 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     return AppSemanticColors(
       positive: Color.lerp(positive, other.positive, t) ?? positive,
       warning: Color.lerp(warning, other.warning, t) ?? warning,
-      neutralBadge: Color.lerp(neutralBadge, other.neutralBadge, t) ?? neutralBadge,
+      neutralBadge:
+          Color.lerp(neutralBadge, other.neutralBadge, t) ?? neutralBadge,
     );
   }
 }

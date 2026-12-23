@@ -340,6 +340,7 @@ class AppState extends ChangeNotifier {
     if (trimmed.isEmpty) return null;
     return trimmed.split(RegExp(r'\s+')).first;
   }
+
   bool get balanceMasked => _balanceMasked;
   api.HomeSummaryDto? get homeSummary => _homeSummary;
   List<api.AccountDto> get accounts => List.unmodifiable(_accounts);

@@ -243,9 +243,7 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
             children: [
               AccountBadge(account: a, size: 26),
               const SizedBox(width: 10),
-              Expanded(
-                child: Text(a.name, overflow: TextOverflow.ellipsis),
-              ),
+              Expanded(child: Text(a.name, overflow: TextOverflow.ellipsis)),
             ],
           ),
         ),
@@ -273,156 +271,169 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-          Text(
-            _isEditing ? 'Edit transaction' : 'Add transaction',
-            style: theme.textTheme.titleLarge,
-          ),
-          const SizedBox(height: 16),
-          if (_isTransfer)
-            Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Text(
-                'Transfer · Unlink the pair in Activity to change type.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            )
-          else
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(
-                  value: 'expense',
-                  label: Text('Expense'),
-                  icon: Icon(Icons.south_west_rounded, size: 18),
-                ),
-                ButtonSegment(
-                  value: 'income',
-                  label: Text('Income'),
-                  icon: Icon(Icons.north_east_rounded, size: 18),
-                ),
-              ],
-              selected: {_direction},
-              onSelectionChanged: (selection) {
-                setState(() => _direction = selection.first);
-              },
-            ),
-          const SizedBox(height: 16),
-          TextField(
-            key: const Key('tx_amount_field'),
-            controller: _amountController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            style: theme.textTheme.titleLarge,
-            decoration: const InputDecoration(
-              labelText: 'Amount (LKR)',
-              prefixText: 'Rs. ',
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            key: const Key('tx_merchant_field'),
-            controller: _merchantController,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: 'Place or merchant'),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<int>(
-            initialValue: _accountId,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Account'),
-            items: accountItems,
-            onChanged: (value) => setState(() => _accountId = value),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<int?>(
-            initialValue: _categoryId,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Category'),
-            items: [
-              const DropdownMenuItem<int?>(
-                value: null,
-                child: Text('Uncategorized'),
-              ),
-              for (final cat in widget.appState.categories)
-                DropdownMenuItem<int?>(
-                  value: cat.id,
-                  child: Row(
-                    children: [
-                      CategoryBadge(category: cat, size: 26),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(cat.name, overflow: TextOverflow.ellipsis),
+                  Text(
+                    _isEditing ? 'Edit transaction' : 'Add transaction',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 16),
+                  if (_isTransfer)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(14),
                       ),
+                      child: Text(
+                        'Transfer · Unlink the pair in Activity to change type.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  else
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(
+                          value: 'expense',
+                          label: Text('Expense'),
+                          icon: Icon(Icons.south_west_rounded, size: 18),
+                        ),
+                        ButtonSegment(
+                          value: 'income',
+                          label: Text('Income'),
+                          icon: Icon(Icons.north_east_rounded, size: 18),
+                        ),
+                      ],
+                      selected: {_direction},
+                      onSelectionChanged: (selection) {
+                        setState(() => _direction = selection.first);
+                      },
+                    ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    key: const Key('tx_amount_field'),
+                    controller: _amountController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    style: theme.textTheme.titleLarge,
+                    decoration: const InputDecoration(
+                      labelText: 'Amount (LKR)',
+                      prefixText: 'Rs. ',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('tx_merchant_field'),
+                    controller: _merchantController,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Place or merchant',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<int>(
+                    initialValue: _accountId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Account'),
+                    items: accountItems,
+                    onChanged: (value) => setState(() => _accountId = value),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<int?>(
+                    initialValue: _categoryId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Category'),
+                    items: [
+                      const DropdownMenuItem<int?>(
+                        value: null,
+                        child: Text('Uncategorized'),
+                      ),
+                      for (final cat in widget.appState.categories)
+                        DropdownMenuItem<int?>(
+                          value: cat.id,
+                          child: Row(
+                            children: [
+                              CategoryBadge(category: cat, size: 26),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  cat.name,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (_categoryId != null &&
+                          !widget.appState.categories.any(
+                            (c) => c.id == _categoryId,
+                          ))
+                        DropdownMenuItem<int?>(
+                          value: _categoryId,
+                          child: Text(
+                            existing?.categoryName.isNotEmpty == true
+                                ? existing!.categoryName
+                                : 'Category #$_categoryId',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                     ],
+                    onChanged: (value) => setState(() {
+                      _categoryId = value;
+                      if (value == null) {
+                        _saveMerchantRule = false;
+                      }
+                    }),
                   ),
-                ),
-              if (_categoryId != null &&
-                  !widget.appState.categories.any((c) => c.id == _categoryId))
-                DropdownMenuItem<int?>(
-                  value: _categoryId,
-                  child: Text(
-                    existing?.categoryName.isNotEmpty == true
-                        ? existing!.categoryName
-                        : 'Category #$_categoryId',
-                    overflow: TextOverflow.ellipsis,
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: _pickDate,
+                    icon: const Icon(Icons.calendar_today_outlined, size: 18),
+                    label: Text(
+                      'Date: ${formatShortDate(_occurredAt.millisecondsSinceEpoch)}',
+                    ),
                   ),
-                ),
-            ],
-            onChanged: (value) => setState(() {
-              _categoryId = value;
-              if (value == null) {
-                _saveMerchantRule = false;
-              }
-            }),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _pickDate,
-            icon: const Icon(Icons.calendar_today_outlined, size: 18),
-            label: Text(
-              'Date: ${formatShortDate(_occurredAt.millisecondsSinceEpoch)}',
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _notesController,
-            maxLines: 2,
-            decoration: const InputDecoration(labelText: 'Notes (optional)'),
-          ),
-          if (_isEditing) ...[
-            const SizedBox(height: 8),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text('Always sort "$merchantLabel" this way'),
-              subtitle: Text(
-                _categoryId == null
-                    ? 'Choose a category above to enable'
-                    : 'Saves a rule so future bank SMS are sorted automatically',
-              ),
-              value: _saveMerchantRule,
-              onChanged: _categoryId == null
-                  ? null
-                  : (v) => setState(() => _saveMerchantRule = v),
-            ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Exclude from totals & budgets'),
-              value: _isExcluded,
-              onChanged: (v) => setState(() => _isExcluded = v),
-            ),
-          ],
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _error!,
-              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
-            ),
-          ],
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _notesController,
+                    maxLines: 2,
+                    decoration: const InputDecoration(
+                      labelText: 'Notes (optional)',
+                    ),
+                  ),
+                  if (_isEditing) ...[
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('Always sort "$merchantLabel" this way'),
+                      subtitle: Text(
+                        _categoryId == null
+                            ? 'Choose a category above to enable'
+                            : 'Saves a rule so future bank SMS are sorted automatically',
+                      ),
+                      value: _saveMerchantRule,
+                      onChanged: _categoryId == null
+                          ? null
+                          : (v) => setState(() => _saveMerchantRule = v),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Exclude from totals & budgets'),
+                      value: _isExcluded,
+                      onChanged: (v) => setState(() => _isExcluded = v),
+                    ),
+                  ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _error!,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.error,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

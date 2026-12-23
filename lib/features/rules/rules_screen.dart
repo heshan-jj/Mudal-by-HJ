@@ -118,9 +118,8 @@ class _RulesScreenState extends State<RulesScreen> {
   }
 
   Future<void> _pushAndRefresh(Widget screen) async {
-    await Navigator.of(
-      context,
-    ).push<void>(MaterialPageRoute(builder: (_) => screen));
+    await Navigator.of(context)
+        .push<void>(MaterialPageRoute(builder: (_) => screen));
     await _loadCounts();
   }
 
@@ -151,7 +150,10 @@ class _RulesScreenState extends State<RulesScreen> {
             Row(
               children: [
                 Expanded(
-                  child: Text('Settings', style: theme.textTheme.headlineMedium),
+                  child: Text(
+                    'Settings',
+                    style: theme.textTheme.headlineMedium,
+                  ),
                 ),
                 TextButton.icon(
                   onPressed: () async {
@@ -364,7 +366,10 @@ class _SettingsNavRow extends StatelessWidget {
             const SizedBox(width: 8),
             if (trailingBadge != null)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: highlightBadge
                       ? semantic.warning.withValues(alpha: 0.18)
@@ -485,9 +490,8 @@ class _UnparsedSmsScreenState extends State<_UnparsedSmsScreen> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text('Action failed: $e')));
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text('Action failed: $e')));
     }
   }
 

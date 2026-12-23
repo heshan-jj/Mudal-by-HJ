@@ -143,14 +143,12 @@ class _AccountsScreenState extends State<AccountsScreen> {
       await widget.appState.refreshAll();
       await _load();
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text('Merged "${source.name}"')));
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text('Merged "${source.name}"')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text('Merge failed: $e')));
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text('Merge failed: $e')));
     }
   }
 

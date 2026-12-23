@@ -101,9 +101,8 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Detection failed: $e')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Detection failed: $e')));
     } finally {
       if (mounted) setState(() => _refreshing = false);
     }
@@ -361,7 +360,10 @@ class _CandidateCard extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  TextButton(onPressed: onDismiss, child: const Text('Dismiss')),
+                  TextButton(
+                    onPressed: onDismiss,
+                    child: const Text('Dismiss'),
+                  ),
                   FilledButton.tonal(
                     onPressed: onTrack,
                     child: const Text('Track'),

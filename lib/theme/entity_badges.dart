@@ -4,7 +4,7 @@ import '../src/rust/api.dart';
 import 'app_theme.dart';
 import 'formatters.dart';
 
-/// Visual representation for an entity badge (bundled brand logo, icon, or bank monogram).
+/// Visual representation for an entity badge (bundled merchant logo, icon, or bank monogram).
 @immutable
 class BadgeVisual {
   const BadgeVisual({
@@ -477,7 +477,7 @@ BadgeVisual resolveTransactionBadge(
   );
 }
 
-({String? monogram, IconData? icon, String? assetPath, Color color}) _bankSpec(
+({String? monogram, IconData? icon, Color color}) _bankSpec(
   String rawKey, {
   bool isCash = false,
   Color fallback = const Color(0xFF4B8AF0),
@@ -487,7 +487,6 @@ BadgeVisual resolveTransactionBadge(
     return (
       monogram: null,
       icon: Icons.wallet_rounded,
-      assetPath: null,
       color: const Color(0xFF1E7E58),
     );
   }
@@ -495,88 +494,38 @@ BadgeVisual resolveTransactionBadge(
       upper.contains('COMBNK') ||
       upper == 'COMB' ||
       upper == 'CBC') {
-    return (
-      monogram: 'CB',
-      icon: null,
-      assetPath: 'assets/logos/combank.png',
-      color: const Color(0xFF1E64C8),
-    );
+    return (monogram: 'CB', icon: null, color: const Color(0xFF1E64C8));
   }
   if (upper.contains('SAMPATH') ||
       upper.contains('SAMP') ||
       upper.contains('VISHWA')) {
-    return (
-      monogram: 'SB',
-      icon: null,
-      assetPath: 'assets/logos/sampath.png',
-      color: const Color(0xFFD96B16),
-    );
+    return (monogram: 'SB', icon: null, color: const Color(0xFFD96B16));
   }
   if (upper.startsWith('HNB')) {
-    return (
-      monogram: 'HN',
-      icon: null,
-      assetPath: 'assets/logos/hnb.png',
-      color: const Color(0xFF1565C0),
-    );
+    return (monogram: 'HN', icon: null, color: const Color(0xFF1565C0));
   }
   if (upper.startsWith('BOC')) {
-    return (
-      monogram: 'BO',
-      icon: null,
-      assetPath: 'assets/logos/boc.png',
-      color: const Color(0xFFB87D00),
-    );
+    return (monogram: 'BO', icon: null, color: const Color(0xFFB87D00));
   }
   if (upper == 'NTB' || upper.contains('NATIONS')) {
-    return (
-      monogram: 'NT',
-      icon: null,
-      assetPath: 'assets/logos/ntb.png',
-      color: const Color(0xFF6A35A5),
-    );
+    return (monogram: 'NT', icon: null, color: const Color(0xFF6A35A5));
   }
   if (upper == 'NDB' || upper.contains('NDBBANK')) {
-    return (
-      monogram: 'ND',
-      icon: null,
-      assetPath: 'assets/logos/ndb.png',
-      color: const Color(0xFFB8293D),
-    );
+    return (monogram: 'ND', icon: null, color: const Color(0xFFB8293D));
   }
   if (upper == 'NSB') {
-    return (
-      monogram: 'NS',
-      icon: null,
-      assetPath: 'assets/logos/nsb.png',
-      color: const Color(0xFFC88A04),
-    );
+    return (monogram: 'NS', icon: null, color: const Color(0xFFC88A04));
   }
   if (upper.contains('PEOPLES') || upper == 'PB') {
-    return (
-      monogram: 'PB',
-      icon: null,
-      assetPath: null,
-      color: const Color(0xFFB71C1C),
-    );
+    return (monogram: 'PB', icon: null, color: const Color(0xFFB71C1C));
   }
   if (upper.contains('SEYLAN')) {
-    return (
-      monogram: 'SY',
-      icon: null,
-      assetPath: null,
-      color: const Color(0xFF00796B),
-    );
+    return (monogram: 'SY', icon: null, color: const Color(0xFF00796B));
   }
-  return (
-    monogram: null,
-    icon: Icons.account_balance_rounded,
-    assetPath: null,
-    color: fallback,
-  );
+  return (monogram: null, icon: Icons.account_balance_rounded, color: fallback);
 }
 
-/// Resolves a recognizable Sri Lankan bank logo/emblem or cash wallet icon for an account.
+/// Resolves a recognizable Sri Lankan bank monogram or cash wallet icon for an account.
 BadgeVisual resolveAccountBadge(AccountDto account, {Color? fallbackColor}) {
   final spec = _bankSpec(
     account.bankKey,
@@ -584,12 +533,7 @@ BadgeVisual resolveAccountBadge(AccountDto account, {Color? fallbackColor}) {
     fallback: fallbackColor ?? const Color(0xFF4B8AF0),
   );
   final color = parseHexColor(account.colorHex, spec.color);
-  return BadgeVisual(
-    icon: spec.icon,
-    monogram: spec.monogram,
-    assetPath: spec.assetPath,
-    color: color,
-  );
+  return BadgeVisual(icon: spec.icon, monogram: spec.monogram, color: color);
 }
 
 /// Resolves a bank badge from an SMS sender pattern (used in SMS Formats & Unparsed lists).
@@ -604,7 +548,6 @@ BadgeVisual resolveBankSenderBadge(
   return BadgeVisual(
     icon: spec.icon,
     monogram: spec.monogram,
-    assetPath: spec.assetPath,
     color: spec.color,
   );
 }
@@ -672,7 +615,9 @@ Color _readableForeground(Color base, bool isDark) {
   if (!isDark) {
     if (base.computeLuminance() > 0.55) {
       final hsl = HSLColor.fromColor(base);
-      return hsl.withLightness((hsl.lightness - 0.25).clamp(0.2, 0.5)).toColor();
+      return hsl
+          .withLightness((hsl.lightness - 0.25).clamp(0.2, 0.5))
+          .toColor();
     }
     return base;
   }
@@ -697,7 +642,7 @@ Color _readableForeground(Color base, bool isDark) {
   return candidate;
 }
 
-/// Rounded-square badge rendering bundled merchant/bank logos or tinted vector icons.
+/// Rounded-square badge rendering bundled merchant logos, bank monograms, or tinted vector icons.
 class EntityBadge extends StatelessWidget {
   const EntityBadge({super.key, required this.visual, this.size = 44});
 
@@ -764,7 +709,9 @@ class EntityBadge extends StatelessWidget {
         ),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular((radius - innerPad).clamp(4.0, 12.0)),
+        borderRadius: BorderRadius.circular(
+          (radius - innerPad).clamp(4.0, 12.0),
+        ),
         child: Image.asset(
           asset,
           fit: BoxFit.contain,

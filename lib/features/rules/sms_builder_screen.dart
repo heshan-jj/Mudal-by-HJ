@@ -119,9 +119,8 @@ class _PasteSampleSmsDialogState extends State<_PasteSampleSmsDialog> {
               const SizedBox(height: 8),
               Text(
                 _errorText!,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.error,
-                ),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: Theme.of(context).colorScheme.error),
               ),
             ],
           ],
