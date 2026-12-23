@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
@@ -39,6 +41,7 @@ class _RulesScreenState extends State<RulesScreen> {
   int _unparsedCount = 0;
   int _templateCount = 0;
   int _ruleCount = 0;
+  int _ignoredSenderCount = 0;
 
   @override
   void initState() {
@@ -95,12 +98,16 @@ class _RulesScreenState extends State<RulesScreen> {
         widget.appState.repository.listPendingUnparsed(),
         widget.appState.repository.listTemplates(),
         widget.appState.repository.listRules(),
+        widget.appState.repository.getSettings(),
       ]);
       if (!mounted || seq != _countsSeq) return;
+      final ignoredSenders =
+          _decodeIgnoredSenders(results[3] as List<SettingEntryDto>);
       setState(() {
         _unparsedCount = (results[0] as List<UnparsedSmsDto>).length;
         _templateCount = (results[1] as List<SmsTemplateDto>).length;
         _ruleCount = (results[2] as List<RuleDto>).length;
+        _ignoredSenderCount = ignoredSenders.length;
       });
     } catch (_) {
       // Keep last known counts if a background count query fails.
@@ -193,6 +200,16 @@ class _RulesScreenState extends State<RulesScreen> {
               trailingText: '$activeAccountCount',
               onTap: () =>
                   _pushAndRefresh(AccountsScreen(appState: widget.appState)),
+            ),
+            const Divider(),
+            _RulesNavRow(
+              icon: Icons.block_outlined,
+              title: 'Ignored Senders',
+              subtitle: 'Blocked SMS senders you can restore',
+              trailingText:
+                  _ignoredSenderCount > 0 ? '$_ignoredSenderCount' : null,
+              onTap: () =>
+                  _pushAndRefresh(_IgnoredSendersScreen(appState: widget.appState)),
             ),
             const Divider(),
             _RulesNavRow(
@@ -350,6 +367,30 @@ class _UnparsedSmsScreenState extends State<_UnparsedSmsScreen> {
   }
 
   Future<void> _ignore(UnparsedSmsDto item, {required bool ignoreSender}) async {
+    if (ignoreSender) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Ignore sender "${item.sender}"?'),
+          content: Text(
+            'Future SMS from "${item.sender}" will be skipped automatically. '
+            'You can restore this sender anytime in Rules → Ignored Senders.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              key: const Key('confirm_ignore_sender'),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Ignore Sender'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
     try {
       await widget.appState.repository
           .ignoreUnparsed(item.id, ignoreSender: ignoreSender);
@@ -504,6 +545,141 @@ class _UnparsedSmsScreenState extends State<_UnparsedSmsScreen> {
                                 ),
                               ],
                             ),
+                          ),
+                        );
+                      },
+                    ),
+    );
+  }
+}
+
+List<String> _decodeIgnoredSenders(List<SettingEntryDto> entries) {
+  for (final entry in entries) {
+    if (entry.key == 'ignored_senders') {
+      try {
+        final decoded = jsonDecode(entry.valueJson);
+        if (decoded is List) {
+          return decoded.whereType<String>().toList();
+        }
+      } on FormatException {
+        return const [];
+      }
+    }
+  }
+  return const [];
+}
+
+class _IgnoredSendersScreen extends StatefulWidget {
+  const _IgnoredSendersScreen({required this.appState});
+
+  final AppState appState;
+
+  @override
+  State<_IgnoredSendersScreen> createState() => _IgnoredSendersScreenState();
+}
+
+class _IgnoredSendersScreenState extends State<_IgnoredSendersScreen> {
+  List<String> _senders = const [];
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final entries = await widget.appState.repository.getSettings();
+      if (!mounted) return;
+      setState(() {
+        _senders = _decodeIgnoredSenders(entries);
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _remove(String sender) async {
+    final updated = _senders.where((s) => s != sender).toList();
+    try {
+      await widget.appState.repository
+          .setSetting('ignored_senders', jsonEncode(updated));
+      if (!mounted) return;
+      setState(() => _senders = updated);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('Could not restore sender: $e')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Ignored Senders')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      _error!,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.error,
+                      ),
+                    ),
+                  ),
+                )
+              : _senders.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          'No ignored senders.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                      itemCount: _senders.length,
+                      separatorBuilder: (_, _) => const Divider(),
+                      itemBuilder: (context, index) {
+                        final sender = _senders[index];
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  sender,
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                              ),
+                              TextButton(
+                                key: Key('unignore_sender_$sender'),
+                                onPressed: () => _remove(sender),
+                                child: const Text('Un-ignore'),
+                              ),
+                            ],
                           ),
                         );
                       },

@@ -13,7 +13,7 @@ static OTP_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 static PROMO_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)(\b\d{1,3}%\s*off\b|\b(?:up\s+to\s+(?:rs\.?|lkr)|cashback\s+offer|discount|special\s+offer|promo(?:tion|tional)?|apply\s+now|win\s+a|lucky\s+draw|voucher|coupon|limited\s+time\s+offer|unsubscribe|reply\s+stop|click\s+here|t&c\s*apply|terms\s*(?:&|and)\s*conditions\s*apply)\b)",
+        r"(?i)(\b\d{1,3}%\s*(?:off|discount)\b|\b(?:percent\s+off|up\s+to\s+(?:rs\.?|lkr)|cashback\s+offer|special\s+offer|exclusive\s+offer|promo\s*code|voucher\s*code|coupon\s*code|promotional|discount\s+up\s+to|redeem|win\s+up\s+to|apply\s+now|win\s+a|lucky\s+draw|limited\s+time\s+offer|unsubscribe|reply\s+stop|click\s+here|t&c\s*apply|terms\s*(?:&|and)\s*conditions\s*apply)\b)",
     )
     .expect("valid promo regex")
 });

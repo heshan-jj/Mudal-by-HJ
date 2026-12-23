@@ -469,3 +469,57 @@ fn seed_builtin_templates_is_idempotent_and_preserves_disabled_row() {
     })
     .expect("verify idempotent seeding");
 }
+
+#[test]
+fn promo_filter_allows_real_purchases_at_discount_merchants() {
+    assert!(is_candidate_bank_sms(
+        "COMBANK",
+        "Rs. 1,500.00 debited from A/C XX1234 at DISCOUNT MART",
+        &[],
+    ));
+    assert!(is_candidate_bank_sms(
+        "COMBANK",
+        "Rs. 900.00 paid at VOUCHER HUB",
+        &[],
+    ));
+    assert!(is_candidate_bank_sms(
+        "COMBANK",
+        "Rs. 600.00 paid at COUPON CORNER",
+        &[],
+    ));
+    assert!(is_candidate_bank_sms(
+        "COMBANK",
+        "Rs. 1,100.00 paid at PROMO PRINT",
+        &[],
+    ));
+    assert!(!is_candidate_bank_sms(
+        "COMBANK",
+        "Get 50% OFF up to Rs. 2,500 promo voucher",
+        &[],
+    ));
+    assert!(!is_candidate_bank_sms(
+        "COMBANK",
+        "Exclusive offer! Use promo code SAVE50 for Rs. 500 cashback offer",
+        &[],
+    ));
+
+    let db = open_in_memory_for_test();
+    let report = ingest_sms_batch(
+        &db,
+        &[
+            RawSms {
+                sender: "COMBANK".to_string(),
+                body: "Rs. 1,500.00 debited from A/C XX1234 for POS purchase at DISCOUNT MART. Avl Bal Rs. 20,000.00".to_string(),
+                received_at_ms: 1_700_000_040_000,
+            },
+            RawSms {
+                sender: "SAMPATH".to_string(),
+                body: "Get 50% OFF up to Rs. 2,500 promo voucher".to_string(),
+                received_at_ms: 1_700_000_100_000,
+            },
+        ],
+    )
+    .expect("ingest discount mart and promo");
+    assert_eq!(report.parsed, 1);
+    assert_eq!(report.ignored, 1);
+}

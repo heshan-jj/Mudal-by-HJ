@@ -16,6 +16,8 @@ class SubscriptionsView extends StatefulWidget {
 }
 
 class _SubscriptionsViewState extends State<SubscriptionsView> {
+  HomeSummaryDto? _lastSummary;
+  int _loadSeq = 0;
   List<SubscriptionDto> _items = const [];
   bool _loading = true;
   bool _refreshing = false;
@@ -24,27 +26,60 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
   @override
   void initState() {
     super.initState();
+    _lastSummary = widget.appState.homeSummary;
+    widget.appState.addListener(_onAppStateChanged);
     _load();
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  @override
+  void didUpdateWidget(covariant SubscriptionsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.appState != widget.appState) {
+      oldWidget.appState.removeListener(_onAppStateChanged);
+      _lastSummary = widget.appState.homeSummary;
+      widget.appState.addListener(_onAppStateChanged);
+      _load(silent: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.appState.removeListener(_onAppStateChanged);
+    super.dispose();
+  }
+
+  void _onAppStateChanged() {
+    final summary = widget.appState.homeSummary;
+    if (!identical(summary, _lastSummary)) {
+      _lastSummary = summary;
+      _load(silent: true);
+    }
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    final seq = ++_loadSeq;
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final list = await widget.appState.repository.listSubscriptions();
-      if (!mounted) return;
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _items = list;
         _loading = false;
+        _error = null;
       });
     } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = e.toString();
-        _loading = false;
-      });
+      if (!mounted || seq != _loadSeq) return;
+      if (!silent) {
+        setState(() {
+          _error = e.toString();
+          _loading = false;
+        });
+      }
     }
   }
 

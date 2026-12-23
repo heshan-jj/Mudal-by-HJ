@@ -119,7 +119,7 @@ const BUILTIN_TEMPLATES: &[BuiltinTemplateSpec] = &[
     BuiltinTemplateSpec {
         sender_pattern: "BOC",
         name: "BOC Transfer Out (with balance)",
-        direction: Direction::Transfer,
+        direction: Direction::Expense,
         priority: 20,
         parts: &[
             Slot(Amount),
@@ -135,7 +135,7 @@ const BUILTIN_TEMPLATES: &[BuiltinTemplateSpec] = &[
     BuiltinTemplateSpec {
         sender_pattern: "BOC",
         name: "BOC Transfer Out",
-        direction: Direction::Transfer,
+        direction: Direction::Expense,
         priority: 10,
         parts: &[
             Slot(Amount),

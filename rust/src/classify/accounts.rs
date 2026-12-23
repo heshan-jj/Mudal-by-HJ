@@ -1,10 +1,19 @@
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
 
 use crate::classify::transfers::parse_transfer_pair_id;
 use crate::db::Database;
 use crate::error::CoreError;
+
+const MANUAL_BALANCE_ANCHORS_KEY: &str = "manual_balance_anchors";
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub(crate) struct ManualBalanceAnchor {
+    pub balance_minor: i64,
+    pub anchored_at_ms: i64,
+}
 
 /// Finds an active or merged account matching `(bank_key, account_hint)` (following `merged_into_id`
 /// chains), or creates a new `savings` account if none exists. Updates `balance_minor` when a
@@ -78,20 +87,14 @@ pub fn resolve_or_create_account(
     Ok(conn.last_insert_rowid())
 }
 
-/// Recomputes an account's balance from its latest non-excluded `balance_after_minor` snapshot
-/// plus deltas of subsequent non-excluded transactions lacking a balance snapshot.
+/// Recomputes an account's balance from the newer of its latest non-excluded
+/// `balance_after_minor` SMS snapshot and its manual balance anchor (stored in `settings`),
+/// plus signed deltas of subsequent non-excluded transactions. When neither anchor exists,
+/// sums all non-excluded transaction deltas on the account.
 pub fn recompute_account_balance(conn: &Connection, account_id: i64) -> Result<i64, CoreError> {
-    let existing_balance: i64 = conn
-        .query_row(
-            "SELECT balance_minor FROM accounts WHERE id = ?1",
-            params![account_id],
-            |r| r.get(0),
-        )
-        .optional()
-        .map_err(|e| CoreError::Db(e.to_string()))?
-        .ok_or_else(|| CoreError::NotFound(format!("account {account_id} not found")))?;
+    ensure_account_exists(conn, account_id)?;
 
-    let anchor: Option<(i64, i64, i64)> = conn
+    let snap: Option<(i64, i64, i64)> = conn
         .query_row(
             "SELECT id, balance_after_minor, occurred_at
              FROM transactions
@@ -104,55 +107,168 @@ pub fn recompute_account_balance(conn: &Connection, account_id: i64) -> Result<i
         .optional()
         .map_err(|e| CoreError::Db(e.to_string()))?;
 
-    let Some((anchor_id, anchor_balance, anchor_time)) = anchor else {
-        return Ok(existing_balance);
+    let anchors = load_manual_anchors(conn)?;
+    let manual = anchors.get(&account_id.to_string()).copied();
+
+    let (mut balance, balance_updated_at, delta_rows) = match (manual, snap) {
+        (Some(m), Some((_, _, snap_time))) if m.anchored_at_ms >= snap_time => (
+            m.balance_minor,
+            Some(m.anchored_at_ms),
+            load_delta_rows(conn, account_id, Some((m.anchored_at_ms, None)))?,
+        ),
+        (Some(m), None) => (
+            m.balance_minor,
+            Some(m.anchored_at_ms),
+            load_delta_rows(conn, account_id, Some((m.anchored_at_ms, None)))?,
+        ),
+        (_, Some((snap_id, snap_balance, snap_time))) => (
+            snap_balance,
+            Some(snap_time),
+            load_delta_rows(conn, account_id, Some((snap_time, Some(snap_id))))?,
+        ),
+        (None, None) => (0, None, load_delta_rows(conn, account_id, None)?),
     };
 
-    let mut stmt = conn
-        .prepare_cached(
-            "SELECT id, direction, amount_minor, transfer_pair_id
-             FROM transactions
-             WHERE account_id = ?1 AND is_excluded = 0 AND balance_after_minor IS NULL
-               AND (occurred_at > ?2 OR (occurred_at = ?2 AND id > ?3))
-             ORDER BY occurred_at ASC, id ASC",
-        )
-        .map_err(|e| CoreError::Db(e.to_string()))?;
-
-    let subsequent = stmt
-        .query_map(params![account_id, anchor_time, anchor_id], |r| {
-            Ok((
-                r.get::<_, i64>(0)?,
-                r.get::<_, String>(1)?,
-                r.get::<_, i64>(2)?,
-                r.get::<_, Option<String>>(3)?,
-            ))
-        })
-        .map_err(|e| CoreError::Db(e.to_string()))?;
-
-    let mut balance = anchor_balance;
-    for row in subsequent {
-        let (tx_id, direction, amount_minor, transfer_pair_id) =
-            row.map_err(|e| CoreError::Db(e.to_string()))?;
-        let delta = match direction.as_str() {
-            "expense" => -amount_minor,
-            "income" => amount_minor,
-            "transfer" => match transfer_pair_id.as_deref().and_then(parse_transfer_pair_id) {
-                Some((exp_id, _)) if tx_id == exp_id => -amount_minor,
-                Some((_, inc_id)) if tx_id == inc_id => amount_minor,
-                _ => 0,
-            },
-            _ => 0,
-        };
-        balance += delta;
+    for (tx_id, direction, amount_minor, transfer_pair_id) in delta_rows {
+        balance += signed_tx_delta(tx_id, &direction, amount_minor, transfer_pair_id.as_deref());
     }
 
     conn.execute(
         "UPDATE accounts SET balance_minor = ?1, balance_updated_at = ?2 WHERE id = ?3",
-        params![balance, anchor_time, account_id],
+        params![balance, balance_updated_at, account_id],
     )
     .map_err(|e| CoreError::Db(e.to_string()))?;
 
     Ok(balance)
+}
+
+pub(crate) fn set_manual_balance_anchor(
+    conn: &Connection,
+    account_id: i64,
+    balance_minor: i64,
+    anchored_at_ms: i64,
+) -> Result<(), CoreError> {
+    let mut anchors = load_manual_anchors(conn)?;
+    anchors.insert(
+        account_id.to_string(),
+        ManualBalanceAnchor {
+            balance_minor,
+            anchored_at_ms,
+        },
+    );
+    save_manual_anchors(conn, &anchors)
+}
+
+fn load_manual_anchors(
+    conn: &Connection,
+) -> Result<BTreeMap<String, ManualBalanceAnchor>, CoreError> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT value_json FROM settings WHERE key = ?1",
+            params![MANUAL_BALANCE_ANCHORS_KEY],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(|e| CoreError::Db(e.to_string()))?;
+    match raw {
+        Some(json) => serde_json::from_str(&json)
+            .map_err(|e| CoreError::Parse(format!("invalid {MANUAL_BALANCE_ANCHORS_KEY}: {e}"))),
+        None => Ok(BTreeMap::new()),
+    }
+}
+
+fn save_manual_anchors(
+    conn: &Connection,
+    anchors: &BTreeMap<String, ManualBalanceAnchor>,
+) -> Result<(), CoreError> {
+    let json = serde_json::to_string(anchors).map_err(|e| CoreError::Parse(e.to_string()))?;
+    conn.execute(
+        "INSERT OR REPLACE INTO settings (key, value_json) VALUES (?1, ?2)",
+        params![MANUAL_BALANCE_ANCHORS_KEY, json],
+    )
+    .map_err(|e| CoreError::Db(e.to_string()))?;
+    Ok(())
+}
+
+fn load_delta_rows(
+    conn: &Connection,
+    account_id: i64,
+    after: Option<(i64, Option<i64>)>,
+) -> Result<Vec<(i64, String, i64, Option<String>)>, CoreError> {
+    let map_row = |r: &rusqlite::Row<'_>| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, i64>(2)?,
+            r.get::<_, Option<String>>(3)?,
+        ))
+    };
+    match after {
+        Some((anchor_time, Some(snap_id))) => {
+            let mut stmt = conn
+                .prepare_cached(
+                    "SELECT id, direction, amount_minor, transfer_pair_id
+                     FROM transactions
+                     WHERE account_id = ?1 AND is_excluded = 0
+                       AND (occurred_at > ?2 OR (occurred_at = ?2 AND id > ?3))
+                     ORDER BY occurred_at ASC, id ASC",
+                )
+                .map_err(|e| CoreError::Db(e.to_string()))?;
+            let rows = stmt
+                .query_map(params![account_id, anchor_time, snap_id], map_row)
+                .map_err(|e| CoreError::Db(e.to_string()))?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| CoreError::Db(e.to_string()))
+        }
+        Some((anchor_time, None)) => {
+            let mut stmt = conn
+                .prepare_cached(
+                    "SELECT id, direction, amount_minor, transfer_pair_id
+                     FROM transactions
+                     WHERE account_id = ?1 AND is_excluded = 0 AND occurred_at > ?2
+                     ORDER BY occurred_at ASC, id ASC",
+                )
+                .map_err(|e| CoreError::Db(e.to_string()))?;
+            let rows = stmt
+                .query_map(params![account_id, anchor_time], map_row)
+                .map_err(|e| CoreError::Db(e.to_string()))?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| CoreError::Db(e.to_string()))
+        }
+        None => {
+            let mut stmt = conn
+                .prepare_cached(
+                    "SELECT id, direction, amount_minor, transfer_pair_id
+                     FROM transactions
+                     WHERE account_id = ?1 AND is_excluded = 0
+                     ORDER BY occurred_at ASC, id ASC",
+                )
+                .map_err(|e| CoreError::Db(e.to_string()))?;
+            let rows = stmt
+                .query_map(params![account_id], map_row)
+                .map_err(|e| CoreError::Db(e.to_string()))?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| CoreError::Db(e.to_string()))
+        }
+    }
+}
+
+fn signed_tx_delta(
+    tx_id: i64,
+    direction: &str,
+    amount_minor: i64,
+    transfer_pair_id: Option<&str>,
+) -> i64 {
+    match direction {
+        "expense" => -amount_minor,
+        "income" => amount_minor,
+        "transfer" => match transfer_pair_id.and_then(parse_transfer_pair_id) {
+            Some((exp_id, _)) if tx_id == exp_id => -amount_minor,
+            Some((_, inc_id)) if tx_id == inc_id => amount_minor,
+            _ => 0,
+        },
+        _ => 0,
+    }
 }
 
 /// Merges `source_id` into `target_id` atomically, repointing transactions, subscriptions,
@@ -190,6 +306,47 @@ pub fn merge_accounts(db: &Database, source_id: i64, target_id: i64) -> Result<(
             return Err(CoreError::InvalidInput(format!(
                 "cannot merge into archived account {effective_target_id}"
             )));
+        }
+
+        let mut anchors = load_manual_anchors(&tx)?;
+        if let Some(src_anchor) = anchors.remove(&source_id.to_string()) {
+            let has_snapshot: i64 = tx
+                .query_row(
+                    "SELECT EXISTS(
+                         SELECT 1 FROM transactions
+                         WHERE account_id IN (?1, ?2)
+                           AND is_excluded = 0
+                           AND balance_after_minor IS NOT NULL
+                     )",
+                    params![source_id, effective_target_id],
+                    |r| r.get(0),
+                )
+                .map_err(|e| CoreError::Db(e.to_string()))?;
+            if has_snapshot == 0 {
+                let src_bal = recompute_account_balance(&tx, source_id)?;
+                let tgt_bal = recompute_account_balance(&tx, effective_target_id)?;
+                let tgt_anchor_ts = anchors
+                    .get(&effective_target_id.to_string())
+                    .map_or(i64::MIN, |a| a.anchored_at_ms);
+                let max_tx_ts: i64 = tx
+                    .query_row(
+                        "SELECT COALESCE(MAX(occurred_at), ?3)
+                         FROM transactions
+                         WHERE account_id IN (?1, ?2) AND is_excluded = 0",
+                        params![source_id, effective_target_id, src_anchor.anchored_at_ms],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| CoreError::Db(e.to_string()))?;
+                // Combine both snapshot-less manual balances at the newest included timestamp.
+                anchors.insert(
+                    effective_target_id.to_string(),
+                    ManualBalanceAnchor {
+                        balance_minor: tgt_bal + src_bal,
+                        anchored_at_ms: src_anchor.anchored_at_ms.max(tgt_anchor_ts).max(max_tx_ts),
+                    },
+                );
+            }
+            save_manual_anchors(&tx, &anchors)?;
         }
 
         tx.execute(

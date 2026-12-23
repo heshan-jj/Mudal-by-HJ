@@ -38,7 +38,7 @@
       "sender": "BOC",
       "body": "BOC: LKR 15,000.00 transferred from A/C XX9012 to JOHN PERERA. Bal LKR 82,100.00",
       "received_at_ms": 1700000220000,
-      "expected_direction": "transfer",
+      "expected_direction": "expense",
       "expected_amount_minor": 1500000,
       "expected_balance_minor": 8210000,
       "expected_merchant": "JOHN PERERA",

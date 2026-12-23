@@ -211,6 +211,12 @@ class _CoreFakeRepository implements MoneyRepository {
   }
 
   @override
+  Future<List<RawSmsDto>> peekQueuedSms() async => const [];
+
+  @override
+  Future<void> ackQueuedSms(int count) async {}
+
+  @override
   Future<List<RawSmsDto>> drainQueuedSms() async => const [];
 
   @override
@@ -759,49 +765,142 @@ void main() {
     expect(find.text('Category #999'), findsOneWidget);
   });
 
-  testWidgets('tx_editor_unlinked_transfer_hides_direction_segments',
+  testWidgets(
+      'tx_editor_guards_linked_transfer_and_allows_fixing_unlinked_transfer',
       (tester) async {
-    final repo = _CoreFakeRepository(
-      transactions: [
-        LedgerRowDto(
-          id: 202,
-          accountId: 1,
-          accountName: 'ComBank Savings',
-          direction: 'transfer',
-          amountMinor: 500000,
-          merchant: 'Unlinked Transfer',
-          categoryName: 'Transfer',
-          labels: const [],
-          occurredAtMs: DateTime.now().millisecondsSinceEpoch,
-          source: 'sms',
-          transferPairId: null,
-          isExcluded: false,
-        ),
-      ],
+    const linked = LedgerRowDto(
+      id: 201,
+      accountId: 1,
+      accountName: 'ComBank Savings',
+      direction: 'transfer',
+      amountMinor: 500000,
+      merchant: 'Linked Transfer',
+      categoryName: 'Transfer',
+      labels: [],
+      occurredAtMs: 1743465600000,
+      source: 'sms',
+      transferPairId: 'trf_201_202',
+      isExcluded: false,
     );
+    final unlinked = LedgerRowDto(
+      id: 202,
+      accountId: 1,
+      accountName: 'ComBank Savings',
+      direction: 'transfer',
+      amountMinor: 500000,
+      merchant: 'Unlinked Transfer',
+      categoryName: 'Transfer',
+      labels: const [],
+      occurredAtMs: DateTime.now().millisecondsSinceEpoch,
+      source: 'sms',
+      transferPairId: null,
+      isExcluded: false,
+    );
+    final repo = _CoreFakeRepository(transactions: [linked, unlinked]);
     final state = AppState(repository: repo);
     await state.loadInitial();
 
     await tester.pumpWidget(
       _wrap(
         Builder(
-          builder: (context) => ElevatedButton(
-            onPressed: () => TxEditorSheet.show(
-              context,
-              appState: state,
-              existing: repo.transactions.single,
-            ),
-            child: const Text('Open Transfer'),
+          builder: (context) => Column(
+            children: [
+              ElevatedButton(
+                onPressed: () => TxEditorSheet.show(
+                  context,
+                  appState: state,
+                  existing: linked,
+                ),
+                child: const Text('Open Linked'),
+              ),
+              ElevatedButton(
+                onPressed: () => TxEditorSheet.show(
+                  context,
+                  appState: state,
+                  existing: unlinked,
+                ),
+                child: const Text('Open Unlinked'),
+              ),
+            ],
           ),
         ),
       ),
     );
-    await tester.tap(find.text('Open Transfer'));
+    await tester.tap(find.text('Open Linked'));
     await tester.pumpAndSettle();
-
     expect(tester.takeException(), isNull);
     expect(find.byType(SegmentedButton<String>), findsNothing);
-    expect(find.textContaining('Direction cannot be changed'), findsOneWidget);
+    expect(find.textContaining('Unlink the pair'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Edit transaction'))).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Open Unlinked'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    final seg = tester.widget<SegmentedButton<String>>(
+      find.byType(SegmentedButton<String>),
+    );
+    expect(seg.selected, {'expense'});
+  });
+
+  testWidgets('plan_views_refresh_silently_when_app_state_home_summary_changes',
+      (tester) async {
+    final repo = _CoreFakeRepository();
+    final state = AppState(repository: repo);
+    await state.loadInitial();
+
+    await tester.pumpWidget(_wrap(PlanScreen(appState: state)));
+    await tester.pumpAndSettle();
+    expect(find.text('Monthly Groceries'), findsOneWidget);
+
+    repo.budgets = [
+      BudgetProgressDto(
+        budgetId: 2,
+        name: 'Dining Cap',
+        period: 'monthly',
+        limitMinor: 3000000,
+        spentMinor: 500000,
+        remainingMinor: 2500000,
+        paceRatio: 0.4,
+        isOver: false,
+        categoryIds: Int64List(0),
+        accountIds: Int64List(0),
+        isEnabled: true,
+      ),
+    ];
+    repo.goals = [
+      const GoalProgressDto(
+        goalId: 9,
+        name: 'Travel Fund',
+        targetMinor: 50000000,
+        currentMinor: 10000000,
+        percent: 20.0,
+        isCompleted: false,
+      ),
+    ];
+    repo.subscriptions = [
+      const SubscriptionDto(
+        id: 42,
+        merchantKey: 'icloud',
+        displayName: 'iCloud+',
+        amountMinor: 90000,
+        cadence: 'monthly',
+        monthlyEquivalentMinor: 90000,
+        status: 'active',
+      ),
+    ];
+
+    repo.homeSummary = _CoreFakeRepository._defaultSummary(pendingUnparsed: 1);
+    await state.refreshAll();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dining Cap'), findsOneWidget);
+    await tester.tap(find.text('Goals'));
+    await tester.pumpAndSettle();
+    expect(find.text('Travel Fund'), findsOneWidget);
+    await tester.tap(find.text('Subscriptions'));
+    await tester.pumpAndSettle();
+    expect(find.text('iCloud+'), findsOneWidget);
   });
 
   testWidgets('home_pull_to_refresh_falls_back_on_error_and_duplicates',

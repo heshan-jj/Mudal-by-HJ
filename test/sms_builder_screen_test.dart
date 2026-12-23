@@ -181,6 +181,12 @@ class _RulesFakeRepository implements MoneyRepository {
   Future<List<RawSmsDto>> readInboxSms({int sinceMs = 0}) async => const [];
 
   @override
+  Future<List<RawSmsDto>> peekQueuedSms() async => const [];
+
+  @override
+  Future<void> ackQueuedSms(int count) async {}
+
+  @override
   Future<List<RawSmsDto>> drainQueuedSms() async => const [];
 
   @override
@@ -660,6 +666,80 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('merged_account_shows_badge_and_cannot_open_editor',
+      (tester) async {
+    final repo = _RulesFakeRepository(
+      accounts: const [
+        AccountDto(
+          id: 1,
+          bankKey: 'COMBANK',
+          name: 'ComBank Main',
+          accountType: 'savings',
+          balanceMinor: 10000000,
+          isArchived: false,
+        ),
+        AccountDto(
+          id: 2,
+          bankKey: 'COMBANK',
+          name: 'ComBank Old',
+          accountType: 'savings',
+          balanceMinor: 0,
+          isArchived: true,
+          mergedIntoId: 1,
+        ),
+      ],
+    );
+    final state = AppState(repository: repo);
+    await state.loadInitial();
+
+    await tester.pumpWidget(_wrap(AccountsScreen(appState: state)));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Merged'), findsOneWidget);
+    await tester.tap(find.text('ComBank Old'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit account'), findsNothing);
+  });
+
+  testWidgets('ignore_sender_confirms_and_ignored_senders_screen_restores',
+      (tester) async {
+    final repo = _RulesFakeRepository();
+    repo.settings['ignored_senders'] = '["OLD_SPAM"]';
+    final state = AppState(repository: repo);
+    await state.loadInitial();
+
+    await tester.pumpWidget(_wrap(Scaffold(body: RulesScreen(appState: state))));
+    await tester.pumpAndSettle();
+
+    // Confirm dialog guards Ignore Sender.
+    await tester.tap(find.text('Unparsed SMS'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ignore_sender_2')));
+    await tester.pumpAndSettle();
+    expect(find.text('Ignore sender "PROMO"?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(repo.ignoredCalls, isEmpty);
+
+    await tester.tap(find.byKey(const Key('ignore_sender_2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm_ignore_sender')));
+    await tester.pumpAndSettle();
+    expect(repo.ignoredCalls, [(2, true)]);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Ignored Senders sub-screen lists and removes entries via setSetting.
+    await tester.tap(find.text('Ignored Senders'));
+    await tester.pumpAndSettle();
+    expect(find.text('OLD_SPAM'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('unignore_sender_OLD_SPAM')));
+    await tester.pumpAndSettle();
+    expect(find.text('No ignored senders.'), findsOneWidget);
+    expect(repo.settings['ignored_senders'], '[]');
   });
 
   testWidgets('sms_builder_pops_cleanly_even_if_refresh_all_throws_after_save',

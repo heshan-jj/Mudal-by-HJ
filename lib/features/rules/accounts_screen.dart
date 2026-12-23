@@ -225,7 +225,9 @@ class _AccountsScreenState extends State<AccountsScreen> {
                         _AccountRow(
                           account: archived[i],
                           canMerge: false,
-                          onTap: () => _openEditor(archived[i]),
+                          onTap: archived[i].mergedIntoId != null
+                              ? null
+                              : () => _openEditor(archived[i]),
                         ),
                       ],
                     ],
@@ -245,7 +247,7 @@ class _AccountRow extends StatelessWidget {
 
   final AccountDto account;
   final bool canMerge;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final VoidCallback? onMerge;
 
   @override
@@ -253,6 +255,7 @@ class _AccountRow extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final hint = account.accountHint;
+    final isMerged = account.mergedIntoId != null;
 
     return InkWell(
       onTap: onTap,
@@ -273,7 +276,32 @@ class _AccountRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(account.name, style: theme.textTheme.titleMedium),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(account.name, style: theme.textTheme.titleMedium),
+                      ),
+                      if (isMerged) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            'Merged',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                   const SizedBox(height: 2),
                   Text(
                     '${_accountTypeLabel(account.accountType)}'

@@ -940,3 +940,192 @@ fn merge_accounts_flattens_into_active_root_when_target_already_merged() {
     })
     .expect("verify flattened merge into active root C");
 }
+
+#[test]
+fn unlinked_transfer_pair_stays_suppressed_and_uses_slst_same_day() {
+    let db = open_in_memory_for_test();
+    // 2025-04-01T19:00:00Z = 2025-04-02 00:30 SLST
+    let apr2_slst_early = 1_743_534_000_000_i64;
+    // 2025-04-02T05:00:00Z = 2025-04-02 10:30 SLST (different UTC day, same SLST day)
+    let apr2_slst_morning = 1_743_570_000_000_i64;
+    // 2025-04-01T17:00:00Z = 2025-04-01 22:30 SLST (same UTC day as apr2_slst_early, different SLST day)
+    let apr1_slst_late = 1_743_526_800_000_i64;
+
+    let (exp_same_slst, inc_same_slst, exp_diff_slst, inc_diff_slst) = db
+        .with_conn(|conn| {
+            let acc_a = resolve_or_create_account(conn, "COMBANK", Some("1"), None, apr1_slst_late)?;
+            let acc_b = resolve_or_create_account(conn, "HNB", Some("2"), None, apr1_slst_late)?;
+
+            let exp_same_slst = insert_tx(
+                conn,
+                acc_a,
+                Direction::Expense,
+                500_000,
+                "CEFTS Transfer",
+                Some("CEFTS TRANSFER"),
+                None,
+                None,
+                apr2_slst_early,
+                None,
+            );
+            let inc_same_slst = insert_tx(
+                conn,
+                acc_b,
+                Direction::Income,
+                500_000,
+                "Bank Credit",
+                None,
+                None,
+                None,
+                apr2_slst_morning,
+                None,
+            );
+
+            // Crosses SLST midnight even though both share UTC date 2025-04-01.
+            let exp_diff_slst = insert_tx(
+                conn,
+                acc_a,
+                Direction::Expense,
+                777_000,
+                "CEFTS Night",
+                Some("CEFTS TRANSFER"),
+                None,
+                None,
+                apr1_slst_late,
+                None,
+            );
+            let inc_diff_slst = insert_tx(
+                conn,
+                acc_b,
+                Direction::Income,
+                777_000,
+                "Bank Credit",
+                None,
+                None,
+                None,
+                apr2_slst_early,
+                None,
+            );
+
+            Ok((exp_same_slst, inc_same_slst, exp_diff_slst, inc_diff_slst))
+        })
+        .expect("seed slst transfer candidates");
+
+    assert_eq!(detect_transfer_pairs(&db).expect("first detect"), 1);
+    let pair_id = format!("trf_{exp_same_slst}_{inc_same_slst}");
+
+    db.with_conn(|conn| {
+        let p1: Option<String> = conn
+            .query_row(
+                "SELECT transfer_pair_id FROM transactions WHERE id = ?1",
+                params![exp_same_slst],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(p1.as_deref(), Some(pair_id.as_str()));
+        for tx_id in [exp_diff_slst, inc_diff_slst] {
+            let p: Option<String> = conn
+                .query_row(
+                    "SELECT transfer_pair_id FROM transactions WHERE id = ?1",
+                    params![tx_id],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(p, None);
+        }
+        Ok(())
+    })
+    .expect("verify slst same-day pairing");
+
+    unlink_transfer_pair(&db, &pair_id).expect("unlink pair");
+    // Re-running detection must never re-pair explicitly unlinked transactions.
+    assert_eq!(detect_transfer_pairs(&db).expect("second detect"), 0);
+    db.with_conn(|conn| {
+        for tx_id in [exp_same_slst, inc_same_slst] {
+            let p: Option<String> = conn
+                .query_row(
+                    "SELECT transfer_pair_id FROM transactions WHERE id = ?1",
+                    params![tx_id],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(p, None);
+        }
+        Ok(())
+    })
+    .expect("verify persistent suppression");
+}
+
+#[test]
+fn recompute_balance_sums_snapshotless_txns_and_honors_manual_anchor() {
+    let db = open_in_memory_for_test();
+    db.with_conn(|conn| {
+        // Account with no SMS snapshot and no manual anchor sums all non-excluded txns.
+        let acc = resolve_or_create_account(conn, "NTB", Some("5555"), None, 1_000)?;
+        insert_tx(conn, acc, Direction::Income, 1_000_000, "Salary", None, None, None, 2_000, None);
+        insert_tx(conn, acc, Direction::Expense, 250_000, "Shop", None, None, None, 3_000, None);
+        assert_eq!(recompute_account_balance(conn, acc)?, 750_000);
+
+        // Save manual anchor at t = 4_000; older SMS snapshot (t = 3_500) must not override it.
+        conn.execute(
+            "INSERT OR REPLACE INTO settings (key, value_json) VALUES ('manual_balance_anchors', ?1)",
+            params![format!(r#"{{"{acc}":{{"balance_minor":500000,"anchored_at_ms":4000}}}}"#)],
+        )
+        .unwrap();
+        insert_tx(conn, acc, Direction::Expense, 100_000, "Old Alert", None, None, Some(100_000), 3_500, None);
+        assert_eq!(recompute_account_balance(conn, acc)?, 500_000);
+
+        // No-balance txn after manual anchor adjusts from manual anchor.
+        insert_tx(conn, acc, Direction::Expense, 50_000, "Coffee", None, None, None, 4_500, None);
+        assert_eq!(recompute_account_balance(conn, acc)?, 450_000);
+
+        // Newer SMS snapshot (t = 5_000) supersedes the manual anchor.
+        insert_tx(conn, acc, Direction::Expense, 20_000, "New Alert", None, None, Some(900_000), 5_000, None);
+        assert_eq!(recompute_account_balance(conn, acc)?, 900_000);
+        Ok(())
+    })
+    .expect("verify unified balance anchor math");
+}
+
+#[test]
+fn merge_two_snapshotless_manual_accounts_combines_balances() {
+    let db = open_in_memory_for_test();
+    let (src, tgt) = db
+        .with_conn(|conn| {
+            let src = resolve_or_create_account(conn, "CASH", Some("A"), None, 1_000)?;
+            let tgt = resolve_or_create_account(conn, "CASH", Some("B"), None, 1_000)?;
+            conn.execute(
+                "INSERT OR REPLACE INTO settings (key, value_json) VALUES ('manual_balance_anchors', ?1)",
+                params![format!(
+                    r#"{{"{src}":{{"balance_minor":300000,"anchored_at_ms":1000}},"{tgt}":{{"balance_minor":500000,"anchored_at_ms":1000}}}}"#
+                )],
+            )
+            .unwrap();
+            insert_tx(conn, src, Direction::Expense, 50_000, "Snack", None, None, None, 2_000, None);
+            Ok((src, tgt))
+        })
+        .expect("seed manual accounts");
+
+    merge_accounts(&db, src, tgt).expect("merge manual wallets");
+    db.with_conn(|conn| {
+        let bal: i64 = conn
+            .query_row(
+                "SELECT balance_minor FROM accounts WHERE id = ?1",
+                params![tgt],
+                |r| r.get(0),
+            )
+            .unwrap();
+        // (500_000) + (300_000 - 50_000) = 750_000.
+        assert_eq!(bal, 750_000);
+        let anchors_json: String = conn
+            .query_row(
+                "SELECT value_json FROM settings WHERE key = 'manual_balance_anchors'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(!anchors_json.contains(&format!("\"{src}\"")));
+        Ok(())
+    })
+    .expect("verify combined manual balance");
+}

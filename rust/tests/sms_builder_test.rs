@@ -434,3 +434,17 @@ fn compile_rejects_missing_amount_or_overlapping_spans() {
         Err(CoreError::InvalidInput(_))
     ));
 }
+
+#[test]
+fn autoguess_avoids_unlinked_transfer_direction() {
+    let db = open_in_memory_for_test();
+    let outgoing =
+        auto_guess_sms(&db, "BOC", "BOC: LKR 15,000.00 transferred from A/C XX9012 to JOHN PERERA")
+            .expect("autoguess transfer out");
+    assert_eq!(outgoing.direction, Direction::Expense);
+
+    let incoming =
+        auto_guess_sms(&db, "HNB", "CEFTS transfer of LKR 15,000.00 credited from JOHN PERERA")
+            .expect("autoguess transfer in");
+    assert_eq!(incoming.direction, Direction::Income);
+}

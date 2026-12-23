@@ -583,3 +583,213 @@ fn update_transaction_guards_linked_transfer_pair() {
     })
     .unwrap();
 }
+
+#[test]
+fn cash_wallet_manual_txns_no_balance_sms_and_manual_override() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let db_path = test_db_path("balance_math");
+    let _db_cleanup = DbCleanup(db_path.clone());
+    init_db(db_path, vec![0x55u8; 32]).unwrap();
+
+    // (a) Cash wallet initial balance + add / edit / delete manual txns.
+    let cash_id = upsert_account(AccountUpsertDto {
+        id: None,
+        bank_key: "CASH".to_string(),
+        name: "Cash Wallet".to_string(),
+        account_hint: None,
+        account_type: "cash".to_string(),
+        balance_minor: 1_000_000,
+        color_hex: None,
+        is_archived: false,
+    })
+    .unwrap();
+    let future_ms = chrono::Utc::now().timestamp_millis() + 10_000;
+    let tx_id = upsert_manual_transaction(ManualTxInputDto {
+        id: None,
+        account_id: cash_id,
+        direction: "expense".to_string(),
+        amount_minor: 150_000,
+        merchant: "Lunch".to_string(),
+        category_id: None,
+        labels: vec![],
+        occurred_at_ms: future_ms,
+        notes: None,
+        is_excluded: false,
+    })
+    .unwrap();
+    assert_eq!(
+        list_accounts(false)
+            .unwrap()
+            .into_iter()
+            .find(|a| a.id == cash_id)
+            .unwrap()
+            .balance_minor,
+        850_000
+    );
+    upsert_manual_transaction(ManualTxInputDto {
+        id: Some(tx_id),
+        account_id: cash_id,
+        direction: "expense".to_string(),
+        amount_minor: 200_000,
+        merchant: "Lunch".to_string(),
+        category_id: None,
+        labels: vec![],
+        occurred_at_ms: future_ms,
+        notes: None,
+        is_excluded: false,
+    })
+    .unwrap();
+    assert_eq!(
+        list_accounts(false)
+            .unwrap()
+            .into_iter()
+            .find(|a| a.id == cash_id)
+            .unwrap()
+            .balance_minor,
+        800_000
+    );
+    delete_transaction(tx_id).unwrap();
+    assert_eq!(
+        list_accounts(false)
+            .unwrap()
+            .into_iter()
+            .find(|a| a.id == cash_id)
+            .unwrap()
+            .balance_minor,
+        1_000_000
+    );
+
+    // (b) No-balance SMS immediately updates account balance.
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    ingest_sms_batch(vec![RawSmsDto {
+        sender: "NTB".to_string(),
+        body: "NTB Alert: A/C 2002XXXX3456 debited LKR 1,250.50 at PICKME FOOD".to_string(),
+        received_at_ms: now_ms - 60_000,
+    }])
+    .unwrap();
+    let ntb = list_accounts(false)
+        .unwrap()
+        .into_iter()
+        .find(|a| a.bank_key == "NTB")
+        .unwrap();
+    assert_eq!(ntb.balance_minor, -125_050);
+
+    // (c) Manual balance override survives subsequent no-balance txns and yields to newer SMS snapshot.
+    upsert_account(AccountUpsertDto {
+        id: Some(ntb.id),
+        bank_key: ntb.bank_key.clone(),
+        name: ntb.name.clone(),
+        account_hint: ntb.account_hint.clone(),
+        account_type: ntb.account_type.clone(),
+        balance_minor: 5_000_000,
+        color_hex: ntb.color_hex.clone(),
+        is_archived: false,
+    })
+    .unwrap();
+    let after_override_ms = chrono::Utc::now().timestamp_millis() + 5_000;
+    upsert_manual_transaction(ManualTxInputDto {
+        id: None,
+        account_id: ntb.id,
+        direction: "expense".to_string(),
+        amount_minor: 100_000,
+        merchant: "Snack".to_string(),
+        category_id: None,
+        labels: vec![],
+        occurred_at_ms: after_override_ms,
+        notes: None,
+        is_excluded: false,
+    })
+    .unwrap();
+    assert_eq!(
+        list_accounts(false)
+            .unwrap()
+            .into_iter()
+            .find(|a| a.id == ntb.id)
+            .unwrap()
+            .balance_minor,
+        4_900_000
+    );
+
+    ingest_sms_batch(vec![RawSmsDto {
+        sender: "NTB".to_string(),
+        body: "NTB Alert: A/C 2002XXXX3456 debited LKR 500.00 at CAFE. Avl Bal LKR 42,000.00"
+            .to_string(),
+        received_at_ms: after_override_ms + 60_000,
+    }])
+    .unwrap();
+    assert_eq!(
+        list_accounts(false)
+            .unwrap()
+            .into_iter()
+            .find(|a| a.id == ntb.id)
+            .unwrap()
+            .balance_minor,
+        4_200_000
+    );
+}
+
+#[test]
+fn delete_transaction_unlinks_transfer_sibling_and_blocks_merged_account_edit() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let db_path = test_db_path("delete_pair_and_merged");
+    let _db_cleanup = DbCleanup(db_path.clone());
+    init_db(db_path, vec![0x66u8; 32]).unwrap();
+
+    let base_ms: i64 = 1_743_465_600_000;
+    ingest_sms_batch(vec![
+        RawSmsDto {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 10,000.00 debited from A/C 1111 for POS purchase at OWN ACCOUNT. Avl Bal Rs. 90,000.00".to_string(),
+            received_at_ms: base_ms,
+        },
+        RawSmsDto {
+            sender: "SAMPATH".to_string(),
+            body: "Your A/C 2222 has been credited with LKR 10,000.00 from OWN ACCOUNT. Available Balance LKR 60,000.00".to_string(),
+            received_at_ms: base_ms + 60_000,
+        },
+    ])
+    .unwrap();
+
+    let txs = query_transactions(empty_filter()).unwrap();
+    let exp_leg = txs
+        .iter()
+        .find(|t| t.account_name.contains("1111"))
+        .unwrap();
+    let inc_leg = txs
+        .iter()
+        .find(|t| t.account_name.contains("2222"))
+        .unwrap();
+    assert!(exp_leg.transfer_pair_id.is_some());
+    assert_eq!(exp_leg.transfer_pair_id, inc_leg.transfer_pair_id);
+
+    delete_transaction(exp_leg.id).unwrap();
+
+    let remaining = query_transactions(empty_filter()).unwrap();
+    assert_eq!(remaining.len(), 1);
+    let sibling = &remaining[0];
+    assert_eq!(sibling.id, inc_leg.id);
+    assert_eq!(sibling.direction, "income");
+    assert_eq!(sibling.transfer_pair_id, None);
+    assert_ne!(sibling.category_name, "Transfer");
+
+    let accounts = list_accounts(false).unwrap();
+    let src = accounts.iter().find(|a| a.account_hint.as_deref() == Some("1111")).unwrap();
+    let tgt = accounts.iter().find(|a| a.account_hint.as_deref() == Some("2222")).unwrap();
+    assert_eq!(src.balance_minor, 0);
+    assert_eq!(tgt.balance_minor, 6_000_000);
+
+    // Block editing or un-archiving an already-merged account.
+    merge_accounts(src.id, tgt.id).unwrap();
+    let err = upsert_account(AccountUpsertDto {
+        id: Some(src.id),
+        bank_key: src.bank_key.clone(),
+        name: "Renamed Merged".to_string(),
+        account_hint: src.account_hint.clone(),
+        account_type: src.account_type.clone(),
+        balance_minor: 0,
+        color_hex: None,
+        is_archived: false,
+    })
+    .unwrap_err();
+    assert!(err.contains("merged account"), "unexpected error: {err}");
+}

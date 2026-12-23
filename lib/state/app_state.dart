@@ -11,6 +11,8 @@ abstract class MoneyRepository {
   Future<bool> hasSmsPermissions();
   Future<bool> requestSmsPermissions();
   Future<List<api.RawSmsDto>> readInboxSms({int sinceMs = 0});
+  Future<List<api.RawSmsDto>> peekQueuedSms();
+  Future<void> ackQueuedSms(int count);
   Future<List<api.RawSmsDto>> drainQueuedSms();
   Future<bool> saveCsvWithPicker(String filename, String content);
   Future<bool> shareCsv(String filename, String content);
@@ -96,6 +98,15 @@ class RustMoneyRepository implements MoneyRepository {
     final rows = await _bridge.readInboxSms(sinceMs: sinceMs);
     return _mapRawSms(rows);
   }
+
+  @override
+  Future<List<api.RawSmsDto>> peekQueuedSms() async {
+    final rows = await _bridge.peekQueuedSms();
+    return _mapRawSms(rows);
+  }
+
+  @override
+  Future<void> ackQueuedSms(int count) => _bridge.ackQueuedSms(count);
 
   @override
   Future<List<api.RawSmsDto>> drainQueuedSms() async {
@@ -440,17 +451,21 @@ class AppState extends ChangeNotifier {
   }
 
   Future<api.IngestReportDto?> drainQueuedSmsAndIngest() {
-    return _runIngest(repository.drainQueuedSms);
+    return _runIngest(
+      repository.peekQueuedSms,
+      onIngested: repository.ackQueuedSms,
+    );
   }
 
   Future<api.IngestReportDto?> _runIngest(
-    Future<List<api.RawSmsDto>> Function() fetchMessages,
-  ) {
+    Future<List<api.RawSmsDto>> Function() fetchMessages, {
+    Future<void> Function(int count)? onIngested,
+  }) {
     final existing = _inFlightIngest;
     if (existing != null) {
       return existing;
     }
-    final future = _performIngest(fetchMessages);
+    final future = _performIngest(fetchMessages, onIngested: onIngested);
     _inFlightIngest = future;
     future.whenComplete(() {
       if (identical(_inFlightIngest, future)) {
@@ -461,8 +476,9 @@ class AppState extends ChangeNotifier {
   }
 
   Future<api.IngestReportDto?> _performIngest(
-    Future<List<api.RawSmsDto>> Function() fetchMessages,
-  ) async {
+    Future<List<api.RawSmsDto>> Function() fetchMessages, {
+    Future<void> Function(int count)? onIngested,
+  }) async {
     _lastError = null;
     try {
       final messages = await fetchMessages();
@@ -475,6 +491,9 @@ class AppState extends ChangeNotifier {
         );
       }
       final report = await repository.ingestSmsBatch(messages);
+      if (onIngested != null) {
+        await onIngested(messages.length);
+      }
       await refreshAll();
       return report;
     } catch (e) {

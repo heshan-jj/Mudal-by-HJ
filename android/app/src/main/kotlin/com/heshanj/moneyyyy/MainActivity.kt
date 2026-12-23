@@ -86,6 +86,18 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+            "peekQueuedSms" -> runAsync(result) {
+                SmsReceiver.peekQueuedSms(applicationContext)
+            }
+
+            "ackQueuedSms" -> {
+                val count = (call.argument<Number>("count"))?.toInt() ?: 0
+                runAsync(result) {
+                    SmsReceiver.ackQueuedSms(applicationContext, count)
+                    true
+                }
+            }
+
             "drainQueuedSms" -> runAsync(result) {
                 SmsReceiver.drainQueuedSms(applicationContext)
             }
@@ -190,7 +202,7 @@ class MainActivity : FlutterActivity() {
                 return
             }
             runAsync(callback) {
-                contentResolver.openOutputStream(uri)?.use { stream ->
+                contentResolver.openOutputStream(uri, "wt")?.use { stream ->
                     stream.write(content.toByteArray(Charsets.UTF_8))
                 } ?: throw IllegalStateException("Unable to open selected document for writing")
                 true

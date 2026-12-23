@@ -42,6 +42,16 @@ void main() {
               'receivedAtMs': 1743465600000,
             },
           ];
+        case 'peekQueuedSms':
+          return <Map<String, dynamic>>[
+            {
+              'sender': 'HNB',
+              'body': 'ATM withdrawal of Rs. 5,000',
+              'receivedAtMs': 1743469200000,
+            },
+          ];
+        case 'ackQueuedSms':
+          return true;
         case 'drainQueuedSms':
           return <Map<String, dynamic>>[
             {
@@ -73,6 +83,10 @@ void main() {
     final inboxSince = await bridge.readInboxSms(sinceMs: 123456);
     expect(inboxSince.single['receivedAtMs'], 1743465600000);
 
+    final peeked = await bridge.peekQueuedSms();
+    expect(peeked.single['sender'], 'HNB');
+    await bridge.ackQueuedSms(peeked.length);
+
     final queued = await bridge.drainQueuedSms();
     expect(queued.single['sender'], 'HNB');
 
@@ -86,14 +100,17 @@ void main() {
       'requestSmsPermissions',
       'readInboxSms',
       'readInboxSms',
+      'peekQueuedSms',
+      'ackQueuedSms',
       'drainQueuedSms',
       'saveCsvWithPicker',
       'shareCsv',
     ]);
     expect(calls[4].arguments, {'sinceMs': 0});
     expect(calls[5].arguments, {'sinceMs': 123456});
-    expect(calls[7].arguments, {'filename': 'export.csv', 'content': 'a,b\r\n1,2'});
-    expect(calls[8].arguments, {'filename': 'export.csv', 'content': 'a,b\r\n1,2'});
+    expect(calls[7].arguments, {'count': 1});
+    expect(calls[9].arguments, {'filename': 'export.csv', 'content': 'a,b\r\n1,2'});
+    expect(calls[10].arguments, {'filename': 'export.csv', 'content': 'a,b\r\n1,2'});
   });
 
   test('rejects invalid DB key length and empty DB path', () async {
@@ -117,6 +134,7 @@ void main() {
         .setMockMethodCallHandler(channel, (_) async => null);
 
     expect(await bridge.readInboxSms(), isEmpty);
+    expect(await bridge.peekQueuedSms(), isEmpty);
     expect(await bridge.drainQueuedSms(), isEmpty);
     expect(await bridge.hasSmsPermissions(), isFalse);
     expect(await bridge.saveCsvWithPicker('a.csv', 'x'), isFalse);

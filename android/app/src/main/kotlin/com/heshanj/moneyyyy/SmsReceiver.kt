@@ -70,14 +70,50 @@ class SmsReceiver : BroadcastReceiver() {
                     .commit()
             }
 
-        fun drainQueuedSms(context: Context): List<Map<String, Any>> = synchronized(lock) {
+        fun peekQueuedSms(context: Context): List<Map<String, Any>> = synchronized(lock) {
+            toMessageList(readQueueArrayLocked(context))
+        }
+
+        fun ackQueuedSms(context: Context, count: Int) = synchronized(lock) {
+            if (count <= 0) return@synchronized
             val arr = readQueueArrayLocked(context)
+            val remaining = JSONArray()
+            var removedValid = 0
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val sender = obj.optString("sender", "")
+                val body = obj.optString("body", "")
+                if (sender.isEmpty() || body.isEmpty()) continue
+                if (removedValid < count) {
+                    removedValid++
+                } else {
+                    remaining.put(obj)
+                }
+            }
+            val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            if (remaining.length() == 0) {
+                editor.remove(KEY_QUEUE_CT).remove(KEY_QUEUE_IV).commit()
+            } else {
+                val (ct, iv) =
+                    SecureKeyStore.encryptBytes(remaining.toString().toByteArray(Charsets.UTF_8))
+                editor
+                    .putString(KEY_QUEUE_CT, Base64.encodeToString(ct, Base64.NO_WRAP))
+                    .putString(KEY_QUEUE_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
+                    .commit()
+            }
+        }
+
+        fun drainQueuedSms(context: Context): List<Map<String, Any>> = synchronized(lock) {
+            val out = toMessageList(readQueueArrayLocked(context))
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .remove(KEY_QUEUE_CT)
                 .remove(KEY_QUEUE_IV)
                 .commit()
+            out
+        }
 
+        private fun toMessageList(arr: JSONArray): List<Map<String, Any>> {
             val out = ArrayList<Map<String, Any>>(arr.length())
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
@@ -93,7 +129,7 @@ class SmsReceiver : BroadcastReceiver() {
                     ),
                 )
             }
-            out
+            return out
         }
 
         private fun readQueueArrayLocked(context: Context): JSONArray {

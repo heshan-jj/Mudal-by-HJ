@@ -47,6 +47,18 @@ class AndroidBridge {
     return _normalizeSmsList(rows);
   }
 
+  Future<List<Map<String, dynamic>>> peekQueuedSms() async {
+    final rows = await _channel.invokeListMethod<dynamic>('peekQueuedSms');
+    return _normalizeSmsList(rows);
+  }
+
+  Future<void> ackQueuedSms(int count) async {
+    await _channel.invokeMethod<void>(
+      'ackQueuedSms',
+      <String, dynamic>{'count': count},
+    );
+  }
+
   Future<List<Map<String, dynamic>>> drainQueuedSms() async {
     final rows = await _channel.invokeListMethod<dynamic>('drainQueuedSms');
     return _normalizeSmsList(rows);

@@ -35,6 +35,8 @@ class FakeMoneyRepository implements MoneyRepository {
   List<RawSmsDto> inboxMessages;
   List<RawSmsDto> queuedMessages;
   final List<List<RawSmsDto>> ingestedBatches = [];
+  final List<int> ackedCounts = [];
+  bool throwOnIngest = false;
   int requestPermissionCalls = 0;
   int? lastReadSinceMs;
   final HomeSummaryDto _homeSummary;
@@ -55,6 +57,17 @@ class FakeMoneyRepository implements MoneyRepository {
   }
 
   @override
+  Future<List<RawSmsDto>> peekQueuedSms() async =>
+      List<RawSmsDto>.from(queuedMessages);
+
+  @override
+  Future<void> ackQueuedSms(int count) async {
+    ackedCounts.add(count);
+    final drop = count.clamp(0, queuedMessages.length);
+    queuedMessages = queuedMessages.sublist(drop);
+  }
+
+  @override
   Future<List<RawSmsDto>> drainQueuedSms() async {
     final drained = List<RawSmsDto>.from(queuedMessages);
     queuedMessages = const [];
@@ -69,6 +82,9 @@ class FakeMoneyRepository implements MoneyRepository {
 
   @override
   Future<IngestReportDto> ingestSmsBatch(List<RawSmsDto> batch) async {
+    if (throwOnIngest) {
+      throw Exception('Simulated ingest failure');
+    }
     ingestedBatches.add(List<RawSmsDto>.from(batch));
     return IngestReportDto(
       parsed: batch.length,
@@ -360,6 +376,33 @@ void main() {
       final drainReport = await state.drainQueuedSmsAndIngest();
       expect(drainReport?.parsed, 1);
       expect(repo.ingestedBatches.length, 2);
+      expect(repo.ackedCounts, [1]);
+      expect(repo.queuedMessages, isEmpty);
+    });
+
+    test('does not ack queued SMS when ingestSmsBatch throws', () async {
+      final repo = FakeMoneyRepository(
+        queuedMessages: const [
+          RawSmsDto(
+            sender: 'HNB',
+            body: 'Credited Rs. 2,000.00',
+            receivedAtMs: 2000,
+          ),
+        ],
+      )..throwOnIngest = true;
+      final state = AppState(repository: repo);
+
+      final report = await state.drainQueuedSmsAndIngest();
+      expect(report, isNull);
+      expect(state.lastError, contains('Simulated ingest failure'));
+      expect(repo.ackedCounts, isEmpty);
+      expect(repo.queuedMessages.length, 1);
+
+      repo.throwOnIngest = false;
+      final retry = await state.drainQueuedSmsAndIngest();
+      expect(retry?.parsed, 1);
+      expect(repo.ackedCounts, [1]);
+      expect(repo.queuedMessages, isEmpty);
     });
 
     test('single-flight guard prevents concurrent ingest overlap', () async {
@@ -640,6 +683,9 @@ class _GatedIngestRepository extends FakeMoneyRepository {
 
   final Future<List<RawSmsDto>> Function() onDrain;
   final Future<List<RawSmsDto>> Function() onRead;
+
+  @override
+  Future<List<RawSmsDto>> peekQueuedSms() => onDrain();
 
   @override
   Future<List<RawSmsDto>> drainQueuedSms() => onDrain();

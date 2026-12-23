@@ -743,23 +743,74 @@ pub fn upsert_account(input: AccountUpsertDto) -> Result<i64, String> {
     let now_ms = chrono::Utc::now().timestamp_millis();
 
     with_db(|database| {
-        database.with_conn(|conn| match input.id {
-            Some(id) => {
-                let prev_balance: i64 = conn
-                    .query_row(
-                        "SELECT balance_minor FROM accounts WHERE id = ?1",
-                        params![id],
-                        |r| r.get(0),
-                    )
-                    .optional()
-                    .map_err(db_err)?
-                    .ok_or_else(|| CoreError::NotFound(format!("account {id} not found")))?;
-                if prev_balance != input.balance_minor {
-                    conn.execute(
-                        "UPDATE accounts
-                         SET bank_key = ?1, name = ?2, account_hint = ?3, account_type = ?4,
-                             balance_minor = ?5, balance_updated_at = ?6, color_hex = ?7, is_archived = ?8
-                         WHERE id = ?9",
+        database.with_conn(|conn| {
+            let tx = conn.unchecked_transaction().map_err(db_err)?;
+            let account_id = match input.id {
+                Some(id) => {
+                    let (prev_balance, merged_into_id): (i64, Option<i64>) = tx
+                        .query_row(
+                            "SELECT balance_minor, merged_into_id FROM accounts WHERE id = ?1",
+                            params![id],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .optional()
+                        .map_err(db_err)?
+                        .ok_or_else(|| CoreError::NotFound(format!("account {id} not found")))?;
+                    if merged_into_id.is_some() {
+                        return Err(CoreError::InvalidInput(
+                            "cannot edit a merged account".to_string(),
+                        ));
+                    }
+                    if prev_balance != input.balance_minor {
+                        tx.execute(
+                            "UPDATE accounts
+                             SET bank_key = ?1, name = ?2, account_hint = ?3, account_type = ?4,
+                                 balance_minor = ?5, balance_updated_at = ?6, color_hex = ?7, is_archived = ?8
+                             WHERE id = ?9",
+                            params![
+                                bank_key,
+                                name,
+                                hint,
+                                account_type,
+                                input.balance_minor,
+                                now_ms,
+                                color,
+                                i64::from(input.is_archived),
+                                id
+                            ],
+                        )
+                        .map_err(db_err)?;
+                        classify::accounts::set_manual_balance_anchor(
+                            &tx,
+                            id,
+                            input.balance_minor,
+                            now_ms,
+                        )?;
+                    } else {
+                        tx.execute(
+                            "UPDATE accounts
+                             SET bank_key = ?1, name = ?2, account_hint = ?3, account_type = ?4,
+                                 color_hex = ?5, is_archived = ?6
+                             WHERE id = ?7",
+                            params![
+                                bank_key,
+                                name,
+                                hint,
+                                account_type,
+                                color,
+                                i64::from(input.is_archived),
+                                id
+                            ],
+                        )
+                        .map_err(db_err)?;
+                    }
+                    id
+                }
+                None => {
+                    tx.execute(
+                        "INSERT INTO accounts
+                            (bank_key, name, account_hint, account_type, balance_minor, balance_updated_at, color_hex, is_archived)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                         params![
                             bank_key,
                             name,
@@ -768,50 +819,24 @@ pub fn upsert_account(input: AccountUpsertDto) -> Result<i64, String> {
                             input.balance_minor,
                             now_ms,
                             color,
-                            i64::from(input.is_archived),
-                            id
+                            i64::from(input.is_archived)
                         ],
                     )
                     .map_err(db_err)?;
-                } else {
-                    conn.execute(
-                        "UPDATE accounts
-                         SET bank_key = ?1, name = ?2, account_hint = ?3, account_type = ?4,
-                             color_hex = ?5, is_archived = ?6
-                         WHERE id = ?7",
-                        params![
-                            bank_key,
-                            name,
-                            hint,
-                            account_type,
-                            color,
-                            i64::from(input.is_archived),
-                            id
-                        ],
-                    )
-                    .map_err(db_err)?;
+                    let new_id = tx.last_insert_rowid();
+                    if input.balance_minor != 0 {
+                        classify::accounts::set_manual_balance_anchor(
+                            &tx,
+                            new_id,
+                            input.balance_minor,
+                            now_ms,
+                        )?;
+                    }
+                    new_id
                 }
-                Ok(id)
-            }
-            None => {
-                conn.execute(
-                    "INSERT INTO accounts
-                        (bank_key, name, account_hint, account_type, balance_minor, balance_updated_at, color_hex, is_archived)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                    params![
-                        bank_key,
-                        name,
-                        hint,
-                        account_type,
-                        input.balance_minor,
-                        now_ms,
-                        color,
-                        i64::from(input.is_archived)
-                    ],
-                )
-                .map_err(db_err)?;
-                Ok(conn.last_insert_rowid())
-            }
+            };
+            tx.commit().map_err(db_err)?;
+            Ok(account_id)
         })
     })
 }
@@ -1098,18 +1123,28 @@ pub fn delete_transaction(id: i64) -> Result<(), String> {
     with_db(|database| {
         database.with_conn(|conn| {
             let tx = conn.unchecked_transaction().map_err(db_err)?;
-            let account_id: i64 = tx
+            let (account_id, transfer_pair_id): (i64, Option<String>) = tx
                 .query_row(
-                    "SELECT account_id FROM transactions WHERE id = ?1",
+                    "SELECT account_id, transfer_pair_id FROM transactions WHERE id = ?1",
                     params![id],
-                    |r| r.get(0),
+                    |r| Ok((r.get(0)?, r.get(1)?)),
                 )
                 .optional()
                 .map_err(db_err)?
                 .ok_or_else(|| CoreError::NotFound(format!("transaction {id} not found")))?;
+            let mut affected_accounts = vec![account_id];
+            if let Some(pair_id) = transfer_pair_id {
+                for aid in classify::transfers::unlink_transfer_pair_in_tx(&tx, &pair_id)? {
+                    if !affected_accounts.contains(&aid) {
+                        affected_accounts.push(aid);
+                    }
+                }
+            }
             tx.execute("DELETE FROM transactions WHERE id = ?1", params![id])
                 .map_err(db_err)?;
-            classify::recompute_account_balance(&tx, account_id)?;
+            for aid in affected_accounts {
+                classify::recompute_account_balance(&tx, aid)?;
+            }
             tx.commit().map_err(db_err)?;
             Ok(())
         })

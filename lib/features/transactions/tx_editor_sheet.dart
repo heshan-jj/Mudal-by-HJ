@@ -147,15 +147,16 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
   String? _error;
 
   bool get _isEditing => widget.existing != null;
-  bool get _isTransfer =>
-      widget.existing?.transferPairId != null ||
-      widget.existing?.direction == 'transfer';
+  bool get _isTransfer => widget.existing?.transferPairId != null;
 
   @override
   void initState() {
     super.initState();
     final existing = widget.existing;
-    _direction = existing?.direction ?? 'expense';
+    final rawDirection = existing?.direction ?? 'expense';
+    _direction = (_isTransfer || rawDirection == 'expense' || rawDirection == 'income')
+        ? rawDirection
+        : 'expense';
     _amountController = TextEditingController(
       text: existing == null ? '' : formatMinorInput(existing.amountMinor),
     );
@@ -362,9 +363,7 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
-                widget.existing?.transferPairId != null
-                    ? 'Transfer · Unlink the pair in Transactions to change direction.'
-                    : 'Transfer · Direction cannot be changed for transfer entries.',
+                'Transfer · Unlink the pair in Transactions to change direction.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),

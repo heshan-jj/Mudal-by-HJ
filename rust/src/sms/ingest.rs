@@ -3,7 +3,8 @@ use std::str::FromStr;
 use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::classify::{
-    classify_transaction, detect_transfer_pairs, normalize_merchant, resolve_or_create_account,
+    classify_transaction, detect_transfer_pairs, normalize_merchant, recompute_account_balance,
+    resolve_or_create_account,
 };
 use crate::db::Database;
 use crate::error::CoreError;
@@ -135,7 +136,10 @@ pub(crate) fn insert_parsed_transaction(
     )
     .map_err(|e| CoreError::Db(e.to_string()))?;
 
-    Ok(conn.last_insert_rowid())
+    let tx_id = conn.last_insert_rowid();
+    // Keep account balance consistent with no-balance SMS, manual anchors, and out-of-order alerts.
+    recompute_account_balance(conn, account_id)?;
+    Ok(tx_id)
 }
 
 fn load_ignored_senders(conn: &Connection) -> Result<Vec<String>, CoreError> {

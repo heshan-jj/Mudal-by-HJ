@@ -165,13 +165,6 @@ pub fn auto_guess_sms(
 fn detect_direction(tokens: &[TokenSpan]) -> Direction {
     let words: Vec<String> = tokens.iter().map(|t| normalize_word(&t.text)).collect();
 
-    if words
-        .iter()
-        .any(|w| matches!(w.as_str(), "transfer" | "transferred" | "cefts" | "ceft" | "slips"))
-    {
-        return Direction::Transfer;
-    }
-
     if words.iter().any(|w| {
         matches!(
             w.as_str(),
