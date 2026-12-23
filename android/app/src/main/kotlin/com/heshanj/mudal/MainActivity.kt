@@ -1,4 +1,4 @@
-package com.heshanj.moneyyyy
+package com.heshanj.mudal
 
 import android.app.Activity
 import android.content.Intent
