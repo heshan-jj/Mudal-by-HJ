@@ -1,9 +1,11 @@
-use chrono::{DateTime, Datelike, Duration, NaiveDate};
+use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate, TimeZone};
 use rusqlite::params_from_iter;
 use rusqlite::types::Value;
 
 use crate::db::Database;
 use crate::error::CoreError;
+
+const SLST_OFFSET_SECS: i32 = 5 * 3600 + 30 * 60;
 
 /// Computed spending progress for an enabled budget at a given timestamp.
 #[derive(Debug, Clone, PartialEq)]
@@ -35,8 +37,11 @@ pub fn compute_budget_progress(
     db: &Database,
     now_ms: i64,
 ) -> Result<Vec<BudgetProgress>, CoreError> {
+    let slst = FixedOffset::east_opt(SLST_OFFSET_SECS)
+        .ok_or_else(|| CoreError::Db("invalid SLST timezone offset".to_string()))?;
     let now_dt = DateTime::from_timestamp_millis(now_ms)
-        .ok_or_else(|| CoreError::InvalidInput(format!("invalid timestamp ms: {now_ms}")))?;
+        .ok_or_else(|| CoreError::InvalidInput(format!("invalid timestamp ms: {now_ms}")))?
+        .with_timezone(&slst);
     let today = now_dt.date_naive();
 
     db.with_conn(|conn| {
@@ -69,7 +74,8 @@ pub fn compute_budget_progress(
 
         let mut results = Vec::with_capacity(budgets.len());
         for budget in budgets {
-            let (start_ms, end_ms) = period_bounds(&budget.period, today, budget.start_at, budget.end_at)?;
+            let (start_ms, end_ms) =
+                period_bounds(&budget.period, today, slst, budget.start_at, budget.end_at)?;
             let category_ids: Vec<i64> = serde_json::from_str(&budget.category_ids_json)
                 .map_err(|e| CoreError::Db(format!("invalid category_ids_json for budget {}: {e}", budget.id)))?;
             let account_ids: Vec<i64> = serde_json::from_str(&budget.account_ids_json)
@@ -113,6 +119,7 @@ pub fn compute_budget_progress(
 fn period_bounds(
     period: &str,
     today: NaiveDate,
+    offset: FixedOffset,
     start_at: Option<i64>,
     end_at: Option<i64>,
 ) -> Result<(i64, i64), CoreError> {
@@ -121,7 +128,10 @@ fn period_bounds(
             let days_from_mon = i64::from(today.weekday().num_days_from_monday());
             let start = today - Duration::days(days_from_mon);
             let end_excl = start + Duration::days(7);
-            Ok((start_of_day_ms(start)?, start_of_day_ms(end_excl)? - 1))
+            Ok((
+                start_of_day_ms(start, offset)?,
+                start_of_day_ms(end_excl, offset)? - 1,
+            ))
         }
         "monthly" => {
             let start = NaiveDate::from_ymd_opt(today.year(), today.month(), 1)
@@ -133,17 +143,25 @@ fn period_bounds(
             };
             let end_excl = NaiveDate::from_ymd_opt(next_year, next_month, 1)
                 .ok_or_else(|| CoreError::Db("invalid next month start date".to_string()))?;
-            Ok((start_of_day_ms(start)?, start_of_day_ms(end_excl)? - 1))
+            Ok((
+                start_of_day_ms(start, offset)?,
+                start_of_day_ms(end_excl, offset)? - 1,
+            ))
         }
         "one_off" => Ok((start_at.unwrap_or(i64::MIN), end_at.unwrap_or(i64::MAX))),
         other => Err(CoreError::Parse(format!("unknown budget period: {other}"))),
     }
 }
 
-fn start_of_day_ms(date: NaiveDate) -> Result<i64, CoreError> {
-    date.and_hms_opt(0, 0, 0)
-        .map(|dt| dt.and_utc().timestamp_millis())
-        .ok_or_else(|| CoreError::Db("failed to construct start-of-day timestamp".to_string()))
+fn start_of_day_ms(date: NaiveDate, offset: FixedOffset) -> Result<i64, CoreError> {
+    let naive = date
+        .and_hms_opt(0, 0, 0)
+        .ok_or_else(|| CoreError::Db("failed to construct start-of-day timestamp".to_string()))?;
+    offset
+        .from_local_datetime(&naive)
+        .single()
+        .map(|dt| dt.timestamp_millis())
+        .ok_or_else(|| CoreError::Db("failed to apply SLST offset to budget date".to_string()))
 }
 
 fn append_in_clause(sql: &mut String, params: &mut Vec<Value>, column: &str, ids: &[i64]) {

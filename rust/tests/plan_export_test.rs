@@ -293,6 +293,35 @@ fn goal_contribution_updates_current_and_required_monthly() {
     let g2 = &goals[1];
     assert_eq!(g2.current_minor, 3_000_000);
     assert!((g2.percent - 60.0).abs() < 0.01);
+    assert!(!g2.is_completed);
+
+    let (db_current, db_completed): (i64, i64) = db
+        .with_conn(|conn| {
+            conn.query_row(
+                "SELECT current_minor, is_completed FROM goals WHERE id = ?1",
+                rusqlite::params![linked_goal_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(|e| CoreError::Db(e.to_string()))
+        })
+        .expect("fetch linked goal columns");
+    assert_eq!(db_current, g2.current_minor);
+    assert_eq!(db_completed, 0);
+
+    add_goal_contribution(&db, linked_goal_id, 2_000_000, Some("Finish laptop"), now + MS_PER_DAY)
+        .expect("complete linked goal");
+    let (db_current_done, db_completed_done): (i64, i64) = db
+        .with_conn(|conn| {
+            conn.query_row(
+                "SELECT current_minor, is_completed FROM goals WHERE id = ?1",
+                rusqlite::params![linked_goal_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(|e| CoreError::Db(e.to_string()))
+        })
+        .expect("fetch completed linked goal columns");
+    assert_eq!(db_current_done, 5_000_000);
+    assert_eq!(db_completed_done, 1);
 
     add_goal_contribution(&db, goal_id, 6_000_000, Some("Final"), now + MS_PER_DAY)
         .expect("complete goal");
@@ -300,6 +329,32 @@ fn goal_contribution_updates_current_and_required_monthly() {
     assert!(goals_after[0].is_completed);
     assert_eq!(goals_after[0].required_monthly_minor, None);
     assert!((goals_after[0].percent - 100.0).abs() < 0.01);
+    assert_eq!(goals_after[1].current_minor, 5_000_000);
+    assert!(goals_after[1].is_completed);
+}
+
+#[test]
+fn budget_bounds_use_slst_midnight() {
+    let db = open_in_memory_for_test();
+    let acc = insert_account(&db, "COMB Main", 10_000_000);
+    // 2026-02-28 20:00:00 UTC == 2026-03-01 01:30:00 SLST (+05:30)
+    let tx_ts = utc_ms(2026, 2, 28, 20, 0, 0);
+    insert_tx(&db, acc, "expense", 400_000, "Midnight Cafe", None, None, "[]", None, tx_ts, None, 0);
+
+    db.with_conn(|conn| {
+        conn.execute(
+            "INSERT INTO budgets (name, period, limit_minor, is_enabled)
+             VALUES ('Monthly', 'monthly', 1_000_000, 1)",
+            [],
+        )
+        .map_err(|e| CoreError::Db(e.to_string()))
+    })
+    .expect("insert monthly budget");
+
+    let feb_progress = compute_budget_progress(&db, utc_ms(2026, 2, 28, 12, 0, 0)).expect("feb budget");
+    let mar_progress = compute_budget_progress(&db, utc_ms(2026, 3, 1, 6, 0, 0)).expect("mar budget");
+    assert_eq!(feb_progress[0].spent_minor, 0);
+    assert_eq!(mar_progress[0].spent_minor, 400_000);
 }
 
 #[test]

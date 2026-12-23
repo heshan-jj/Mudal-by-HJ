@@ -31,11 +31,11 @@ pub fn add_goal_contribution(
             .unchecked_transaction()
             .map_err(|e| CoreError::Db(e.to_string()))?;
 
-        let (target_minor, current_minor): (i64, i64) = tx
+        let (target_minor, current_minor, linked_account_id): (i64, i64, Option<i64>) = tx
             .query_row(
-                "SELECT target_minor, current_minor FROM goals WHERE id = ?1",
+                "SELECT target_minor, current_minor, linked_account_id FROM goals WHERE id = ?1",
                 params![goal_id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()
             .map_err(|e| CoreError::Db(e.to_string()))?
@@ -48,7 +48,27 @@ pub fn add_goal_contribution(
         )
         .map_err(|e| CoreError::Db(e.to_string()))?;
 
-        let new_current = current_minor + amount_minor;
+        let new_current = match linked_account_id {
+            Some(account_id) => {
+                // Keep persisted columns aligned with compute_goal_progress (balance + contributions).
+                let balance_minor: i64 = tx
+                    .query_row(
+                        "SELECT balance_minor FROM accounts WHERE id = ?1",
+                        params![account_id],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| CoreError::Db(e.to_string()))?;
+                let contributions_sum: i64 = tx
+                    .query_row(
+                        "SELECT COALESCE(SUM(amount_minor), 0) FROM goal_contributions WHERE goal_id = ?1",
+                        params![goal_id],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| CoreError::Db(e.to_string()))?;
+                balance_minor + contributions_sum
+            }
+            None => current_minor + amount_minor,
+        };
         let is_completed = i64::from(new_current >= target_minor);
         tx.execute(
             "UPDATE goals SET current_minor = ?1, is_completed = ?2 WHERE id = ?3",
