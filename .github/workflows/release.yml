@@ -112,11 +112,11 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/release.jks
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n[:space:]' | base64 --decode > android/release.jks
             printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
-              "$ANDROID_STORE_PASSWORD" \
-              "$ANDROID_KEY_ALIAS" \
-              "$ANDROID_KEY_PASSWORD" > android/key.properties
+              "${ANDROID_STORE_PASSWORD%$'\r'}" \
+              "${ANDROID_KEY_ALIAS%$'\r'}" \
+              "${ANDROID_KEY_PASSWORD%$'\r'}" > android/key.properties
           else
             echo "No release signing secrets configured; Gradle will fall back to debug keystore."
           fi
