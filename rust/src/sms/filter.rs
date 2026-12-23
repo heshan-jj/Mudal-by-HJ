@@ -27,9 +27,16 @@ static FAILED_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 static BALANCE_PHRASE_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)\b(available\s+balance|avail(?:able)?\s*bal|current\s+balance|ledger\s+balance|account\s+balance|your\s+balance|bal(?:ance)?\s*(?:is|:))\b",
+        r"(?i)\b(available\s+balance|avail(?:able)?\s*bal\.?|avl\.?\s*bal\.?|current\s+balance|ledger\s+balance|account\s+balance|your\s+balance|bal(?:ance)?\s*(?:is|:))\b",
     )
     .expect("valid balance phrase regex")
+});
+
+static BALANCE_CLAUSE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)\b(?:available\s+balance|avail(?:able)?\s*bal\.?|avl\.?\s*bal\.?|current\s+balance|ledger\s+balance|account\s+balance|your\s+balance|bal(?:ance)?)\s*(?:is|:)?\s*(?:(?:lkr|rs\.?)\s*)?\d[\d,]*(?:\.\d{1,2})?",
+    )
+    .expect("valid balance clause regex")
 });
 
 static TX_ACTION_RE: LazyLock<Regex> = LazyLock::new(|| {
@@ -39,8 +46,10 @@ static TX_ACTION_RE: LazyLock<Regex> = LazyLock::new(|| {
     .expect("valid tx action regex")
 });
 
-static FOREIGN_CURRENCY_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\b(USD|EUR|GBP|AUD|SGD|INR)\b").expect("valid foreign regex"));
+static FOREIGN_CURRENCY_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)(?:\b(?:USD|EUR|GBP|AUD|SGD|INR)\b|[$€£]\s*\d)")
+        .expect("valid foreign currency regex")
+});
 
 static LKR_AMOUNT_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(?:lkr|rs\.?)\s*\d[\d,]*(?:\.\d{1,2})?").expect("valid LKR amount regex")
@@ -95,12 +104,15 @@ pub fn is_candidate_bank_sms(sender: &str, body: &str, ignored_senders: &[String
         return false;
     }
 
-    let has_lkr = LKR_AMOUNT_RE.is_match(body);
-    if FOREIGN_CURRENCY_RE.is_match(body) && !has_lkr {
-        return false;
+    if FOREIGN_CURRENCY_RE.is_match(body) {
+        // Ignore LKR balance suffixes so foreign debits like "USD 12.99 ... Avl Bal Rs. 45,200.50" drop.
+        let body_without_balance = BALANCE_CLAUSE_RE.replace_all(body, "");
+        if !LKR_AMOUNT_RE.is_match(&body_without_balance) {
+            return false;
+        }
     }
 
-    has_lkr || DECIMAL_AMOUNT_RE.is_match(body)
+    LKR_AMOUNT_RE.is_match(body) || DECIMAL_AMOUNT_RE.is_match(body)
 }
 
 /// Parses an LKR monetary string into integer minor units (cents), returning `None` on

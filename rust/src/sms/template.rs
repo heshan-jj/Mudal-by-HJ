@@ -80,14 +80,24 @@ pub(crate) fn match_compiled_template(
     }
 
     let caps = regex.captures(body)?;
-    let amount_minor = parse_lkr_minor(caps.name("amount")?.as_str())?;
+    let amount_match = caps.name("amount")?;
+    if !is_valid_money_match(body, amount_match) {
+        return None;
+    }
+    let amount_minor = parse_lkr_minor(amount_match.as_str())?;
     if amount_minor <= 0 {
         return None;
     }
 
-    let balance_after_minor = caps
-        .name("balance")
-        .and_then(|m| parse_lkr_minor(m.as_str()));
+    let balance_after_minor = match caps.name("balance") {
+        Some(m) => {
+            if !is_valid_money_match(body, m) {
+                return None;
+            }
+            parse_lkr_minor(m.as_str())
+        }
+        None => None,
+    };
     let account_hint = caps
         .name("account")
         .map(|m| m.as_str().trim().to_string())
@@ -144,6 +154,54 @@ fn push_escaped_literal(out: &mut String, literal: &str) {
             out.push_str(&regex::escape(s));
         }
     }
+}
+
+fn is_valid_money_match(body: &str, m: regex::Match<'_>) -> bool {
+    let prefix = &body[..m.start()];
+    let trimmed = prefix.trim_end();
+
+    if has_trailing_foreign_currency(trimmed) {
+        return false;
+    }
+
+    // Reject mid-token captures (e.g. "USD12.99", "REF1234"), while allowing explicit LKR/Rs.
+    // prefixes immediately before a regex_override bare-digit group.
+    if let Some(prev) = prefix.chars().next_back() {
+        if prev.is_ascii_alphanumeric() && !ends_with_lkr_prefix(prefix) {
+            return false;
+        }
+    }
+
+    true
+}
+
+fn has_trailing_foreign_currency(trimmed: &str) -> bool {
+    if matches!(trimmed.chars().next_back(), Some('$' | '€' | '£')) {
+        return true;
+    }
+
+    let s = trimmed.strip_suffix('.').unwrap_or(trimmed);
+    const CODES: &[&str] = &["USD", "EUR", "GBP", "AUD", "SGD", "INR"];
+    CODES.iter().any(|code| ends_with_word_ci(s, code))
+}
+
+fn ends_with_lkr_prefix(prefix: &str) -> bool {
+    let s = prefix.strip_suffix('.').unwrap_or(prefix);
+    ends_with_word_ci(s, "LKR") || ends_with_word_ci(s, "RS")
+}
+
+fn ends_with_word_ci(s: &str, word: &str) -> bool {
+    if s.len() < word.len() {
+        return false;
+    }
+    let split = s.len() - word.len();
+    if !s.is_char_boundary(split) || !s[split..].eq_ignore_ascii_case(word) {
+        return false;
+    }
+    s[..split]
+        .chars()
+        .next_back()
+        .map_or(true, |c| !c.is_ascii_alphanumeric())
 }
 
 fn wildcard_match_ci(pattern: &str, text: &str) -> bool {

@@ -301,3 +301,171 @@ fn match_template_supports_regex_override_and_date_slot() {
     assert_eq!(parsed.occurred_at_ms, 1_700_000_040_000);
     assert_eq!(parsed.template_id, Some(42));
 }
+
+#[test]
+fn rejects_foreign_currency_debit_even_with_lkr_balance_and_symbols() {
+    let db = open_in_memory_for_test();
+    let batch = vec![
+        RawSms {
+            sender: "COMBANK".to_string(),
+            body: "USD 12.99 debited from A/C XX1234 for POS purchase at NETFLIX. Avl Bal Rs. 45,200.50".to_string(),
+            received_at_ms: 1_700_000_040_000,
+        },
+        RawSms {
+            sender: "COMBANK".to_string(),
+            body: "$12.99 charged at NETFLIX.COM".to_string(),
+            received_at_ms: 1_700_000_100_000,
+        },
+        RawSms {
+            sender: "SAMPATH".to_string(),
+            body: "€9.99 charged at SPOTIFY".to_string(),
+            received_at_ms: 1_700_000_160_000,
+        },
+        RawSms {
+            sender: "HNB".to_string(),
+            body: "£5.00 charged at AMAZON".to_string(),
+            received_at_ms: 1_700_000_220_000,
+        },
+    ];
+
+    let report = ingest_sms_batch(&db, &batch).expect("ingest foreign currency alerts");
+    assert_eq!(report.parsed, 0);
+    assert_eq!(report.queued_unparsed, 0);
+    assert_eq!(report.ignored, 4);
+
+    // Also guard direct match_template calls bypassing is_candidate_bank_sms.
+    let tpl = SmsTemplate {
+        id: 1,
+        sender_pattern: "COMBANK".to_string(),
+        name: "COMBANK POS Debit (with balance)".to_string(),
+        direction: Direction::Expense,
+        anchors_json: serde_json::to_string(&vec![
+            TemplatePart::Slot(SlotKind::Amount),
+            TemplatePart::Literal(" debited from A/C ".to_string()),
+            TemplatePart::Slot(SlotKind::Account),
+            TemplatePart::Literal(" for POS purchase at ".to_string()),
+            TemplatePart::Slot(SlotKind::Merchant),
+            TemplatePart::Literal(". Avl Bal ".to_string()),
+            TemplatePart::Slot(SlotKind::Balance),
+        ])
+        .expect("serialize anchors"),
+        regex_override: None,
+        priority: 20,
+        is_builtin: true,
+        is_enabled: true,
+        sample_body: String::new(),
+    };
+    assert_eq!(
+        match_template(
+            &tpl,
+            "COMBANK",
+            "USD 12.99 debited from A/C XX1234 for POS purchase at NETFLIX. Avl Bal Rs. 45,200.50",
+            1_700_000_040_000,
+        ),
+        None
+    );
+    assert_eq!(
+        match_template(
+            &tpl,
+            "COMBANK",
+            "Rs. 3,450.00 debited from A/C XX1234 for POS purchase at NETFLIX. Avl Bal USD 500.00",
+            1_700_000_040_000,
+        ),
+        None
+    );
+
+    // Verify regex_override bare-digit captures still allow explicit LKR/Rs. prefixes and reject foreign/mid-token ones.
+    let bare_override = SmsTemplate {
+        id: 2,
+        sender_pattern: "TESTBANK".to_string(),
+        name: "Bare digits override".to_string(),
+        direction: Direction::Expense,
+        anchors_json: "[]".to_string(),
+        regex_override: Some(r"(?i)(?P<amount>\d+(?:\.\d{1,2})?)".to_string()),
+        priority: 10,
+        is_builtin: false,
+        is_enabled: true,
+        sample_body: String::new(),
+    };
+    assert_eq!(
+        match_template(&bare_override, "TESTBANK", "Paid USD12.99", 1_700_000_040_000),
+        None
+    );
+    assert_eq!(
+        match_template(&bare_override, "TESTBANK", "Ref REF1234", 1_700_000_040_000),
+        None
+    );
+    assert_eq!(
+        match_template(&bare_override, "TESTBANK", "Paid LKR1250.50", 1_700_000_040_000)
+            .map(|p| p.amount_minor),
+        Some(125_050)
+    );
+}
+
+#[test]
+fn older_sms_does_not_overwrite_newer_account_balance() {
+    let db = open_in_memory_for_test();
+    let batch = vec![
+        RawSms {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 1,000.00 debited from A/C XX1234 for POS purchase at CAFE. Avl Bal Rs. 50,000.00".to_string(),
+            received_at_ms: 1_700_000_100_000,
+        },
+        RawSms {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 500.00 debited from A/C XX1234 for POS purchase at BAKERY. Avl Bal Rs. 10,000.00".to_string(),
+            received_at_ms: 1_700_000_040_000,
+        },
+    ];
+
+    let report = ingest_sms_batch(&db, &batch).expect("ingest out-of-order batch");
+    assert_eq!(report.parsed, 2);
+
+    let (balance_minor, balance_updated_at): (i64, i64) = db
+        .with_conn(|conn| {
+            conn.query_row(
+                "SELECT balance_minor, balance_updated_at FROM accounts WHERE bank_key = 'COMBANK' AND account_hint = 'XX1234'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(|e| moneyyyy_core::error::CoreError::Db(e.to_string()))
+        })
+        .expect("query account balance");
+
+    assert_eq!(balance_minor, 5_000_000);
+    assert_eq!(balance_updated_at, 1_700_000_100_000);
+}
+
+#[test]
+fn seed_builtin_templates_is_idempotent_and_preserves_disabled_row() {
+    let db = open_in_memory_for_test();
+    db.with_conn(|conn| {
+        seed_builtin_templates(conn)?;
+        let initial_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM sms_templates WHERE is_builtin = 1", [], |r| r.get(0))
+            .unwrap();
+        let target_id: i64 = conn
+            .query_row("SELECT id FROM sms_templates WHERE is_builtin = 1 LIMIT 1", [], |r| r.get(0))
+            .unwrap();
+
+        conn.execute(
+            "UPDATE sms_templates SET is_enabled = 0 WHERE id = ?1",
+            params![target_id],
+        )
+        .unwrap();
+
+        seed_builtin_templates(conn)?;
+
+        let after_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM sms_templates WHERE is_builtin = 1", [], |r| r.get(0))
+            .unwrap();
+        let is_enabled: i64 = conn
+            .query_row("SELECT is_enabled FROM sms_templates WHERE id = ?1", params![target_id], |r| r.get(0))
+            .unwrap();
+
+        assert_eq!(after_count, initial_count);
+        assert_eq!(is_enabled, 0);
+        Ok(())
+    })
+    .expect("verify idempotent seeding");
+}
