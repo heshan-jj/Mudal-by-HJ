@@ -500,6 +500,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('bank SMS to review'), findsNothing);
+    expect(find.textContaining('summary'), findsNothing);
+    expect(homeGreeting(8), 'Good morning');
+    expect(homeGreeting(14), 'Good afternoon');
+    expect(homeGreeting(20), 'Good evening');
+    expect(
+      find.text(homeGreeting(DateTime.now().hour)),
+      findsOneWidget,
+    );
     expect(
       find.textContaining('Spent Rs. 42,150.00 of Rs. 65,000.00 budget'),
       findsOneWidget,

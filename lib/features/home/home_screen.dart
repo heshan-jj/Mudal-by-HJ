@@ -14,6 +14,13 @@ String _homeAccountTypeLabel(String type) => switch (type) {
   _ => 'Savings',
 };
 
+/// Returns a friendly time-of-day greeting for the given 24-hour clock hour.
+String homeGreeting(int hour) {
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
 /// Warm, high-contrast monthly spending overview screen.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
@@ -66,7 +73,8 @@ class HomeScreen extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final semantic = AppSemanticColors.of(context);
-    final month = shortMonthLabel(DateTime.now().month);
+    final now = DateTime.now();
+    final month = shortMonthLabel(now.month);
 
     return ListenableBuilder(
       listenable: appState,
@@ -95,9 +103,19 @@ class HomeScreen extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      '$month summary',
-                      style: theme.textTheme.headlineMedium,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          homeGreeting(now.hour),
+                          style: theme.textTheme.headlineMedium,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '$month overview',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
                     ),
                   ),
                   PopupMenuButton<String>(
