@@ -1,12 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../state/app_state.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/entity_badges.dart';
 import '../../theme/formatters.dart';
 import '../../theme/money_text.dart';
 import '../shell/home_shell.dart';
 import '../transactions/tx_editor_sheet.dart';
 
-/// Editorial Material 3 cashflow overview screen.
+String _homeAccountTypeLabel(String type) => switch (type) {
+  'current' => 'Current',
+  'cash' => 'Cash',
+  _ => 'Savings',
+};
+
+/// Warm, high-contrast monthly spending overview screen.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
@@ -57,6 +65,7 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final semantic = AppSemanticColors.of(context);
     final month = shortMonthLabel(DateTime.now().month);
 
     return ListenableBuilder(
@@ -72,24 +81,27 @@ class HomeScreen extends StatelessWidget {
         final income = summary?.monthIncomeMinor ?? 0;
         final budgetLimit = summary?.monthBudgetLimitMinor;
         final unparsedCount = summary?.pendingUnparsedCount ?? 0;
+        final budgetRatio = (budgetLimit != null && budgetLimit > 0)
+            ? (spent / budgetLimit).clamp(0.0, 1.0)
+            : 0.0;
+        final isOverBudget = budgetLimit != null && spent > budgetLimit;
 
         return RefreshIndicator(
           onRefresh: _onRefresh,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
             children: [
               Row(
                 children: [
                   Expanded(
                     child: Text(
-                      'Cashflow · $month',
-                      style: theme.textTheme.titleLarge,
+                      '$month summary',
+                      style: theme.textTheme.headlineMedium,
                     ),
                   ),
                   PopupMenuButton<String>(
                     tooltip: 'Quick add',
-                    icon: const Icon(Icons.add_rounded),
                     onSelected: (value) {
                       if (value == 'tx') {
                         TxEditorSheet.show(context, appState: appState);
@@ -105,287 +117,414 @@ class HomeScreen extends StatelessWidget {
                     itemBuilder: (_) => const [
                       PopupMenuItem(
                         value: 'tx',
-                        child: Text('Add Transaction'),
+                        child: Text('Add transaction'),
                       ),
                       PopupMenuItem(
                         value: 'sms',
-                        child: Text('Add SMS Format'),
+                        child: Text('Add bank SMS format'),
                       ),
                     ],
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.primary.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.add_rounded,
+                            size: 20,
+                            color: scheme.primary,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Add',
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: scheme.primary,
+                              fontSize: 14.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
-              InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: appState.toggleBalanceMask,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+              const SizedBox(height: 16),
+              Card(
+                child: InkWell(
+                  onTap: appState.toggleBalanceMask,
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
                           children: [
-                            Row(
-                              children: [
-                                Text(
-                                  'Spent',
-                                  style: theme.textTheme.bodyMedium?.copyWith(
+                            Expanded(
+                              child: Text(
+                                'Spent',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: scheme.surfaceContainerHigh,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    masked
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                    size: 16,
                                     color: scheme.onSurfaceVariant,
                                   ),
-                                ),
-                                const SizedBox(width: 6),
-                                Icon(
-                                  masked
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
-                                  size: 16,
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: MoneyText(
-                                spent,
-                                masked: masked,
-                                style: theme.textTheme.headlineMedium,
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    masked ? 'Show' : 'Hide',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                      ),
-                      Container(
-                        width: 1,
-                        height: 48,
-                        margin: const EdgeInsets.symmetric(horizontal: 16),
-                        color: theme.dividerColor,
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        const SizedBox(height: 6),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: MoneyText(
+                            spent,
+                            masked: masked,
+                            style: theme.textTheme.displayMedium,
+                          ),
+                        ),
+                        if (budgetLimit != null) ...[
+                          const SizedBox(height: 14),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(999),
+                            child: LinearProgressIndicator(
+                              value: budgetRatio,
+                              minHeight: 8,
+                              color: isOverBudget
+                                  ? scheme.error
+                                  : scheme.primary,
+                              backgroundColor: scheme.surfaceContainerHigh,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Spent ${formatLkr(spent, masked: masked)} of '
+                            '${formatLkr(budgetLimit, masked: masked)} budget',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: isOverBudget
+                                  ? scheme.error
+                                  : scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        const Divider(),
+                        const SizedBox(height: 14),
+                        Row(
                           children: [
                             Text(
                               'Income',
                               style: theme.textTheme.bodyMedium?.copyWith(
                                 color: scheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
-                            const SizedBox(height: 6),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: MoneyText(
-                                income,
-                                masked: masked,
-                                style: theme.textTheme.headlineMedium?.copyWith(
-                                  color: scheme.primary,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerRight,
+                                  child: MoneyText(
+                                    income,
+                                    masked: masked,
+                                    style: theme.textTheme.titleLarge?.copyWith(
+                                      color: semantic.positive,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
                           ],
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-              if (budgetLimit != null) ...[
-                const SizedBox(height: 10),
-                Text(
-                  'Spent ${formatLkr(spent, masked: masked)} of '
-                  '${formatLkr(budgetLimit, masked: masked)} budget',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
               if (unparsedCount > 0) ...[
-                const SizedBox(height: 20),
-                InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => _openUnparsed(context),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
+                const SizedBox(height: 14),
+                Card(
+                  color: semantic.warning.withValues(
+                    alpha: theme.brightness == Brightness.dark ? 0.16 : 0.10,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    side: BorderSide(
+                      color: semantic.warning.withValues(alpha: 0.45),
                     ),
-                    decoration: BoxDecoration(
-                      color: scheme.surface,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: theme.dividerColor),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.sms_outlined,
-                          size: 18,
-                          color: scheme.primary,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            '$unparsedCount unparsed bank SMS — Review & teach',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w500,
+                  ),
+                  child: InkWell(
+                    onTap: () => _openUnparsed(context),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 14,
+                      ),
+                      child: Row(
+                        children: [
+                          EntityBadge(
+                            visual: BadgeVisual(
+                              icon: Icons.mark_chat_unread_rounded,
+                              color: semantic.warning,
+                            ),
+                            size: 40,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '$unparsedCount bank SMS to review',
+                                  style: theme.textTheme.titleSmall,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Tap to teach this format',
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          size: 20,
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ],
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ],
               const SizedBox(height: 24),
-              const Divider(),
-              const SizedBox(height: 16),
-              Text(
-                'ACCOUNTS',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  letterSpacing: 1.2,
-                  color: scheme.onSurfaceVariant,
-                ),
+              Padding(
+                padding: const EdgeInsets.only(left: 4, bottom: 10),
+                child: Text('Your accounts', style: theme.textTheme.titleMedium),
               ),
-              const SizedBox(height: 8),
               if (accounts.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    'No bank accounts yet. Scan SMS or add one in Rules.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Text(
+                      'No accounts yet. Scan bank SMS or add one in Settings.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 )
               else
-                for (var i = 0; i < accounts.length; i++) ...[
-                  if (i > 0) const Divider(),
-                  InkWell(
-                    onTap: () => _openAccount(context, accounts[i].id),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: parseHexColor(
-                                accounts[i].colorHex,
-                                scheme.primary,
-                              ),
+                Card(
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < accounts.length; i++) ...[
+                        if (i > 0) const Divider(indent: 72),
+                        InkWell(
+                          onTap: () => _openAccount(context, accounts[i].id),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            child: Row(
                               children: [
-                                Text(
-                                  accounts[i].name,
-                                  style: theme.textTheme.titleMedium,
+                                AccountBadge(account: accounts[i]),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  flex: 3,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        accounts[i].name,
+                                        style: theme.textTheme.titleMedium,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${_homeAccountTypeLabel(accounts[i].accountType)}'
+                                        '${accounts[i].accountHint != null && accounts[i].accountHint!.isNotEmpty ? ' · ••${accounts[i].accountHint}' : ''}',
+                                        style: theme.textTheme.bodySmall,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                if (accounts[i].accountHint != null &&
-                                    accounts[i].accountHint!.isNotEmpty)
-                                  Text(
-                                    '••${accounts[i].accountHint}',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: scheme.onSurfaceVariant,
+                                const SizedBox(width: 10),
+                                Flexible(
+                                  flex: 2,
+                                  child: Align(
+                                    alignment: Alignment.centerRight,
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerRight,
+                                      child: MoneyText(
+                                        accounts[i].balanceMinor,
+                                        masked: masked,
+                                        style: theme.textTheme.titleMedium,
+                                        maxLines: 1,
+                                      ),
                                     ),
                                   ),
+                                ),
                               ],
                             ),
                           ),
-                          MoneyText(
-                            accounts[i].balanceMinor,
-                            masked: masked,
-                            style: theme.textTheme.titleMedium,
-                          ),
-                        ],
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: Text(
+                        'Recent activity',
+                        style: theme.textTheme.titleMedium,
                       ),
                     ),
                   ),
+                  if (recent.isNotEmpty)
+                    TextButton(
+                      onPressed: () => HomeShell.maybeOf(context)?.selectTab(1),
+                      child: const Text('See all'),
+                    ),
                 ],
-              const SizedBox(height: 20),
-              const Divider(),
-              const SizedBox(height: 16),
-              Text(
-                'RECENT',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  letterSpacing: 1.2,
-                  color: scheme.onSurfaceVariant,
-                ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               if (recent.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    'No transactions yet.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Text(
+                      'No transactions yet. Tap Add above to log your first one.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 )
               else
-                for (var i = 0; i < recent.length; i++) ...[
-                  if (i > 0) const Divider(),
-                  InkWell(
-                    onTap: () => TxEditorSheet.show(
-                      context,
-                      appState: appState,
-                      existing: recent[i],
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                Card(
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < recent.length; i++) ...[
+                        if (i > 0) const Divider(indent: 72),
+                        InkWell(
+                          onTap: () => TxEditorSheet.show(
+                            context,
+                            appState: appState,
+                            existing: recent[i],
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
+                            ),
+                            child: Row(
                               children: [
-                                Text(
-                                  recent[i].merchant,
-                                  style: theme.textTheme.titleMedium,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                TransactionBadge(
+                                  tx: recent[i],
+                                  categories: appState.categories,
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${recent[i].categoryName} · '
-                                  '${formatRelativeTime(recent[i].occurredAtMs)}',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: scheme.onSurfaceVariant,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  flex: 3,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        recent[i].merchant,
+                                        style: theme.textTheme.titleMedium,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${recent[i].categoryName} · '
+                                        '${formatRelativeTime(recent[i].occurredAtMs)}',
+                                        style: theme.textTheme.bodySmall,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Flexible(
+                                  flex: 2,
+                                  child: Align(
+                                    alignment: Alignment.centerRight,
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerRight,
+                                      child: MoneyText(
+                                        signedTxMinor(recent[i]),
+                                        signed: recent[i].direction != 'transfer',
+                                        masked: masked,
+                                        style: theme.textTheme.titleMedium
+                                            ?.copyWith(
+                                              color: recent[i].direction == 'income'
+                                                  ? semantic.positive
+                                                  : scheme.onSurface,
+                                            ),
+                                        maxLines: 1,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          MoneyText(
-                            signedTxMinor(recent[i]),
-                            signed: recent[i].direction != 'transfer',
-                            masked: masked,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              color: recent[i].direction == 'income'
-                                  ? scheme.primary
-                                  : scheme.onSurface,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                        ),
+                      ],
+                    ],
                   ),
-                ],
+                ),
               if (appState.lastError != null) ...[
                 const SizedBox(height: 16),
                 Text(

@@ -10,6 +10,7 @@ import 'package:moneyyyy/features/transactions/txns_screen.dart';
 import 'package:moneyyyy/src/rust/api.dart';
 import 'package:moneyyyy/state/app_state.dart';
 import 'package:moneyyyy/theme/app_theme.dart';
+import 'package:moneyyyy/theme/entity_badges.dart';
 import 'package:moneyyyy/theme/formatters.dart';
 
 class _CoreFakeRepository implements MoneyRepository {
@@ -492,17 +493,19 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('unparsed bank SMS'), findsNothing);
+    expect(find.textContaining('bank SMS to review'), findsNothing);
     expect(
       find.textContaining('Spent Rs. 42,150.00 of Rs. 65,000.00 budget'),
       findsOneWidget,
     );
+    expect(find.byType(AccountBadge), findsNWidgets(2));
+    expect(find.byType(TransactionBadge), findsNWidgets(2));
 
     repo.homeSummary = _CoreFakeRepository._defaultSummary(pendingUnparsed: 2);
     await state.refreshAll();
     await tester.pumpAndSettle();
 
-    final banner = find.textContaining('2 unparsed bank SMS');
+    final banner = find.textContaining('2 bank SMS to review');
     expect(banner, findsOneWidget);
     await tester.tap(banner);
     expect(unparsedTapped, 1);
@@ -548,15 +551,16 @@ void main() {
 
     expect(find.text('Keells Super'), findsOneWidget);
     expect(find.text('Transfer to HNB'), findsOneWidget);
+    expect(find.byType(TransactionBadge), findsNWidgets(2));
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Expense'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Spent'));
     await tester.pumpAndSettle();
 
     expect(find.text('Keells Super'), findsOneWidget);
     expect(find.text('Transfer to HNB'), findsNothing);
     expect(repo.queriedFilters.last.direction, 'expense');
 
-    await tester.tap(find.text('Export CSV'));
+    await tester.tap(find.text('Export'));
     await tester.pumpAndSettle();
 
     expect(repo.exportedFilters.length, 1);
@@ -621,8 +625,8 @@ void main() {
       await tester.tap(find.text('Open Edit'));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.textContaining('Always categorize'));
-      await tester.tap(find.textContaining('Always categorize'));
+      await tester.ensureVisible(find.textContaining('Always sort'));
+      await tester.tap(find.textContaining('Always sort'));
       await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.byKey(const Key('tx_save_button')));
@@ -985,10 +989,42 @@ void main() {
       _wrap(TxnsScreen(key: UniqueKey(), appState: state)),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Export CSV'));
+    await tester.tap(find.text('Export'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Share'));
     await tester.pumpAndSettle();
     expect(find.textContaining('CSV share failed'), findsOneWidget);
   });
+
+  testWidgets(
+    'home_and_activity_render_without_overflow_on_narrow_screen_and_large_text',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final repo = _CoreFakeRepository();
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.3)),
+          child: _wrap(HomeScreen(appState: state)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.3)),
+          child: _wrap(TxnsScreen(appState: state)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

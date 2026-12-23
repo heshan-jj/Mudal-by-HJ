@@ -4,20 +4,29 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/entity_badges.dart';
 import '../../theme/formatters.dart';
 import '../../theme/money_text.dart';
 import 'tx_editor_sheet.dart';
 
 enum _DateRangePreset {
   all('All dates'),
-  thisMonth('This Month'),
-  last30Days('Last 30d');
+  thisMonth('This month'),
+  last30Days('Last 30 days');
 
   const _DateRangePreset(this.label);
   final String label;
 }
 
-/// Searchable, filterable ledger with manual entry and CSV export.
+class _DayGroup {
+  const _DayGroup({required this.label, required this.items});
+
+  final String label;
+  final List<LedgerRowDto> items;
+}
+
+/// Searchable, filterable activity feed grouped by day with merchant/category badges.
 class TxnsScreen extends StatefulWidget {
   const TxnsScreen({
     super.key,
@@ -203,8 +212,16 @@ class _TxnsScreenState extends State<TxnsScreen> {
       builder: (sheetContext) => SafeArea(
         child: ListView(
           shrinkWrap: true,
+          padding: const EdgeInsets.only(bottom: 16),
           children: [
             ListTile(
+              leading: EntityBadge(
+                visual: BadgeVisual(
+                  icon: Icons.account_balance_wallet_rounded,
+                  color: Theme.of(sheetContext).colorScheme.primary,
+                ),
+                size: 38,
+              ),
               title: const Text('All accounts'),
               selected: _accountId == null,
               onTap: () => Navigator.of(sheetContext).pop(-1),
@@ -213,6 +230,7 @@ class _TxnsScreenState extends State<TxnsScreen> {
               (a) => !a.isArchived,
             ))
               ListTile(
+                leading: AccountBadge(account: acc, size: 38),
                 title: Text(acc.name),
                 subtitle: acc.accountHint == null
                     ? null
@@ -236,14 +254,23 @@ class _TxnsScreenState extends State<TxnsScreen> {
       builder: (sheetContext) => SafeArea(
         child: ListView(
           shrinkWrap: true,
+          padding: const EdgeInsets.only(bottom: 16),
           children: [
             ListTile(
+              leading: EntityBadge(
+                visual: BadgeVisual(
+                  icon: Icons.category_rounded,
+                  color: Theme.of(sheetContext).colorScheme.primary,
+                ),
+                size: 38,
+              ),
               title: const Text('All categories'),
               selected: _categoryId == null,
               onTap: () => Navigator.of(sheetContext).pop(-1),
             ),
             for (final cat in widget.appState.categories)
               ListTile(
+                leading: CategoryBadge(category: cat, size: 38),
                 title: Text(cat.name),
                 selected: _categoryId == cat.id,
                 onTap: () => Navigator.of(sheetContext).pop(cat.id),
@@ -267,9 +294,11 @@ class _TxnsScreenState extends State<TxnsScreen> {
       builder: (sheetContext) => SafeArea(
         child: ListView(
           shrinkWrap: true,
+          padding: const EdgeInsets.only(bottom: 16),
           children: [
             for (final preset in _DateRangePreset.values)
               ListTile(
+                leading: const Icon(Icons.date_range_rounded),
                 title: Text(preset.label),
                 selected: _datePreset == preset,
                 onTap: () => Navigator.of(sheetContext).pop(preset),
@@ -309,8 +338,9 @@ class _TxnsScreenState extends State<TxnsScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('CSV export failed: $e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('CSV export failed: $e')));
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -321,8 +351,9 @@ class _TxnsScreenState extends State<TxnsScreen> {
       await widget.appState.repository.shareCsv(filename, csv);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('CSV share failed: $e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('CSV share failed: $e')));
     }
   }
 
@@ -370,6 +401,31 @@ class _TxnsScreenState extends State<TxnsScreen> {
     return 'Category';
   }
 
+  List<_DayGroup> _groupByDay(List<LedgerRowDto> rows) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final yesterday = today.subtract(const Duration(days: 1));
+    final groups = <_DayGroup>[];
+    String? currentLabel;
+    List<LedgerRowDto>? currentItems;
+
+    for (final row in rows) {
+      final dt = DateTime.fromMillisecondsSinceEpoch(row.occurredAtMs);
+      final day = DateTime(dt.year, dt.month, dt.day);
+      final label = day == today
+          ? 'Today'
+          : (day == yesterday ? 'Yesterday' : formatShortDate(row.occurredAtMs));
+      if (label != currentLabel) {
+        currentLabel = label;
+        currentItems = [row];
+        groups.add(_DayGroup(label: label, items: currentItems));
+      } else {
+        currentItems!.add(row);
+      }
+    }
+    return groups;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -379,15 +435,17 @@ class _TxnsScreenState extends State<TxnsScreen> {
       listenable: widget.appState,
       builder: (context, _) {
         final masked = widget.appState.balanceMasked;
+        final dayGroups = _groupByDay(_rows);
+
         return Column(
           children: [
             AppBar(
-              title: const Text('Transactions'),
+              title: const Text('Activity'),
               actions: [
                 TextButton.icon(
                   onPressed: _exporting ? null : _exportCsv,
-                  icon: const Icon(Icons.file_download_outlined, size: 18),
-                  label: const Text('Export CSV'),
+                  icon: const Icon(Icons.file_download_outlined, size: 20),
+                  label: const Text('Export'),
                 ),
                 IconButton(
                   tooltip: 'Add transaction',
@@ -397,20 +455,20 @@ class _TxnsScreenState extends State<TxnsScreen> {
               ],
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              padding: const EdgeInsets.fromLTRB(18, 4, 18, 10),
               child: TextField(
                 controller: _searchController,
                 onChanged: _onSearchChanged,
                 onSubmitted: _submitSearch,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  hintText: 'Search merchant or note',
-                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                  hintText: 'Search places or notes',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 22),
                   suffixIcon: _searchController.text.isEmpty
                       ? null
                       : IconButton(
                           tooltip: 'Clear search',
-                          icon: const Icon(Icons.close_rounded, size: 18),
+                          icon: const Icon(Icons.close_rounded, size: 20),
                           onPressed: () {
                             _searchController.clear();
                             _submitSearch('');
@@ -421,29 +479,29 @@ class _TxnsScreenState extends State<TxnsScreen> {
             ),
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
               child: Row(
                 children: [
                   ActionChip(
                     avatar: const Icon(
                       Icons.account_balance_outlined,
-                      size: 16,
+                      size: 18,
                     ),
                     label: Text(_accountLabel()),
                     onPressed: _pickAccount,
                   ),
                   const SizedBox(width: 8),
                   ActionChip(
-                    avatar: const Icon(Icons.label_outline, size: 16),
+                    avatar: const Icon(Icons.category_outlined, size: 18),
                     label: Text(_categoryLabel()),
                     onPressed: _pickCategory,
                   ),
                   const SizedBox(width: 8),
                   for (final entry in const <(String?, String)>[
                     (null, 'All'),
-                    ('expense', 'Expense'),
+                    ('expense', 'Spent'),
                     ('income', 'Income'),
-                    ('transfer', 'Transfer'),
+                    ('transfer', 'Transfers'),
                   ]) ...[
                     ChoiceChip(
                       label: Text(entry.$2),
@@ -456,7 +514,7 @@ class _TxnsScreenState extends State<TxnsScreen> {
                     const SizedBox(width: 8),
                   ],
                   FilterChip(
-                    label: const Text('Uncategorized'),
+                    label: const Text('Needs category'),
                     selected: _uncategorizedOnly,
                     onSelected: (selected) {
                       setState(() {
@@ -468,7 +526,7 @@ class _TxnsScreenState extends State<TxnsScreen> {
                   ),
                   const SizedBox(width: 8),
                   ActionChip(
-                    avatar: const Icon(Icons.date_range_outlined, size: 16),
+                    avatar: const Icon(Icons.date_range_outlined, size: 18),
                     label: Text(_datePreset.label),
                     onPressed: _pickDateRange,
                   ),
@@ -482,7 +540,6 @@ class _TxnsScreenState extends State<TxnsScreen> {
                 ],
               ),
             ),
-            const Divider(),
             Expanded(
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
@@ -500,31 +557,77 @@ class _TxnsScreenState extends State<TxnsScreen> {
                     )
                   : _rows.isEmpty
                   ? Center(
-                      child: Text(
-                        _hasActiveFilters
-                            ? 'No matching transactions.'
-                            : 'No transactions yet.',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          _hasActiveFilters
+                              ? 'No matching transactions.'
+                              : 'No transactions yet.',
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     )
                   : RefreshIndicator(
                       onRefresh: _load,
-                      child: ListView.separated(
+                      child: ListView.builder(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.only(bottom: 24),
-                        itemCount: _rows.length,
-                        separatorBuilder: (_, _) => const Divider(),
-                        itemBuilder: (context, index) {
-                          final tx = _rows[index];
-                          return _TransactionRow(
-                            tx: tx,
-                            masked: masked,
-                            onTap: () => _openEditor(tx),
-                            onUnlinkTransfer: tx.transferPairId == null
-                                ? null
-                                : () => _unlinkTransfer(tx.transferPairId!),
+                        padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
+                        itemCount: dayGroups.length,
+                        itemBuilder: (context, groupIndex) {
+                          final group = dayGroups[groupIndex];
+                          return Padding(
+                            padding: EdgeInsets.only(
+                              top: groupIndex == 0 ? 4 : 18,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    left: 4,
+                                    bottom: 8,
+                                  ),
+                                  child: Text(
+                                    group.label,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                                Card(
+                                  child: Column(
+                                    children: [
+                                      for (
+                                        var i = 0;
+                                        i < group.items.length;
+                                        i++
+                                      ) ...[
+                                        if (i > 0) const Divider(indent: 72),
+                                        _TransactionRow(
+                                          tx: group.items[i],
+                                          categories:
+                                              widget.appState.categories,
+                                          masked: masked,
+                                          onTap: () =>
+                                              _openEditor(group.items[i]),
+                                          onUnlinkTransfer:
+                                              group.items[i].transferPairId ==
+                                                  null
+                                              ? null
+                                              : () => _unlinkTransfer(
+                                                  group
+                                                      .items[i]
+                                                      .transferPairId!,
+                                                ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           );
                         },
                       ),
@@ -540,12 +643,14 @@ class _TxnsScreenState extends State<TxnsScreen> {
 class _TransactionRow extends StatelessWidget {
   const _TransactionRow({
     required this.tx,
+    required this.categories,
     required this.masked,
     required this.onTap,
     this.onUnlinkTransfer,
   });
 
   final LedgerRowDto tx;
+  final List<CategoryDto> categories;
   final bool masked;
   final VoidCallback onTap;
   final VoidCallback? onUnlinkTransfer;
@@ -554,18 +659,21 @@ class _TransactionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final semantic = AppSemanticColors.of(context);
 
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                TransactionBadge(tx: tx, categories: categories),
+                const SizedBox(width: 12),
                 Expanded(
+                  flex: 3,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -575,62 +683,72 @@ class _TransactionRow extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(height: 3),
+                      const SizedBox(height: 2),
                       Text(
-                        '${tx.categoryName} · ${tx.accountName} · '
-                        '${formatShortDate(tx.occurredAtMs)}'
+                        '${tx.categoryName} · ${tx.accountName}'
                         '${tx.isExcluded ? ' · Excluded' : ''}',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+                        style: theme.textTheme.bodySmall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                MoneyText(
-                  signedTxMinor(tx),
-                  signed: tx.direction != 'transfer',
-                  masked: masked,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: tx.direction == 'income'
-                        ? scheme.primary
-                        : scheme.onSurface,
+                const SizedBox(width: 10),
+                Flexible(
+                  flex: 2,
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: MoneyText(
+                        signedTxMinor(tx),
+                        signed: tx.direction != 'transfer',
+                        masked: masked,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: tx.direction == 'income'
+                              ? semantic.positive
+                              : scheme.onSurface,
+                        ),
+                        maxLines: 1,
+                      ),
+                    ),
                   ),
                 ),
               ],
             ),
             if (tx.transferPairId != null) ...[
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: theme.dividerColor),
-                    ),
-                    child: Text(
-                      'Transfer',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
+              Padding(
+                padding: const EdgeInsets.only(left: 56),
+                child: Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        'Transfer',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  if (onUnlinkTransfer != null)
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                    if (onUnlinkTransfer != null)
+                      TextButton(
+                        onPressed: onUnlinkTransfer,
+                        child: const Text('Unlink'),
                       ),
-                      onPressed: onUnlinkTransfer,
-                      child: const Text('Unlink'),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ],
           ],
