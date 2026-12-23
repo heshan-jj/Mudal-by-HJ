@@ -73,12 +73,6 @@ class HomeScreen extends StatelessWidget {
         final budgetLimit = summary?.monthBudgetLimitMinor;
         final unparsedCount = summary?.pendingUnparsedCount ?? 0;
 
-        final subtitle = budgetLimit != null
-            ? 'Spent ${formatLkr(spent, masked: masked)} of '
-                  '${formatLkr(budgetLimit, masked: masked)} budget'
-            : 'Spent ${formatLkr(spent, masked: masked)} · '
-                  'In ${formatLkr(income, masked: masked)}';
-
         return RefreshIndicator(
           onRefresh: _onRefresh,
           child: ListView(
@@ -127,44 +121,88 @@ class HomeScreen extends StatelessWidget {
                 onTap: appState.toggleBalanceMask,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
                     children: [
-                      Row(
-                        children: [
-                          Text(
-                            'Net total',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: scheme.onSurfaceVariant,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Text(
+                                  'Spent',
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Icon(
+                                  masked
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                  size: 16,
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ],
                             ),
-                          ),
-                          const SizedBox(width: 6),
-                          Icon(
-                            masked
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                            size: 16,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ],
+                            const SizedBox(height: 6),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: MoneyText(
+                                spent,
+                                masked: masked,
+                                style: theme.textTheme.headlineMedium,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 6),
-                      MoneyText(
-                        summary?.netBalanceMinor ?? 0,
-                        masked: masked,
-                        style: theme.textTheme.displayMedium,
+                      Container(
+                        width: 1,
+                        height: 48,
+                        margin: const EdgeInsets.symmetric(horizontal: 16),
+                        color: theme.dividerColor,
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Income',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: MoneyText(
+                                income,
+                                masked: masked,
+                                style: theme.textTheme.headlineMedium?.copyWith(
+                                  color: scheme.primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                subtitle,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
+              if (budgetLimit != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'Spent ${formatLkr(spent, masked: masked)} of '
+                  '${formatLkr(budgetLimit, masked: masked)} budget',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
+              ],
               if (unparsedCount > 0) ...[
                 const SizedBox(height: 20),
                 InkWell(

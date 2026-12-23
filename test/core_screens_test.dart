@@ -516,18 +516,24 @@ void main() {
     await tester.pumpWidget(_wrap(HomeScreen(appState: state)));
     await tester.pumpAndSettle();
 
-    expect(find.text('Rs. 225,000.00'), findsOneWidget);
-    await tester.tap(find.text('Rs. 225,000.00'));
+    expect(find.text('Net total'), findsNothing);
+    expect(find.text('Spent'), findsOneWidget);
+    expect(find.text('Income'), findsOneWidget);
+    expect(find.text('Rs. 42,150.00'), findsOneWidget);
+    expect(find.text('Rs. 185,000.00'), findsOneWidget);
+    await tester.tap(find.text('Rs. 42,150.00'));
     await tester.pumpAndSettle();
 
     expect(state.balanceMasked, isTrue);
-    expect(find.text('Rs. 225,000.00'), findsNothing);
+    expect(find.text('Rs. 42,150.00'), findsNothing);
+    expect(find.text('Rs. 185,000.00'), findsNothing);
     expect(find.text('Rs. •••••'), findsWidgets);
 
     await tester.tap(find.text('Rs. •••••').first);
     await tester.pumpAndSettle();
     expect(state.balanceMasked, isFalse);
-    expect(find.text('Rs. 225,000.00'), findsOneWidget);
+    expect(find.text('Rs. 42,150.00'), findsOneWidget);
+    expect(find.text('Rs. 185,000.00'), findsOneWidget);
   });
 
   testWidgets('txns_filter_and_export_csv_invokes_platform_saver', (
@@ -916,7 +922,7 @@ void main() {
 
     // Failure in readInboxSms -> scanInboxAndIngest returns null -> refreshAll runs.
     repo.throwOnReadInbox = true;
-    await tester.fling(find.text('Net total'), const Offset(0, 300), 1000);
+    await tester.fling(find.text('Spent'), const Offset(0, 300), 1000);
     await tester.pumpAndSettle();
     expect(repo.homeSummaryCalls, callsAfterLoad + 1);
 
@@ -926,7 +932,7 @@ void main() {
       RawSmsDto(sender: 'COMBANK', body: 'Debited Rs. 500.00', receivedAtMs: 1),
     ];
     repo.ingestDuplicates = 1;
-    await tester.fling(find.text('Net total'), const Offset(0, 300), 1000);
+    await tester.fling(find.text('Spent'), const Offset(0, 300), 1000);
     await tester.pumpAndSettle();
     expect(repo.homeSummaryCalls, callsAfterLoad + 2);
   });
