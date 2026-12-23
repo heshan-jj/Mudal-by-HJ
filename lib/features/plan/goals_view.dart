@@ -96,8 +96,15 @@ class _GoalsViewState extends State<GoalsView> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    await widget.appState.repository.deleteGoal(goal.goalId);
-    await _load();
+    try {
+      await widget.appState.repository.deleteGoal(goal.goalId);
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not delete goal: $e')),
+      );
+    }
   }
 
   String? _accountName(int? id) {
@@ -441,11 +448,15 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
   }
 
   Future<void> _pickTargetDate() async {
+    final now = DateTime.now();
+    final initial = _targetDate ?? now.add(const Duration(days: 180));
+    final first = initial.isBefore(DateTime(2000)) ? initial : DateTime(2000);
+    final last = initial.isAfter(DateTime(2100)) ? initial : DateTime(2100);
     final picked = await showDatePicker(
       context: context,
-      initialDate: _targetDate ?? DateTime.now().add(const Duration(days: 180)),
-      firstDate: DateTime.now(),
-      lastDate: DateTime(2100),
+      initialDate: initial,
+      firstDate: first,
+      lastDate: last,
     );
     if (picked == null || !mounted) return;
     setState(() => _targetDate = picked);
@@ -499,6 +510,33 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
     final theme = Theme.of(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final accounts = widget.appState.accounts.where((a) => !a.isArchived).toList();
+    final linkedId = _linkedAccountId;
+    final accountItems = <DropdownMenuItem<int?>>[
+      const DropdownMenuItem<int?>(
+        value: null,
+        child: Text('None'),
+      ),
+      for (final acc in accounts)
+        DropdownMenuItem<int?>(
+          value: acc.id,
+          child: Text(acc.name),
+        ),
+    ];
+    if (linkedId != null && !accounts.any((a) => a.id == linkedId)) {
+      AccountDto? archived;
+      for (final a in widget.appState.accounts) {
+        if (a.id == linkedId) {
+          archived = a;
+          break;
+        }
+      }
+      accountItems.add(
+        DropdownMenuItem<int?>(
+          value: linkedId,
+          child: Text(archived?.name ?? 'Archived account #$linkedId'),
+        ),
+      );
+    }
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
@@ -538,17 +576,7 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
             initialValue: _linkedAccountId,
             decoration:
                 const InputDecoration(labelText: 'Linked bank account (optional)'),
-            items: [
-              const DropdownMenuItem<int?>(
-                value: null,
-                child: Text('None'),
-              ),
-              for (final acc in accounts)
-                DropdownMenuItem<int?>(
-                  value: acc.id,
-                  child: Text(acc.name),
-                ),
-            ],
+            items: accountItems,
             onChanged: (v) => setState(() => _linkedAccountId = v),
           ),
           const SizedBox(height: 12),

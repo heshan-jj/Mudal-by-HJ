@@ -147,7 +147,9 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
   String? _error;
 
   bool get _isEditing => widget.existing != null;
-  bool get _isLinkedTransfer => widget.existing?.transferPairId != null;
+  bool get _isTransfer =>
+      widget.existing?.transferPairId != null ||
+      widget.existing?.direction == 'transfer';
 
   @override
   void initState() {
@@ -356,11 +358,13 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
             style: theme.textTheme.titleLarge,
           ),
           const SizedBox(height: 16),
-          if (_isLinkedTransfer)
+          if (_isTransfer)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
-                'Transfer · Unlink the pair in Transactions to change direction.',
+                widget.existing?.transferPairId != null
+                    ? 'Transfer · Unlink the pair in Transactions to change direction.'
+                    : 'Transfer · Direction cannot be changed for transfer entries.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),

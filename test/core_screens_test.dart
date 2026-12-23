@@ -36,6 +36,14 @@ class _CoreFakeRepository implements MoneyRepository {
   List<GoalProgressDto> goals;
   List<SubscriptionDto> subscriptions;
   String csvPayload = 'date,merchant,amount\n2026-12-01,Keells,-3450.50\n';
+  bool throwOnReadInbox = false;
+  bool throwOnShareCsv = false;
+  bool throwOnSetSubStatus = false;
+  bool throwOnDeleteBudget = false;
+  bool throwOnDeleteGoal = false;
+  List<RawSmsDto> inboxMessages = const [];
+  int ingestDuplicates = 0;
+  int homeSummaryCalls = 0;
 
   final List<LedgerFilterDto> queriedFilters = [];
   final List<LedgerFilterDto> exportedFilters = [];
@@ -195,7 +203,12 @@ class _CoreFakeRepository implements MoneyRepository {
   Future<bool> requestSmsPermissions() async => true;
 
   @override
-  Future<List<RawSmsDto>> readInboxSms({int sinceMs = 0}) async => const [];
+  Future<List<RawSmsDto>> readInboxSms({int sinceMs = 0}) async {
+    if (throwOnReadInbox) {
+      throw Exception('SMS read blocked');
+    }
+    return inboxMessages;
+  }
 
   @override
   Future<List<RawSmsDto>> drainQueuedSms() async => const [];
@@ -208,17 +221,20 @@ class _CoreFakeRepository implements MoneyRepository {
 
   @override
   Future<bool> shareCsv(String filename, String content) async {
+    if (throwOnShareCsv) {
+      throw Exception('Share failed');
+    }
     sharedCsvCalls.add((filename, content));
     return true;
   }
 
   @override
   Future<IngestReportDto> ingestSmsBatch(List<RawSmsDto> batch) async =>
-      const IngestReportDto(
+      IngestReportDto(
         parsed: 0,
         queuedUnparsed: 0,
         ignored: 0,
-        duplicates: 0,
+        duplicates: ingestDuplicates,
       );
 
   @override
@@ -262,7 +278,10 @@ class _CoreFakeRepository implements MoneyRepository {
   Future<void> deleteTemplate(int id) async {}
 
   @override
-  Future<HomeSummaryDto> getHomeSummary(int nowMs) async => homeSummary;
+  Future<HomeSummaryDto> getHomeSummary(int nowMs) async {
+    homeSummaryCalls++;
+    return homeSummary;
+  }
 
   @override
   Future<List<AccountDto>> listAccounts({bool includeArchived = false}) async =>
@@ -354,6 +373,9 @@ class _CoreFakeRepository implements MoneyRepository {
 
   @override
   Future<void> setSubscriptionStatus(int id, String status) async {
+    if (throwOnSetSubStatus) {
+      throw Exception('Status update failed');
+    }
     statusUpdates.add((id, status));
     subscriptions = [
       for (final s in subscriptions)
@@ -386,7 +408,11 @@ class _CoreFakeRepository implements MoneyRepository {
   }
 
   @override
-  Future<void> deleteBudget(int id) async {}
+  Future<void> deleteBudget(int id) async {
+    if (throwOnDeleteBudget) {
+      throw Exception('Budget delete failed');
+    }
+  }
 
   @override
   Future<List<GoalProgressDto>> listGoals(int nowMs) async => goals;
@@ -408,7 +434,11 @@ class _CoreFakeRepository implements MoneyRepository {
   }
 
   @override
-  Future<void> deleteGoal(int id) async {}
+  Future<void> deleteGoal(int id) async {
+    if (throwOnDeleteGoal) {
+      throw Exception('Goal delete failed');
+    }
+  }
 
   @override
   Future<List<SettingEntryDto>> getSettings() async => const [];
@@ -645,5 +675,210 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.statusUpdates, [(32, 'active')]);
+  });
+
+  testWidgets(
+      'goal_and_subscription_editors_handle_overdue_date_and_archived_account',
+      (tester) async {
+    final repo = _CoreFakeRepository(
+      accounts: const [
+        AccountDto(
+          id: 1,
+          bankKey: 'COMBANK',
+          name: 'ComBank Savings',
+          accountType: 'savings',
+          balanceMinor: 15000000,
+          isArchived: false,
+        ),
+        AccountDto(
+          id: 99,
+          bankKey: 'HNB',
+          name: 'Old Closed Savings',
+          accountType: 'savings',
+          balanceMinor: 0,
+          isArchived: true,
+        ),
+      ],
+      goals: [
+        GoalProgressDto(
+          goalId: 8,
+          name: 'Laptop',
+          targetMinor: 20000000,
+          currentMinor: 5000000,
+          percent: 25.0,
+          isCompleted: false,
+          targetDateMs: DateTime(2020, 5, 10).millisecondsSinceEpoch,
+          linkedAccountId: 99,
+        ),
+      ],
+      subscriptions: const [
+        SubscriptionDto(
+          id: 41,
+          merchantKey: 'cloud',
+          displayName: 'Cloud Storage',
+          amountMinor: 90000,
+          cadence: 'monthly',
+          monthlyEquivalentMinor: 90000,
+          accountId: 99,
+          categoryId: 999,
+          status: 'active',
+        ),
+      ],
+    );
+    final state = AppState(repository: repo);
+    await state.loadInitial();
+
+    await tester.pumpWidget(_wrap(PlanScreen(appState: state)));
+    await tester.pumpAndSettle();
+
+    // Overdue goal with archived linked account opens and opens DatePicker cleanly.
+    await tester.tap(find.text('Goals'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Edit goal'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Old Closed Savings'), findsOneWidget);
+
+    await tester.ensureVisible(find.textContaining('10 May 2020'));
+    await tester.tap(find.textContaining('10 May 2020'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(DatePickerDialog), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    Navigator.of(tester.element(find.text('Edit goal'))).pop();
+    await tester.pumpAndSettle();
+
+    // Subscription with archived account and missing category opens cleanly.
+    await tester.tap(find.text('Subscriptions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Edit subscription'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Old Closed Savings'), findsOneWidget);
+    expect(find.text('Category #999'), findsOneWidget);
+  });
+
+  testWidgets('tx_editor_unlinked_transfer_hides_direction_segments',
+      (tester) async {
+    final repo = _CoreFakeRepository(
+      transactions: [
+        LedgerRowDto(
+          id: 202,
+          accountId: 1,
+          accountName: 'ComBank Savings',
+          direction: 'transfer',
+          amountMinor: 500000,
+          merchant: 'Unlinked Transfer',
+          categoryName: 'Transfer',
+          labels: const [],
+          occurredAtMs: DateTime.now().millisecondsSinceEpoch,
+          source: 'sms',
+          transferPairId: null,
+          isExcluded: false,
+        ),
+      ],
+    );
+    final state = AppState(repository: repo);
+    await state.loadInitial();
+
+    await tester.pumpWidget(
+      _wrap(
+        Builder(
+          builder: (context) => ElevatedButton(
+            onPressed: () => TxEditorSheet.show(
+              context,
+              appState: state,
+              existing: repo.transactions.single,
+            ),
+            child: const Text('Open Transfer'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Transfer'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.byType(SegmentedButton<String>), findsNothing);
+    expect(find.textContaining('Direction cannot be changed'), findsOneWidget);
+  });
+
+  testWidgets('home_pull_to_refresh_falls_back_on_error_and_duplicates',
+      (tester) async {
+    final repo = _CoreFakeRepository();
+    final state = AppState(repository: repo);
+    await state.loadInitial();
+
+    await tester.pumpWidget(_wrap(HomeScreen(appState: state)));
+    await tester.pumpAndSettle();
+
+    final callsAfterLoad = repo.homeSummaryCalls;
+
+    // Failure in readInboxSms -> scanInboxAndIngest returns null -> refreshAll runs.
+    repo.throwOnReadInbox = true;
+    await tester.fling(find.text('Net total'), const Offset(0, 300), 1000);
+    await tester.pumpAndSettle();
+    expect(repo.homeSummaryCalls, callsAfterLoad + 1);
+
+    // Duplicates-only ingest -> refreshAll still runs.
+    repo.throwOnReadInbox = false;
+    repo.inboxMessages = const [
+      RawSmsDto(sender: 'COMBANK', body: 'Debited Rs. 500.00', receivedAtMs: 1),
+    ];
+    repo.ingestDuplicates = 1;
+    await tester.fling(find.text('Net total'), const Offset(0, 300), 1000);
+    await tester.pumpAndSettle();
+    expect(repo.homeSummaryCalls, callsAfterLoad + 2);
+  });
+
+  testWidgets('plan_and_share_errors_surface_snackbars', (tester) async {
+    final repo = _CoreFakeRepository()
+      ..throwOnDeleteBudget = true
+      ..throwOnDeleteGoal = true
+      ..throwOnSetSubStatus = true
+      ..throwOnShareCsv = true;
+    final state = AppState(repository: repo);
+    await state.loadInitial();
+
+    await tester.pumpWidget(_wrap(PlanScreen(appState: state)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Delete budget'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Could not delete budget'), findsOneWidget);
+    ScaffoldMessenger.of(tester.element(find.byType(PlanScreen)))
+        .clearSnackBars();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Goals'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Delete goal'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Could not delete goal'), findsOneWidget);
+    ScaffoldMessenger.of(tester.element(find.byType(PlanScreen)))
+        .clearSnackBars();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Subscriptions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Track'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Could not update subscription'), findsOneWidget);
+    ScaffoldMessenger.of(tester.element(find.byType(PlanScreen)))
+        .clearSnackBars();
+    await tester.pumpAndSettle();
+
+    await tester.pumpWidget(_wrap(TxnsScreen(key: UniqueKey(), appState: state)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Export CSV'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Share'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('CSV share failed'), findsOneWidget);
   });
 }

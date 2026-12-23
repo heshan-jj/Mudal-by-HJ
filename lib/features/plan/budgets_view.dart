@@ -90,9 +90,16 @@ class _BudgetsViewState extends State<BudgetsView> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    await widget.appState.repository.deleteBudget(budget.budgetId);
-    await widget.appState.refreshAll();
-    await _load();
+    try {
+      await widget.appState.repository.deleteBudget(budget.budgetId);
+      await widget.appState.refreshAll();
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not delete budget: $e')),
+      );
+    }
   }
 
   @override

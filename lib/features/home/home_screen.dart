@@ -22,11 +22,13 @@ class HomeScreen extends StatelessWidget {
 
   Future<void> _onRefresh() async {
     final report = await appState.scanInboxAndIngest();
-    if (report != null &&
+    // scanInboxAndIngest() skips refreshAll() when the batch is empty or throws.
+    final noMessages = report != null &&
         report.parsed == 0 &&
         report.queuedUnparsed == 0 &&
         report.ignored == 0 &&
-        report.duplicates == 0) {
+        report.duplicates == 0;
+    if (report == null || noMessages) {
       await appState.refreshAll();
     }
   }

@@ -74,8 +74,15 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
   }
 
   Future<void> _setStatus(int id, String status) async {
-    await widget.appState.repository.setSubscriptionStatus(id, status);
-    await _load();
+    try {
+      await widget.appState.repository.setSubscriptionStatus(id, status);
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update subscription: $e')),
+      );
+    }
   }
 
   Future<void> _openEditor([SubscriptionDto? existing]) async {
@@ -481,6 +488,43 @@ class _SubscriptionEditorSheetState extends State<_SubscriptionEditorSheet> {
     final theme = Theme.of(context);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final accounts = widget.appState.accounts.where((a) => !a.isArchived).toList();
+    final selectedAccountId = _accountId;
+    final accountItems = <DropdownMenuItem<int?>>[
+      const DropdownMenuItem<int?>(value: null, child: Text('Any')),
+      for (final acc in accounts)
+        DropdownMenuItem<int?>(value: acc.id, child: Text(acc.name)),
+    ];
+    if (selectedAccountId != null &&
+        !accounts.any((a) => a.id == selectedAccountId)) {
+      AccountDto? archived;
+      for (final a in widget.appState.accounts) {
+        if (a.id == selectedAccountId) {
+          archived = a;
+          break;
+        }
+      }
+      accountItems.add(
+        DropdownMenuItem<int?>(
+          value: selectedAccountId,
+          child: Text(archived?.name ?? 'Archived account #$selectedAccountId'),
+        ),
+      );
+    }
+    final selectedCategoryId = _categoryId;
+    final categoryItems = <DropdownMenuItem<int?>>[
+      const DropdownMenuItem<int?>(value: null, child: Text('None')),
+      for (final cat in widget.appState.categories)
+        DropdownMenuItem<int?>(value: cat.id, child: Text(cat.name)),
+    ];
+    if (selectedCategoryId != null &&
+        !widget.appState.categories.any((c) => c.id == selectedCategoryId)) {
+      categoryItems.add(
+        DropdownMenuItem<int?>(
+          value: selectedCategoryId,
+          child: Text('Category #$selectedCategoryId'),
+        ),
+      );
+    }
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
@@ -524,22 +568,14 @@ class _SubscriptionEditorSheetState extends State<_SubscriptionEditorSheet> {
           DropdownButtonFormField<int?>(
             initialValue: _accountId,
             decoration: const InputDecoration(labelText: 'Account (optional)'),
-            items: [
-              const DropdownMenuItem<int?>(value: null, child: Text('Any')),
-              for (final acc in accounts)
-                DropdownMenuItem<int?>(value: acc.id, child: Text(acc.name)),
-            ],
+            items: accountItems,
             onChanged: (v) => setState(() => _accountId = v),
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<int?>(
             initialValue: _categoryId,
             decoration: const InputDecoration(labelText: 'Category (optional)'),
-            items: [
-              const DropdownMenuItem<int?>(value: null, child: Text('None')),
-              for (final cat in widget.appState.categories)
-                DropdownMenuItem<int?>(value: cat.id, child: Text(cat.name)),
-            ],
+            items: categoryItems,
             onChanged: (v) => setState(() => _categoryId = v),
           ),
           const SizedBox(height: 12),

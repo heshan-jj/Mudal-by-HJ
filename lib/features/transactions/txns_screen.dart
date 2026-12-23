@@ -292,7 +292,7 @@ class _TxnsScreenState extends State<TxnsScreen> {
           action: SnackBarAction(
             label: 'Share',
             onPressed: () {
-              widget.appState.repository.shareCsv(filename, csv);
+              _shareCsv(filename, csv);
             },
           ),
         ),
@@ -304,6 +304,17 @@ class _TxnsScreenState extends State<TxnsScreen> {
       );
     } finally {
       if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Future<void> _shareCsv(String filename, String csv) async {
+    try {
+      await widget.appState.repository.shareCsv(filename, csv);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('CSV share failed: $e')),
+      );
     }
   }
 
