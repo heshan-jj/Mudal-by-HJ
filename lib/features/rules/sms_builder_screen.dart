@@ -404,8 +404,9 @@ class _SmsBuilderScreenState extends State<SmsBuilderScreen> {
       _saving = true;
       _error = null;
     });
+    final TemplateSaveResultDto result;
     try {
-      final result = await widget.appState.repository.saveTemplateAndBackfill(
+      result = await widget.appState.repository.saveTemplateAndBackfill(
         name: name,
         senderPattern: senderPattern,
         sampleBody: widget.body,
@@ -413,24 +414,35 @@ class _SmsBuilderScreenState extends State<SmsBuilderScreen> {
         assignments: List<SpanAssignmentDto>.unmodifiable(_assignments),
         regexOverride: regex,
       );
-      await widget.appState.refreshAll();
-      if (!mounted) return;
-      final messenger = ScaffoldMessenger.maybeOf(context);
-      messenger?.showSnackBar(
-        SnackBar(
-          content: Text(
-            'Saved format · ${result.backfilledCount} backfilled',
-          ),
-        ),
-      );
-      await Navigator.of(context).maybePop(result);
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _saving = false;
         _error = e.toString();
       });
+      return;
     }
+
+    // Keep post-save refresh isolated so a refresh failure cannot invite a duplicate save.
+    var refreshFailed = false;
+    try {
+      await widget.appState.refreshAll();
+      refreshFailed = widget.appState.lastError != null;
+    } catch (_) {
+      refreshFailed = true;
+    }
+
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final refreshSuffix = refreshFailed ? ' · refresh will retry' : '';
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(
+          'Saved format · ${result.backfilledCount} backfilled$refreshSuffix',
+        ),
+      ),
+    );
+    await Navigator.of(context).maybePop(result);
   }
 
   @override

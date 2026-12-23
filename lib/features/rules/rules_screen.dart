@@ -34,6 +34,8 @@ class RulesScreen extends StatefulWidget {
 }
 
 class _RulesScreenState extends State<RulesScreen> {
+  HomeSummaryDto? _lastSummary;
+  int _countsSeq = 0;
   int _unparsedCount = 0;
   int _templateCount = 0;
   int _ruleCount = 0;
@@ -41,7 +43,9 @@ class _RulesScreenState extends State<RulesScreen> {
   @override
   void initState() {
     super.initState();
-    _unparsedCount = widget.appState.homeSummary?.pendingUnparsedCount ?? 0;
+    _lastSummary = widget.appState.homeSummary;
+    _unparsedCount = _lastSummary?.pendingUnparsedCount ?? 0;
+    widget.appState.addListener(_onAppStateChanged);
     _loadCounts();
     if (widget.openUnparsedInitially) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -55,6 +59,12 @@ class _RulesScreenState extends State<RulesScreen> {
   @override
   void didUpdateWidget(covariant RulesScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.appState != widget.appState) {
+      oldWidget.appState.removeListener(_onAppStateChanged);
+      _lastSummary = widget.appState.homeSummary;
+      widget.appState.addListener(_onAppStateChanged);
+      _loadCounts();
+    }
     if (!oldWidget.openUnparsedInitially && widget.openUnparsedInitially) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -64,14 +74,29 @@ class _RulesScreenState extends State<RulesScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    widget.appState.removeListener(_onAppStateChanged);
+    super.dispose();
+  }
+
+  void _onAppStateChanged() {
+    final summary = widget.appState.homeSummary;
+    if (!identical(summary, _lastSummary)) {
+      _lastSummary = summary;
+      _loadCounts();
+    }
+  }
+
   Future<void> _loadCounts() async {
+    final seq = ++_countsSeq;
     try {
       final results = await Future.wait<dynamic>([
         widget.appState.repository.listPendingUnparsed(),
         widget.appState.repository.listTemplates(),
         widget.appState.repository.listRules(),
       ]);
-      if (!mounted) return;
+      if (!mounted || seq != _countsSeq) return;
       setState(() {
         _unparsedCount = (results[0] as List<UnparsedSmsDto>).length;
         _templateCount = (results[1] as List<SmsTemplateDto>).length;
@@ -100,6 +125,8 @@ class _RulesScreenState extends State<RulesScreen> {
     return ListenableBuilder(
       listenable: widget.appState,
       builder: (context, _) {
+        final unparsedCount =
+            widget.appState.homeSummary?.pendingUnparsedCount ?? _unparsedCount;
         final activeAccountCount = widget.appState.accounts
             .where((a) => !a.isArchived)
             .length;
@@ -133,11 +160,11 @@ class _RulesScreenState extends State<RulesScreen> {
             _RulesNavRow(
               icon: Icons.sms_outlined,
               title: 'Unparsed SMS',
-              subtitle: _unparsedCount > 0
+              subtitle: unparsedCount > 0
                   ? 'Review & teach bank alerts'
                   : 'Queue is clear',
-              trailingBadge: _unparsedCount > 0 ? '$_unparsedCount' : null,
-              highlightBadge: _unparsedCount > 0,
+              trailingBadge: unparsedCount > 0 ? '$unparsedCount' : null,
+              highlightBadge: unparsedCount > 0,
               onTap: _openUnparsed,
             ),
             const Divider(),
