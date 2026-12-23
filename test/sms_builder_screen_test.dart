@@ -11,6 +11,7 @@ import 'package:moneyyyy/features/rules/sms_formats_screen.dart';
 import 'package:moneyyyy/src/rust/api.dart';
 import 'package:moneyyyy/state/app_state.dart';
 import 'package:moneyyyy/theme/app_theme.dart';
+import 'package:moneyyyy/theme/entity_badges.dart';
 
 SpanAssignmentDto _spanFor(String body, String needle, String role) {
   final charStart = body.indexOf(needle);
@@ -482,7 +483,7 @@ void main() {
       expect(sliced, 'COLOMBO');
 
       // Save & scan sends updated assignments.
-      await tester.tap(find.text('Looks Right — Save & Scan'));
+      await tester.tap(find.text('Looks right — Save & scan'));
       await tester.pumpAndSettle();
 
       expect(repo.saveTemplateCalls.length, 1);
@@ -522,7 +523,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.accentSeed, AccentSeed.emerald);
 
-    await tester.tap(find.text('Use wallpaper colors'));
+    await tester.tap(find.text('Match phone wallpaper'));
     await tester.pumpAndSettle();
     expect(state.useDynamicColor, isTrue);
     expect(find.textContaining('Wallpaper colors override'), findsOneWidget);
@@ -540,9 +541,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Bank Accounts'));
+    await tester.tap(find.text('Bank accounts'));
     await tester.pumpAndSettle();
     expect(find.byType(AccountsScreen), findsOneWidget);
+    expect(find.byType(AccountBadge), findsNWidgets(2));
     expect(find.text('ComBank Savings'), findsOneWidget);
     expect(find.text('HNB Current'), findsOneWidget);
 
@@ -569,7 +571,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // SMS Formats: toggle builtin and delete user template
-    await tester.tap(find.text('SMS Formats'));
+    await tester.tap(find.text('Bank SMS formats'));
     await tester.pumpAndSettle();
     expect(find.byType(SmsFormatsScreen), findsOneWidget);
     expect(find.text('ComBank Builtin Card'), findsOneWidget);
@@ -585,12 +587,12 @@ void main() {
     await tester.pumpAndSettle();
 
     // Auto-Rules: open and add a rule
-    await tester.tap(find.text('Auto-Rules'));
+    await tester.tap(find.text('Auto-sort rules'));
     await tester.pumpAndSettle();
     expect(find.byType(AutoRulesScreen), findsOneWidget);
     expect(find.text('Keells Groceries'), findsOneWidget);
 
-    await tester.tap(find.text('Add Rule'));
+    await tester.tap(find.text('Add rule'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('rule_name_field')), 'Uber');
     await tester.enterText(find.byKey(const Key('rule_pattern_field')), 'uber');
@@ -605,7 +607,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Unparsed SMS queue: ignore promo and tap bank SMS -> SmsBuilderScreen
-    await tester.tap(find.text('Unparsed SMS'));
+    await tester.tap(find.text('Messages to review'));
     await tester.pumpAndSettle();
     expect(find.text('PROMO'), findsOneWidget);
     await tester.tap(find.byKey(const Key('ignore_unparsed_2')));
@@ -676,7 +678,7 @@ void main() {
       expect(
         find.descendant(
           of: find.ancestor(
-            of: find.text('Auto-Rules'),
+            of: find.text('Auto-sort rules'),
             matching: find.byType(InkWell),
           ),
           matching: find.text('2'),
@@ -736,7 +738,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Confirm dialog guards Ignore Sender.
-    await tester.tap(find.text('Unparsed SMS'));
+    await tester.tap(find.text('Messages to review'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ignore_sender_2')));
     await tester.pumpAndSettle();
@@ -755,12 +757,12 @@ void main() {
     await tester.pumpAndSettle();
 
     // Ignored Senders sub-screen lists and removes entries via setSetting.
-    await tester.tap(find.text('Ignored Senders'));
+    await tester.tap(find.text('Blocked senders'));
     await tester.pumpAndSettle();
     expect(find.text('OLD_SPAM'), findsOneWidget);
     await tester.tap(find.byKey(const Key('unignore_sender_OLD_SPAM')));
     await tester.pumpAndSettle();
-    expect(find.text('No ignored senders.'), findsOneWidget);
+    expect(find.text('No blocked senders.'), findsOneWidget);
     expect(repo.settings['ignored_senders'], '[]');
   });
 
@@ -793,14 +795,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SmsBuilderScreen), findsOneWidget);
 
-      await tester.tap(find.text('Looks Right — Save & Scan'));
+      await tester.tap(find.text('Looks right — Save & scan'));
       await tester.pumpAndSettle();
 
       expect(repo.saveTemplateCalls.length, 1);
       expect(find.byType(SmsBuilderScreen), findsNothing);
       expect(find.text('Open Builder'), findsOneWidget);
       expect(
-        find.textContaining('Saved format · 5 backfilled'),
+        find.textContaining('Saved format · 5 imported'),
         findsOneWidget,
       );
       expect(find.textContaining('refresh will retry'), findsOneWidget);

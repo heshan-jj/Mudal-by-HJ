@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/app_theme.dart';
 
 const List<String> _directions = ['expense', 'income', 'transfer'];
 const List<String> _editableRoles = [
@@ -30,10 +31,10 @@ String _roleLabel(String role) => switch (role) {
 };
 
 Color _roleColor(String role, ColorScheme scheme) => switch (role) {
-  'amount' => const Color(0xFFE08A2E),
-  'merchant' => const Color(0xFF2EA078),
+  'amount' => const Color(0xFFD9822B),
+  'merchant' => const Color(0xFF28966E),
   'account' => scheme.primary,
-  'balance' => const Color(0xFF8B72FF),
+  'balance' => const Color(0xFF7D66F0),
   'date' => scheme.tertiary,
   _ => scheme.outline,
 };
@@ -100,7 +101,7 @@ class _PasteSampleSmsDialogState extends State<_PasteSampleSmsDialog> {
               controller: _senderController,
               textCapitalization: TextCapitalization.characters,
               decoration: const InputDecoration(
-                labelText: 'Sender ID',
+                labelText: 'Sender name',
                 hintText: 'e.g. COMBANK',
               ),
             ),
@@ -110,7 +111,7 @@ class _PasteSampleSmsDialogState extends State<_PasteSampleSmsDialog> {
               controller: _bodyController,
               maxLines: 4,
               decoration: const InputDecoration(
-                labelText: 'SMS body',
+                labelText: 'SMS message',
                 hintText: 'Paste the full bank alert text',
               ),
             ),
@@ -118,8 +119,9 @@ class _PasteSampleSmsDialogState extends State<_PasteSampleSmsDialog> {
               const SizedBox(height: 8),
               Text(
                 _errorText!,
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: Theme.of(context).colorScheme.error),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.error,
+                ),
               ),
             ],
           ],
@@ -137,7 +139,7 @@ class _PasteSampleSmsDialogState extends State<_PasteSampleSmsDialog> {
             final body = _bodyController.text.trim();
             if (sender.isEmpty || body.isEmpty) {
               setState(() {
-                _errorText = 'Enter both a sender ID and SMS text.';
+                _errorText = 'Enter both a sender name and SMS text.';
               });
               return;
             }
@@ -150,7 +152,7 @@ class _PasteSampleSmsDialogState extends State<_PasteSampleSmsDialog> {
   }
 }
 
-/// Option B: Auto-Guess & Confirm (+ Tap to Fix) SMS template builder.
+/// Auto-Guess & Confirm (+ Tap to Fix) SMS format builder.
 class SmsBuilderScreen extends StatefulWidget {
   const SmsBuilderScreen({
     super.key,
@@ -398,7 +400,7 @@ class _SmsBuilderScreenState extends State<SmsBuilderScreen> {
     final regex = _regexOverride;
 
     if (regex == null && _assignmentFor('amount') == null) {
-      setState(() => _error = 'Assign an Amount span before saving.');
+      setState(() => _error = 'Tap Amount and pick the amount text first.');
       return;
     }
 
@@ -440,7 +442,7 @@ class _SmsBuilderScreenState extends State<SmsBuilderScreen> {
     messenger?.showSnackBar(
       SnackBar(
         content: Text(
-          'Saved format · ${result.backfilledCount} backfilled$refreshSuffix',
+          'Saved format · ${result.backfilledCount} imported$refreshSuffix',
         ),
       ),
     );
@@ -451,8 +453,9 @@ class _SmsBuilderScreenState extends State<SmsBuilderScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final semantic = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    const matchGreen = Color(0xFF2EA078);
+    final matchGreen = semantic.positive;
     final matchLabel = '$_matchCount ${_matchCount == 1 ? 'match' : 'matches'}';
 
     return Scaffold(
@@ -465,19 +468,19 @@ class _SmsBuilderScreenState extends State<SmsBuilderScreen> {
               child: Container(
                 key: const Key('sms_match_pill'),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
+                  horizontal: 12,
+                  vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: matchGreen.withValues(alpha: isDark ? 0.2 : 0.14),
+                  color: matchGreen.withValues(alpha: isDark ? 0.22 : 0.14),
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: matchGreen.withValues(alpha: 0.55)),
+                  border: Border.all(color: matchGreen.withValues(alpha: 0.5)),
                 ),
                 child: Text(
                   _previewing ? '...' : matchLabel,
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: matchGreen,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -512,26 +515,26 @@ class _SmsBuilderScreenState extends State<SmsBuilderScreen> {
             )
           : Column(
               children: [
-                const Divider(),
                 Expanded(
                   child: ListView(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                    padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
                     children: [
                       Container(
                         key: const Key('sms_token_box'),
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
                           color: scheme.surface,
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(18),
                           border: Border.all(
                             color: _activeRole != null
                                 ? _roleColor(_activeRole!, scheme)
                                 : theme.dividerColor,
+                            width: _activeRole != null ? 1.8 : 1,
                           ),
                         ),
                         child: Wrap(
-                          spacing: 4,
-                          runSpacing: 6,
+                          spacing: 6,
+                          runSpacing: 8,
                           children: [
                             for (final token in _tokens)
                               _TokenChip(
@@ -556,10 +559,10 @@ class _SmsBuilderScreenState extends State<SmsBuilderScreen> {
                             Expanded(
                               child: Text(
                                 'Tap a token for ${_roleLabel(_activeRole!)}'
-                                ' · tap adjacent to extend',
+                                ' · tap next word to extend',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: _roleColor(_activeRole!, scheme),
-                                  fontWeight: FontWeight.w500,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ),
@@ -579,133 +582,158 @@ class _SmsBuilderScreenState extends State<SmsBuilderScreen> {
                         ),
                       ],
                       const SizedBox(height: 20),
-                      Text(
-                        'Rust auto-detected · tap any row to fix',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4, bottom: 8),
+                        child: Text(
+                          'Auto-detected fields · tap any row to fix',
+                          style: theme.textTheme.bodySmall,
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      const Divider(),
-                      InkWell(
-                        key: const Key('field_row_direction'),
-                        onTap: _cycleDirection,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          child: Row(
+                      Card(
+                        child: Column(
+                          children: [
+                            InkWell(
+                              key: const Key('field_row_direction'),
+                              onTap: _cycleDirection,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 15,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Text(
+                                      'Type',
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                    ),
+                                    const Spacer(),
+                                    Text(
+                                      directionLabel(_direction),
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(color: scheme.primary),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Icon(
+                                      Icons.swap_horiz_rounded,
+                                      size: 20,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            for (final role in _editableRoles) ...[
+                              const Divider(),
+                              InkWell(
+                                key: Key('field_row_$role'),
+                                onTap: () => _toggleRolePicker(role),
+                                child: Container(
+                                  color: _activeRole == role
+                                      ? _roleColor(
+                                          role,
+                                          scheme,
+                                        ).withValues(alpha: isDark ? 0.16 : 0.1)
+                                      : null,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 15,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 10,
+                                        height: 10,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: _roleColor(role, scheme),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Text(
+                                        _roleLabel(role),
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                              color: scheme.onSurfaceVariant,
+                                            ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Text(
+                                          _roleText(role),
+                                          textAlign: TextAlign.right,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.titleMedium
+                                              ?.copyWith(
+                                                color:
+                                                    _assignmentFor(role) == null
+                                                    ? (role == 'amount'
+                                                          ? scheme.error
+                                                          : scheme
+                                                                .onSurfaceVariant)
+                                                    : scheme.onSurface,
+                                              ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Card(
+                        child: Theme(
+                          data: theme.copyWith(
+                            dividerColor: Colors.transparent,
+                          ),
+                          child: ExpansionTile(
+                            tilePadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 4,
+                            ),
+                            childrenPadding: const EdgeInsets.fromLTRB(
+                              16,
+                              0,
+                              16,
+                              16,
+                            ),
+                            title: Text(
+                              'Advanced pattern & regex',
+                              style: theme.textTheme.titleMedium,
+                            ),
                             children: [
-                              Text(
-                                'Direction',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: scheme.onSurfaceVariant,
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: _nameController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Format name',
                                 ),
                               ),
-                              const Spacer(),
-                              Text(
-                                directionLabel(_direction),
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  color: scheme.primary,
+                              const SizedBox(height: 12),
+                              TextField(
+                                controller: _senderPatternController,
+                                onChanged: (_) => _refreshPreview(),
+                                decoration: const InputDecoration(
+                                  labelText: 'Sender pattern',
                                 ),
                               ),
-                              const SizedBox(width: 6),
-                              Icon(
-                                Icons.swap_horiz_rounded,
-                                size: 18,
-                                color: scheme.onSurfaceVariant,
+                              const SizedBox(height: 12),
+                              TextField(
+                                controller: _regexController,
+                                onChanged: (_) => _refreshPreview(),
+                                decoration: const InputDecoration(
+                                  labelText: 'Custom regex (optional)',
+                                  hintText: 'Named groups: amount, merchant...',
+                                ),
                               ),
                             ],
                           ),
-                        ),
-                      ),
-                      for (final role in _editableRoles) ...[
-                        const Divider(),
-                        InkWell(
-                          key: Key('field_row_$role'),
-                          onTap: () => _toggleRolePicker(role),
-                          child: Container(
-                            color: _activeRole == role
-                                ? _roleColor(
-                                    role,
-                                    scheme,
-                                  ).withValues(alpha: isDark ? 0.14 : 0.08)
-                                : null,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: _roleColor(role, scheme),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  _roleLabel(role),
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    _roleText(role),
-                                    textAlign: TextAlign.right,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(
-                                          color: _assignmentFor(role) == null
-                                              ? (role == 'amount'
-                                                    ? scheme.error
-                                                    : scheme.onSurfaceVariant)
-                                              : scheme.onSurface,
-                                        ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                      const Divider(),
-                      const SizedBox(height: 8),
-                      Theme(
-                        data: theme.copyWith(dividerColor: Colors.transparent),
-                        child: ExpansionTile(
-                          tilePadding: EdgeInsets.zero,
-                          title: Text(
-                            'Edit pattern / advanced regex',
-                            style: theme.textTheme.titleMedium,
-                          ),
-                          children: [
-                            const SizedBox(height: 8),
-                            TextField(
-                              controller: _nameController,
-                              decoration: const InputDecoration(
-                                labelText: 'Format name',
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _senderPatternController,
-                              onChanged: (_) => _refreshPreview(),
-                              decoration: const InputDecoration(
-                                labelText: 'Sender pattern',
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _regexController,
-                              onChanged: (_) => _refreshPreview(),
-                              decoration: const InputDecoration(
-                                labelText: 'Regex override (optional)',
-                                hintText: 'Named groups: amount, merchant...',
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                          ],
                         ),
                       ),
                       if (_error != null) ...[
@@ -730,14 +758,14 @@ class _SmsBuilderScreenState extends State<SmsBuilderScreen> {
                   child: SafeArea(
                     top: false,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                      padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
                       child: SizedBox(
                         width: double.infinity,
                         child: FilledButton(
                           key: const Key('save_template_button'),
                           onPressed: _saving ? null : _saveAndScan,
                           child: Text(
-                            _saving ? 'Saving...' : 'Looks Right — Save & Scan',
+                            _saving ? 'Saving...' : 'Looks right — Save & scan',
                           ),
                         ),
                       ),
@@ -774,14 +802,14 @@ class _TokenChip extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(8),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
         decoration: BoxDecoration(
           color: color != null
               ? color.withValues(alpha: isDark ? 0.26 : 0.16)
               : (isPicking ? scheme.surfaceContainerHigh : Colors.transparent),
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(8),
           border: color != null
               ? Border.all(color: color.withValues(alpha: 0.65), width: 1)
               : (isPicking
