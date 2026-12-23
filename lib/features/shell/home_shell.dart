@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../state/app_state.dart';
 import '../home/home_screen.dart';
 import '../plan/plan_screen.dart';
+import '../rules/rules_screen.dart';
 import '../transactions/txns_screen.dart';
 
 /// Four-tab Editorial Material 3 shell (`Home`, `Txns`, `Plan`, `Rules`).
@@ -84,7 +85,10 @@ class HomeShellState extends State<HomeShell> {
               appState: widget.appState,
               onOpenAccountTransactions: openTransactionsForAccount,
               onOpenUnparsedSms: openUnparsedQueue,
-              onAddSmsFormat: openUnparsedQueue,
+              onAddSmsFormat: () => RulesScreen.promptAndOpenBuilder(
+                innerContext,
+                appState: widget.appState,
+              ),
             ),
       ),
       Builder(
@@ -104,9 +108,10 @@ class HomeShellState extends State<HomeShell> {
       Builder(
         builder: (innerContext) =>
             widget.rulesBuilder?.call(innerContext) ??
-            const _TabPlaceholder(
-              title: 'Rules',
-              subtitle: 'Unparsed queue, templates, and rules land in Task 10.',
+            RulesScreen(
+              appState: widget.appState,
+              openUnparsedInitially: _rulesOpenUnparsed,
+              onOpenUnparsedConsumed: clearRulesOpenUnparsed,
             ),
       ),
     ];
@@ -151,36 +156,6 @@ class HomeShellState extends State<HomeShell> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _TabPlaceholder extends StatelessWidget {
-  const _TabPlaceholder({required this.title, required this.subtitle});
-
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: theme.textTheme.titleLarge),
-          const SizedBox(height: 12),
-          const Divider(),
-          const SizedBox(height: 16),
-          Text(
-            subtitle,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
       ),
     );
   }
