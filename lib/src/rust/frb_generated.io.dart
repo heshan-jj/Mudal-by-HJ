@@ -25,7 +25,183 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AccountDto dco_decode_account_dto(dynamic raw);
+
+  @protected
+  AccountUpsertDto dco_decode_account_upsert_dto(dynamic raw);
+
+  @protected
+  AutoGuessDto dco_decode_auto_guess_dto(dynamic raw);
+
+  @protected
+  bool dco_decode_bool(dynamic raw);
+
+  @protected
+  AccountUpsertDto dco_decode_box_autoadd_account_upsert_dto(dynamic raw);
+
+  @protected
+  BudgetUpsertDto dco_decode_box_autoadd_budget_upsert_dto(dynamic raw);
+
+  @protected
+  GoalUpsertDto dco_decode_box_autoadd_goal_upsert_dto(dynamic raw);
+
+  @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  LedgerFilterDto dco_decode_box_autoadd_ledger_filter_dto(dynamic raw);
+
+  @protected
+  ManualTxInputDto dco_decode_box_autoadd_manual_tx_input_dto(dynamic raw);
+
+  @protected
+  RuleUpsertDto dco_decode_box_autoadd_rule_upsert_dto(dynamic raw);
+
+  @protected
+  SubscriptionUpsertDto dco_decode_box_autoadd_subscription_upsert_dto(
+    dynamic raw,
+  );
+
+  @protected
+  TxUpdateDto dco_decode_box_autoadd_tx_update_dto(dynamic raw);
+
+  @protected
+  int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  BudgetProgressDto dco_decode_budget_progress_dto(dynamic raw);
+
+  @protected
+  BudgetUpsertDto dco_decode_budget_upsert_dto(dynamic raw);
+
+  @protected
+  CategoryDto dco_decode_category_dto(dynamic raw);
+
+  @protected
+  double dco_decode_f_64(dynamic raw);
+
+  @protected
+  GoalProgressDto dco_decode_goal_progress_dto(dynamic raw);
+
+  @protected
+  GoalUpsertDto dco_decode_goal_upsert_dto(dynamic raw);
+
+  @protected
+  HomeSummaryDto dco_decode_home_summary_dto(dynamic raw);
+
+  @protected
+  int dco_decode_i_32(dynamic raw);
+
+  @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw);
+
+  @protected
+  IngestReportDto dco_decode_ingest_report_dto(dynamic raw);
+
+  @protected
+  LedgerFilterDto dco_decode_ledger_filter_dto(dynamic raw);
+
+  @protected
+  LedgerRowDto dco_decode_ledger_row_dto(dynamic raw);
+
+  @protected
+  List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<AccountDto> dco_decode_list_account_dto(dynamic raw);
+
+  @protected
+  List<BudgetProgressDto> dco_decode_list_budget_progress_dto(dynamic raw);
+
+  @protected
+  List<CategoryDto> dco_decode_list_category_dto(dynamic raw);
+
+  @protected
+  List<GoalProgressDto> dco_decode_list_goal_progress_dto(dynamic raw);
+
+  @protected
+  List<LedgerRowDto> dco_decode_list_ledger_row_dto(dynamic raw);
+
+  @protected
+  Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
+
+  @protected
+  List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<RawSmsDto> dco_decode_list_raw_sms_dto(dynamic raw);
+
+  @protected
+  List<RuleDto> dco_decode_list_rule_dto(dynamic raw);
+
+  @protected
+  List<SettingEntryDto> dco_decode_list_setting_entry_dto(dynamic raw);
+
+  @protected
+  List<SmsTemplateDto> dco_decode_list_sms_template_dto(dynamic raw);
+
+  @protected
+  List<SpanAssignmentDto> dco_decode_list_span_assignment_dto(dynamic raw);
+
+  @protected
+  List<SubscriptionDto> dco_decode_list_subscription_dto(dynamic raw);
+
+  @protected
+  List<TokenSpanDto> dco_decode_list_token_span_dto(dynamic raw);
+
+  @protected
+  List<UnparsedSmsDto> dco_decode_list_unparsed_sms_dto(dynamic raw);
+
+  @protected
+  ManualTxInputDto dco_decode_manual_tx_input_dto(dynamic raw);
+
+  @protected
+  String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  RawSmsDto dco_decode_raw_sms_dto(dynamic raw);
+
+  @protected
+  RuleDto dco_decode_rule_dto(dynamic raw);
+
+  @protected
+  RuleUpsertDto dco_decode_rule_upsert_dto(dynamic raw);
+
+  @protected
+  SettingEntryDto dco_decode_setting_entry_dto(dynamic raw);
+
+  @protected
+  SmsTemplateDto dco_decode_sms_template_dto(dynamic raw);
+
+  @protected
+  SpanAssignmentDto dco_decode_span_assignment_dto(dynamic raw);
+
+  @protected
+  SubscriptionDto dco_decode_subscription_dto(dynamic raw);
+
+  @protected
+  SubscriptionUpsertDto dco_decode_subscription_upsert_dto(dynamic raw);
+
+  @protected
+  TemplateSaveResultDto dco_decode_template_save_result_dto(dynamic raw);
+
+  @protected
+  TokenSpanDto dco_decode_token_span_dto(dynamic raw);
+
+  @protected
+  TxUpdateDto dco_decode_tx_update_dto(dynamic raw);
+
+  @protected
+  int dco_decode_u_32(dynamic raw);
 
   @protected
   int dco_decode_u_8(dynamic raw);
@@ -34,10 +210,229 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void dco_decode_unit(dynamic raw);
 
   @protected
+  UnparsedSmsDto dco_decode_unparsed_sms_dto(dynamic raw);
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AccountDto sse_decode_account_dto(SseDeserializer deserializer);
+
+  @protected
+  AccountUpsertDto sse_decode_account_upsert_dto(SseDeserializer deserializer);
+
+  @protected
+  AutoGuessDto sse_decode_auto_guess_dto(SseDeserializer deserializer);
+
+  @protected
+  bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  AccountUpsertDto sse_decode_box_autoadd_account_upsert_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BudgetUpsertDto sse_decode_box_autoadd_budget_upsert_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  GoalUpsertDto sse_decode_box_autoadd_goal_upsert_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  LedgerFilterDto sse_decode_box_autoadd_ledger_filter_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ManualTxInputDto sse_decode_box_autoadd_manual_tx_input_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RuleUpsertDto sse_decode_box_autoadd_rule_upsert_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SubscriptionUpsertDto sse_decode_box_autoadd_subscription_upsert_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TxUpdateDto sse_decode_box_autoadd_tx_update_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  BudgetProgressDto sse_decode_budget_progress_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BudgetUpsertDto sse_decode_budget_upsert_dto(SseDeserializer deserializer);
+
+  @protected
+  CategoryDto sse_decode_category_dto(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_f_64(SseDeserializer deserializer);
+
+  @protected
+  GoalProgressDto sse_decode_goal_progress_dto(SseDeserializer deserializer);
+
+  @protected
+  GoalUpsertDto sse_decode_goal_upsert_dto(SseDeserializer deserializer);
+
+  @protected
+  HomeSummaryDto sse_decode_home_summary_dto(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer);
+
+  @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
+
+  @protected
+  IngestReportDto sse_decode_ingest_report_dto(SseDeserializer deserializer);
+
+  @protected
+  LedgerFilterDto sse_decode_ledger_filter_dto(SseDeserializer deserializer);
+
+  @protected
+  LedgerRowDto sse_decode_ledger_row_dto(SseDeserializer deserializer);
+
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<AccountDto> sse_decode_list_account_dto(SseDeserializer deserializer);
+
+  @protected
+  List<BudgetProgressDto> sse_decode_list_budget_progress_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<CategoryDto> sse_decode_list_category_dto(SseDeserializer deserializer);
+
+  @protected
+  List<GoalProgressDto> sse_decode_list_goal_progress_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LedgerRowDto> sse_decode_list_ledger_row_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
+
+  @protected
+  List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<RawSmsDto> sse_decode_list_raw_sms_dto(SseDeserializer deserializer);
+
+  @protected
+  List<RuleDto> sse_decode_list_rule_dto(SseDeserializer deserializer);
+
+  @protected
+  List<SettingEntryDto> sse_decode_list_setting_entry_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SmsTemplateDto> sse_decode_list_sms_template_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SpanAssignmentDto> sse_decode_list_span_assignment_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<SubscriptionDto> sse_decode_list_subscription_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<TokenSpanDto> sse_decode_list_token_span_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<UnparsedSmsDto> sse_decode_list_unparsed_sms_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ManualTxInputDto sse_decode_manual_tx_input_dto(SseDeserializer deserializer);
+
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  RawSmsDto sse_decode_raw_sms_dto(SseDeserializer deserializer);
+
+  @protected
+  RuleDto sse_decode_rule_dto(SseDeserializer deserializer);
+
+  @protected
+  RuleUpsertDto sse_decode_rule_upsert_dto(SseDeserializer deserializer);
+
+  @protected
+  SettingEntryDto sse_decode_setting_entry_dto(SseDeserializer deserializer);
+
+  @protected
+  SmsTemplateDto sse_decode_sms_template_dto(SseDeserializer deserializer);
+
+  @protected
+  SpanAssignmentDto sse_decode_span_assignment_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  SubscriptionDto sse_decode_subscription_dto(SseDeserializer deserializer);
+
+  @protected
+  SubscriptionUpsertDto sse_decode_subscription_upsert_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TemplateSaveResultDto sse_decode_template_save_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  TokenSpanDto sse_decode_token_span_dto(SseDeserializer deserializer);
+
+  @protected
+  TxUpdateDto sse_decode_tx_update_dto(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_u_32(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_8(SseDeserializer deserializer);
@@ -46,13 +441,178 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_decode_unit(SseDeserializer deserializer);
 
   @protected
-  int sse_decode_i_32(SseDeserializer deserializer);
-
-  @protected
-  bool sse_decode_bool(SseDeserializer deserializer);
+  UnparsedSmsDto sse_decode_unparsed_sms_dto(SseDeserializer deserializer);
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_account_dto(AccountDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_account_upsert_dto(
+    AccountUpsertDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_auto_guess_dto(AutoGuessDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_account_upsert_dto(
+    AccountUpsertDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_budget_upsert_dto(
+    BudgetUpsertDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_goal_upsert_dto(
+    GoalUpsertDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_ledger_filter_dto(
+    LedgerFilterDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_manual_tx_input_dto(
+    ManualTxInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_rule_upsert_dto(
+    RuleUpsertDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_subscription_upsert_dto(
+    SubscriptionUpsertDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_tx_update_dto(
+    TxUpdateDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_budget_progress_dto(
+    BudgetProgressDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_budget_upsert_dto(
+    BudgetUpsertDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_category_dto(CategoryDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_goal_progress_dto(
+    GoalProgressDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_goal_upsert_dto(GoalUpsertDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_home_summary_dto(
+    HomeSummaryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ingest_report_dto(
+    IngestReportDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_ledger_filter_dto(
+    LedgerFilterDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_ledger_row_dto(LedgerRowDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_account_dto(
+    List<AccountDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_budget_progress_dto(
+    List<BudgetProgressDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_category_dto(
+    List<CategoryDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_goal_progress_dto(
+    List<GoalProgressDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_ledger_row_dto(
+    List<LedgerRowDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_i_64_strict(
+    Int64List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_8_loose(List<int> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_prim_u_8_strict(
@@ -61,16 +621,133 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_raw_sms_dto(
+    List<RawSmsDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_rule_dto(List<RuleDto> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_setting_entry_dto(
+    List<SettingEntryDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_sms_template_dto(
+    List<SmsTemplateDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_span_assignment_dto(
+    List<SpanAssignmentDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_subscription_dto(
+    List<SubscriptionDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_token_span_dto(
+    List<TokenSpanDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_unparsed_sms_dto(
+    List<UnparsedSmsDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_manual_tx_input_dto(
+    ManualTxInputDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_raw_sms_dto(RawSmsDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rule_dto(RuleDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rule_upsert_dto(RuleUpsertDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_setting_entry_dto(
+    SettingEntryDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_sms_template_dto(
+    SmsTemplateDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_span_assignment_dto(
+    SpanAssignmentDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_subscription_dto(
+    SubscriptionDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_subscription_upsert_dto(
+    SubscriptionUpsertDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_template_save_result_dto(
+    TemplateSaveResultDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_token_span_dto(TokenSpanDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tx_update_dto(TxUpdateDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_32(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_u_8(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_unit(void self, SseSerializer serializer);
 
   @protected
-  void sse_encode_i_32(int self, SseSerializer serializer);
-
-  @protected
-  void sse_encode_bool(bool self, SseSerializer serializer);
+  void sse_encode_unparsed_sms_dto(
+    UnparsedSmsDto self,
+    SseSerializer serializer,
+  );
 }
 
 // Section: wire_class

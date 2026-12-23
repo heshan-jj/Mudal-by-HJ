@@ -67,7 +67,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1908989772;
+  int get rustContentHash => -129019648;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -79,7 +79,135 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
 }
 
 abstract class RustLibApi extends BaseApi {
+  Future<void> crateApiAddGoalContribution({
+    required PlatformInt64 goalId,
+    required PlatformInt64 amountMinor,
+    String? note,
+    required PlatformInt64 createdAtMs,
+  });
+
+  Future<AutoGuessDto> crateApiAutoGuessSms({
+    required String sender,
+    required String body,
+  });
+
+  Future<void> crateApiCloseDb();
+
+  Future<void> crateApiDeleteBudget({required PlatformInt64 id});
+
+  Future<void> crateApiDeleteGoal({required PlatformInt64 id});
+
+  Future<void> crateApiDeleteRule({required PlatformInt64 id});
+
+  Future<void> crateApiDeleteTemplate({required PlatformInt64 id});
+
+  Future<void> crateApiDeleteTransaction({required PlatformInt64 id});
+
+  Future<String> crateApiExportCsv({required LedgerFilterDto filter});
+
+  Future<HomeSummaryDto> crateApiGetHomeSummary({required PlatformInt64 nowMs});
+
+  Future<List<SettingEntryDto>> crateApiGetSettings();
+
+  Future<void> crateApiIgnoreUnparsed({
+    required PlatformInt64 id,
+    required bool ignoreSender,
+  });
+
+  Future<IngestReportDto> crateApiIngestSmsBatch({
+    required List<RawSmsDto> batch,
+  });
+
+  Future<void> crateApiInitDb({required String dbPath, required List<int> key});
+
+  Future<List<AccountDto>> crateApiListAccounts({
+    required bool includeArchived,
+  });
+
+  Future<List<BudgetProgressDto>> crateApiListBudgets({
+    required PlatformInt64 nowMs,
+  });
+
+  Future<List<CategoryDto>> crateApiListCategories();
+
+  Future<List<GoalProgressDto>> crateApiListGoals({
+    required PlatformInt64 nowMs,
+  });
+
+  Future<List<UnparsedSmsDto>> crateApiListPendingUnparsed();
+
+  Future<List<RuleDto>> crateApiListRules();
+
+  Future<List<SubscriptionDto>> crateApiListSubscriptions();
+
+  Future<List<SmsTemplateDto>> crateApiListTemplates();
+
+  Future<void> crateApiMergeAccounts({
+    required PlatformInt64 sourceId,
+    required PlatformInt64 targetId,
+  });
+
   Future<String> crateApiPing();
+
+  Future<int> crateApiPreviewTemplateMatches({
+    required String sender,
+    required String body,
+    required String direction,
+    required List<SpanAssignmentDto> assignments,
+    String? regexOverride,
+  });
+
+  Future<List<LedgerRowDto>> crateApiQueryTransactions({
+    required LedgerFilterDto filter,
+  });
+
+  Future<int> crateApiRefreshSubscriptions();
+
+  Future<TemplateSaveResultDto> crateApiSaveTemplateAndBackfill({
+    required String name,
+    required String senderPattern,
+    required String sampleBody,
+    required String direction,
+    required List<SpanAssignmentDto> assignments,
+    String? regexOverride,
+  });
+
+  Future<void> crateApiSetSetting({
+    required String key,
+    required String valueJson,
+  });
+
+  Future<void> crateApiSetSubscriptionStatus({
+    required PlatformInt64 id,
+    required String status,
+  });
+
+  Future<void> crateApiToggleTemplate({
+    required PlatformInt64 id,
+    required bool enabled,
+  });
+
+  Future<void> crateApiUnlinkTransfer({required String pairId});
+
+  Future<void> crateApiUpdateTransaction({required TxUpdateDto input});
+
+  Future<PlatformInt64> crateApiUpsertAccount({
+    required AccountUpsertDto input,
+  });
+
+  Future<PlatformInt64> crateApiUpsertBudget({required BudgetUpsertDto input});
+
+  Future<PlatformInt64> crateApiUpsertGoal({required GoalUpsertDto input});
+
+  Future<PlatformInt64> crateApiUpsertManualTransaction({
+    required ManualTxInputDto input,
+  });
+
+  Future<PlatformInt64> crateApiUpsertRule({required RuleUpsertDto input});
+
+  Future<PlatformInt64> crateApiUpsertSubscription({
+    required SubscriptionUpsertDto input,
+  });
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -91,6 +219,688 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   });
 
   @override
+  Future<void> crateApiAddGoalContribution({
+    required PlatformInt64 goalId,
+    required PlatformInt64 amountMinor,
+    String? note,
+    required PlatformInt64 createdAtMs,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(goalId, serializer);
+          sse_encode_i_64(amountMinor, serializer);
+          sse_encode_opt_String(note, serializer);
+          sse_encode_i_64(createdAtMs, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 1,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiAddGoalContributionConstMeta,
+        argValues: [goalId, amountMinor, note, createdAtMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAddGoalContributionConstMeta =>
+      const TaskConstMeta(
+        debugName: "add_goal_contribution",
+        argNames: ["goalId", "amountMinor", "note", "createdAtMs"],
+      );
+
+  @override
+  Future<AutoGuessDto> crateApiAutoGuessSms({
+    required String sender,
+    required String body,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sender, serializer);
+          sse_encode_String(body, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 2,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_auto_guess_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiAutoGuessSmsConstMeta,
+        argValues: [sender, body],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAutoGuessSmsConstMeta => const TaskConstMeta(
+    debugName: "auto_guess_sms",
+    argNames: ["sender", "body"],
+  );
+
+  @override
+  Future<void> crateApiCloseDb() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 3,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiCloseDbConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCloseDbConstMeta =>
+      const TaskConstMeta(debugName: "close_db", argNames: []);
+
+  @override
+  Future<void> crateApiDeleteBudget({required PlatformInt64 id}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDeleteBudgetConstMeta,
+        argValues: [id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDeleteBudgetConstMeta =>
+      const TaskConstMeta(debugName: "delete_budget", argNames: ["id"]);
+
+  @override
+  Future<void> crateApiDeleteGoal({required PlatformInt64 id}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 5,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDeleteGoalConstMeta,
+        argValues: [id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDeleteGoalConstMeta =>
+      const TaskConstMeta(debugName: "delete_goal", argNames: ["id"]);
+
+  @override
+  Future<void> crateApiDeleteRule({required PlatformInt64 id}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 6,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDeleteRuleConstMeta,
+        argValues: [id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDeleteRuleConstMeta =>
+      const TaskConstMeta(debugName: "delete_rule", argNames: ["id"]);
+
+  @override
+  Future<void> crateApiDeleteTemplate({required PlatformInt64 id}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDeleteTemplateConstMeta,
+        argValues: [id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDeleteTemplateConstMeta =>
+      const TaskConstMeta(debugName: "delete_template", argNames: ["id"]);
+
+  @override
+  Future<void> crateApiDeleteTransaction({required PlatformInt64 id}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 8,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDeleteTransactionConstMeta,
+        argValues: [id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDeleteTransactionConstMeta =>
+      const TaskConstMeta(debugName: "delete_transaction", argNames: ["id"]);
+
+  @override
+  Future<String> crateApiExportCsv({required LedgerFilterDto filter}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_ledger_filter_dto(filter, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 9,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiExportCsvConstMeta,
+        argValues: [filter],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiExportCsvConstMeta =>
+      const TaskConstMeta(debugName: "export_csv", argNames: ["filter"]);
+
+  @override
+  Future<HomeSummaryDto> crateApiGetHomeSummary({
+    required PlatformInt64 nowMs,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(nowMs, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_home_summary_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiGetHomeSummaryConstMeta,
+        argValues: [nowMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGetHomeSummaryConstMeta =>
+      const TaskConstMeta(debugName: "get_home_summary", argNames: ["nowMs"]);
+
+  @override
+  Future<List<SettingEntryDto>> crateApiGetSettings() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_setting_entry_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiGetSettingsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiGetSettingsConstMeta =>
+      const TaskConstMeta(debugName: "get_settings", argNames: []);
+
+  @override
+  Future<void> crateApiIgnoreUnparsed({
+    required PlatformInt64 id,
+    required bool ignoreSender,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(id, serializer);
+          sse_encode_bool(ignoreSender, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 12,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiIgnoreUnparsedConstMeta,
+        argValues: [id, ignoreSender],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiIgnoreUnparsedConstMeta => const TaskConstMeta(
+    debugName: "ignore_unparsed",
+    argNames: ["id", "ignoreSender"],
+  );
+
+  @override
+  Future<IngestReportDto> crateApiIngestSmsBatch({
+    required List<RawSmsDto> batch,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_raw_sms_dto(batch, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 13,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_ingest_report_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiIngestSmsBatchConstMeta,
+        argValues: [batch],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiIngestSmsBatchConstMeta =>
+      const TaskConstMeta(debugName: "ingest_sms_batch", argNames: ["batch"]);
+
+  @override
+  Future<void> crateApiInitDb({
+    required String dbPath,
+    required List<int> key,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dbPath, serializer);
+          sse_encode_list_prim_u_8_loose(key, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 14,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiInitDbConstMeta,
+        argValues: [dbPath, key],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiInitDbConstMeta =>
+      const TaskConstMeta(debugName: "init_db", argNames: ["dbPath", "key"]);
+
+  @override
+  Future<List<AccountDto>> crateApiListAccounts({
+    required bool includeArchived,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_bool(includeArchived, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 15,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_account_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiListAccountsConstMeta,
+        argValues: [includeArchived],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiListAccountsConstMeta => const TaskConstMeta(
+    debugName: "list_accounts",
+    argNames: ["includeArchived"],
+  );
+
+  @override
+  Future<List<BudgetProgressDto>> crateApiListBudgets({
+    required PlatformInt64 nowMs,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(nowMs, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 16,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_budget_progress_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiListBudgetsConstMeta,
+        argValues: [nowMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiListBudgetsConstMeta =>
+      const TaskConstMeta(debugName: "list_budgets", argNames: ["nowMs"]);
+
+  @override
+  Future<List<CategoryDto>> crateApiListCategories() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 17,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_category_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiListCategoriesConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiListCategoriesConstMeta =>
+      const TaskConstMeta(debugName: "list_categories", argNames: []);
+
+  @override
+  Future<List<GoalProgressDto>> crateApiListGoals({
+    required PlatformInt64 nowMs,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(nowMs, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 18,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_goal_progress_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiListGoalsConstMeta,
+        argValues: [nowMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiListGoalsConstMeta =>
+      const TaskConstMeta(debugName: "list_goals", argNames: ["nowMs"]);
+
+  @override
+  Future<List<UnparsedSmsDto>> crateApiListPendingUnparsed() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 19,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_unparsed_sms_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiListPendingUnparsedConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiListPendingUnparsedConstMeta =>
+      const TaskConstMeta(debugName: "list_pending_unparsed", argNames: []);
+
+  @override
+  Future<List<RuleDto>> crateApiListRules() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 20,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_rule_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiListRulesConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiListRulesConstMeta =>
+      const TaskConstMeta(debugName: "list_rules", argNames: []);
+
+  @override
+  Future<List<SubscriptionDto>> crateApiListSubscriptions() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 21,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_subscription_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiListSubscriptionsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiListSubscriptionsConstMeta =>
+      const TaskConstMeta(debugName: "list_subscriptions", argNames: []);
+
+  @override
+  Future<List<SmsTemplateDto>> crateApiListTemplates() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 22,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_sms_template_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiListTemplatesConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiListTemplatesConstMeta =>
+      const TaskConstMeta(debugName: "list_templates", argNames: []);
+
+  @override
+  Future<void> crateApiMergeAccounts({
+    required PlatformInt64 sourceId,
+    required PlatformInt64 targetId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(sourceId, serializer);
+          sse_encode_i_64(targetId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 23,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiMergeAccountsConstMeta,
+        argValues: [sourceId, targetId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiMergeAccountsConstMeta => const TaskConstMeta(
+    debugName: "merge_accounts",
+    argNames: ["sourceId", "targetId"],
+  );
+
+  @override
   Future<String> crateApiPing() {
     return handler.executeNormal(
       NormalTask(
@@ -99,7 +909,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 1,
+            funcId: 24,
             port: port_,
           );
         },
@@ -117,6 +927,507 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiPingConstMeta =>
       const TaskConstMeta(debugName: "ping", argNames: []);
 
+  @override
+  Future<int> crateApiPreviewTemplateMatches({
+    required String sender,
+    required String body,
+    required String direction,
+    required List<SpanAssignmentDto> assignments,
+    String? regexOverride,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(sender, serializer);
+          sse_encode_String(body, serializer);
+          sse_encode_String(direction, serializer);
+          sse_encode_list_span_assignment_dto(assignments, serializer);
+          sse_encode_opt_String(regexOverride, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 25,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_32,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiPreviewTemplateMatchesConstMeta,
+        argValues: [sender, body, direction, assignments, regexOverride],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPreviewTemplateMatchesConstMeta =>
+      const TaskConstMeta(
+        debugName: "preview_template_matches",
+        argNames: [
+          "sender",
+          "body",
+          "direction",
+          "assignments",
+          "regexOverride",
+        ],
+      );
+
+  @override
+  Future<List<LedgerRowDto>> crateApiQueryTransactions({
+    required LedgerFilterDto filter,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_ledger_filter_dto(filter, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 26,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_ledger_row_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiQueryTransactionsConstMeta,
+        argValues: [filter],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiQueryTransactionsConstMeta => const TaskConstMeta(
+    debugName: "query_transactions",
+    argNames: ["filter"],
+  );
+
+  @override
+  Future<int> crateApiRefreshSubscriptions() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 27,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_u_32,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiRefreshSubscriptionsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiRefreshSubscriptionsConstMeta =>
+      const TaskConstMeta(debugName: "refresh_subscriptions", argNames: []);
+
+  @override
+  Future<TemplateSaveResultDto> crateApiSaveTemplateAndBackfill({
+    required String name,
+    required String senderPattern,
+    required String sampleBody,
+    required String direction,
+    required List<SpanAssignmentDto> assignments,
+    String? regexOverride,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(name, serializer);
+          sse_encode_String(senderPattern, serializer);
+          sse_encode_String(sampleBody, serializer);
+          sse_encode_String(direction, serializer);
+          sse_encode_list_span_assignment_dto(assignments, serializer);
+          sse_encode_opt_String(regexOverride, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 28,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_template_save_result_dto,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiSaveTemplateAndBackfillConstMeta,
+        argValues: [
+          name,
+          senderPattern,
+          sampleBody,
+          direction,
+          assignments,
+          regexOverride,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSaveTemplateAndBackfillConstMeta =>
+      const TaskConstMeta(
+        debugName: "save_template_and_backfill",
+        argNames: [
+          "name",
+          "senderPattern",
+          "sampleBody",
+          "direction",
+          "assignments",
+          "regexOverride",
+        ],
+      );
+
+  @override
+  Future<void> crateApiSetSetting({
+    required String key,
+    required String valueJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(key, serializer);
+          sse_encode_String(valueJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 29,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiSetSettingConstMeta,
+        argValues: [key, valueJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSetSettingConstMeta => const TaskConstMeta(
+    debugName: "set_setting",
+    argNames: ["key", "valueJson"],
+  );
+
+  @override
+  Future<void> crateApiSetSubscriptionStatus({
+    required PlatformInt64 id,
+    required String status,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(id, serializer);
+          sse_encode_String(status, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 30,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiSetSubscriptionStatusConstMeta,
+        argValues: [id, status],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSetSubscriptionStatusConstMeta =>
+      const TaskConstMeta(
+        debugName: "set_subscription_status",
+        argNames: ["id", "status"],
+      );
+
+  @override
+  Future<void> crateApiToggleTemplate({
+    required PlatformInt64 id,
+    required bool enabled,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(id, serializer);
+          sse_encode_bool(enabled, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 31,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiToggleTemplateConstMeta,
+        argValues: [id, enabled],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiToggleTemplateConstMeta => const TaskConstMeta(
+    debugName: "toggle_template",
+    argNames: ["id", "enabled"],
+  );
+
+  @override
+  Future<void> crateApiUnlinkTransfer({required String pairId}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(pairId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 32,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiUnlinkTransferConstMeta,
+        argValues: [pairId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiUnlinkTransferConstMeta =>
+      const TaskConstMeta(debugName: "unlink_transfer", argNames: ["pairId"]);
+
+  @override
+  Future<void> crateApiUpdateTransaction({required TxUpdateDto input}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_tx_update_dto(input, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 33,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiUpdateTransactionConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiUpdateTransactionConstMeta =>
+      const TaskConstMeta(debugName: "update_transaction", argNames: ["input"]);
+
+  @override
+  Future<PlatformInt64> crateApiUpsertAccount({
+    required AccountUpsertDto input,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_account_upsert_dto(input, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 34,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_i_64,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiUpsertAccountConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiUpsertAccountConstMeta =>
+      const TaskConstMeta(debugName: "upsert_account", argNames: ["input"]);
+
+  @override
+  Future<PlatformInt64> crateApiUpsertBudget({required BudgetUpsertDto input}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_budget_upsert_dto(input, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 35,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_i_64,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiUpsertBudgetConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiUpsertBudgetConstMeta =>
+      const TaskConstMeta(debugName: "upsert_budget", argNames: ["input"]);
+
+  @override
+  Future<PlatformInt64> crateApiUpsertGoal({required GoalUpsertDto input}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_goal_upsert_dto(input, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 36,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_i_64,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiUpsertGoalConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiUpsertGoalConstMeta =>
+      const TaskConstMeta(debugName: "upsert_goal", argNames: ["input"]);
+
+  @override
+  Future<PlatformInt64> crateApiUpsertManualTransaction({
+    required ManualTxInputDto input,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_manual_tx_input_dto(input, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 37,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_i_64,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiUpsertManualTransactionConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiUpsertManualTransactionConstMeta =>
+      const TaskConstMeta(
+        debugName: "upsert_manual_transaction",
+        argNames: ["input"],
+      );
+
+  @override
+  Future<PlatformInt64> crateApiUpsertRule({required RuleUpsertDto input}) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_rule_upsert_dto(input, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 38,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_i_64,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiUpsertRuleConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiUpsertRuleConstMeta =>
+      const TaskConstMeta(debugName: "upsert_rule", argNames: ["input"]);
+
+  @override
+  Future<PlatformInt64> crateApiUpsertSubscription({
+    required SubscriptionUpsertDto input,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_box_autoadd_subscription_upsert_dto(input, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 39,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_i_64,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiUpsertSubscriptionConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiUpsertSubscriptionConstMeta => const TaskConstMeta(
+    debugName: "upsert_subscription",
+    argNames: ["input"],
+  );
+
   @protected
   String dco_decode_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
@@ -124,9 +1435,654 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AccountDto dco_decode_account_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    return AccountDto(
+      id: dco_decode_i_64(arr[0]),
+      bankKey: dco_decode_String(arr[1]),
+      name: dco_decode_String(arr[2]),
+      accountHint: dco_decode_opt_String(arr[3]),
+      accountType: dco_decode_String(arr[4]),
+      balanceMinor: dco_decode_i_64(arr[5]),
+      balanceUpdatedAtMs: dco_decode_opt_box_autoadd_i_64(arr[6]),
+      colorHex: dco_decode_opt_String(arr[7]),
+      isArchived: dco_decode_bool(arr[8]),
+      mergedIntoId: dco_decode_opt_box_autoadd_i_64(arr[9]),
+    );
+  }
+
+  @protected
+  AccountUpsertDto dco_decode_account_upsert_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return AccountUpsertDto(
+      id: dco_decode_opt_box_autoadd_i_64(arr[0]),
+      bankKey: dco_decode_String(arr[1]),
+      name: dco_decode_String(arr[2]),
+      accountHint: dco_decode_opt_String(arr[3]),
+      accountType: dco_decode_String(arr[4]),
+      balanceMinor: dco_decode_i_64(arr[5]),
+      colorHex: dco_decode_opt_String(arr[6]),
+      isArchived: dco_decode_bool(arr[7]),
+    );
+  }
+
+  @protected
+  AutoGuessDto dco_decode_auto_guess_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return AutoGuessDto(
+      sender: dco_decode_String(arr[0]),
+      body: dco_decode_String(arr[1]),
+      tokens: dco_decode_list_token_span_dto(arr[2]),
+      direction: dco_decode_String(arr[3]),
+      assignments: dco_decode_list_span_assignment_dto(arr[4]),
+      matchCount: dco_decode_u_32(arr[5]),
+    );
+  }
+
+  @protected
+  bool dco_decode_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as bool;
+  }
+
+  @protected
+  AccountUpsertDto dco_decode_box_autoadd_account_upsert_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_account_upsert_dto(raw);
+  }
+
+  @protected
+  BudgetUpsertDto dco_decode_box_autoadd_budget_upsert_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_budget_upsert_dto(raw);
+  }
+
+  @protected
+  GoalUpsertDto dco_decode_box_autoadd_goal_upsert_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_goal_upsert_dto(raw);
+  }
+
+  @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_i_64(raw);
+  }
+
+  @protected
+  LedgerFilterDto dco_decode_box_autoadd_ledger_filter_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_ledger_filter_dto(raw);
+  }
+
+  @protected
+  ManualTxInputDto dco_decode_box_autoadd_manual_tx_input_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_manual_tx_input_dto(raw);
+  }
+
+  @protected
+  RuleUpsertDto dco_decode_box_autoadd_rule_upsert_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_rule_upsert_dto(raw);
+  }
+
+  @protected
+  SubscriptionUpsertDto dco_decode_box_autoadd_subscription_upsert_dto(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_subscription_upsert_dto(raw);
+  }
+
+  @protected
+  TxUpdateDto dco_decode_box_autoadd_tx_update_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_tx_update_dto(raw);
+  }
+
+  @protected
+  int dco_decode_box_autoadd_u_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
+  BudgetProgressDto dco_decode_budget_progress_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    return BudgetProgressDto(
+      budgetId: dco_decode_i_64(arr[0]),
+      name: dco_decode_String(arr[1]),
+      period: dco_decode_String(arr[2]),
+      limitMinor: dco_decode_i_64(arr[3]),
+      spentMinor: dco_decode_i_64(arr[4]),
+      remainingMinor: dco_decode_i_64(arr[5]),
+      paceRatio: dco_decode_f_64(arr[6]),
+      isOver: dco_decode_bool(arr[7]),
+      categoryIds: dco_decode_list_prim_i_64_strict(arr[8]),
+      accountIds: dco_decode_list_prim_i_64_strict(arr[9]),
+      startAtMs: dco_decode_opt_box_autoadd_i_64(arr[10]),
+      endAtMs: dco_decode_opt_box_autoadd_i_64(arr[11]),
+      isEnabled: dco_decode_bool(arr[12]),
+    );
+  }
+
+  @protected
+  BudgetUpsertDto dco_decode_budget_upsert_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    return BudgetUpsertDto(
+      id: dco_decode_opt_box_autoadd_i_64(arr[0]),
+      name: dco_decode_String(arr[1]),
+      period: dco_decode_String(arr[2]),
+      limitMinor: dco_decode_i_64(arr[3]),
+      categoryIds: dco_decode_list_prim_i_64_strict(arr[4]),
+      accountIds: dco_decode_list_prim_i_64_strict(arr[5]),
+      startAtMs: dco_decode_opt_box_autoadd_i_64(arr[6]),
+      endAtMs: dco_decode_opt_box_autoadd_i_64(arr[7]),
+      isEnabled: dco_decode_bool(arr[8]),
+    );
+  }
+
+  @protected
+  CategoryDto dco_decode_category_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    return CategoryDto(
+      id: dco_decode_i_64(arr[0]),
+      name: dco_decode_String(arr[1]),
+      iconKey: dco_decode_opt_String(arr[2]),
+      colorHex: dco_decode_opt_String(arr[3]),
+      isIncome: dco_decode_bool(arr[4]),
+      isSystem: dco_decode_bool(arr[5]),
+    );
+  }
+
+  @protected
+  double dco_decode_f_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as double;
+  }
+
+  @protected
+  GoalProgressDto dco_decode_goal_progress_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    return GoalProgressDto(
+      goalId: dco_decode_i_64(arr[0]),
+      name: dco_decode_String(arr[1]),
+      targetMinor: dco_decode_i_64(arr[2]),
+      currentMinor: dco_decode_i_64(arr[3]),
+      percent: dco_decode_f_64(arr[4]),
+      requiredMonthlyMinor: dco_decode_opt_box_autoadd_i_64(arr[5]),
+      isCompleted: dco_decode_bool(arr[6]),
+      targetDateMs: dco_decode_opt_box_autoadd_i_64(arr[7]),
+      linkedAccountId: dco_decode_opt_box_autoadd_i_64(arr[8]),
+      iconKey: dco_decode_opt_String(arr[9]),
+      colorHex: dco_decode_opt_String(arr[10]),
+    );
+  }
+
+  @protected
+  GoalUpsertDto dco_decode_goal_upsert_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    return GoalUpsertDto(
+      id: dco_decode_opt_box_autoadd_i_64(arr[0]),
+      name: dco_decode_String(arr[1]),
+      targetMinor: dco_decode_i_64(arr[2]),
+      currentMinor: dco_decode_i_64(arr[3]),
+      targetDateMs: dco_decode_opt_box_autoadd_i_64(arr[4]),
+      linkedAccountId: dco_decode_opt_box_autoadd_i_64(arr[5]),
+      iconKey: dco_decode_opt_String(arr[6]),
+      colorHex: dco_decode_opt_String(arr[7]),
+      isCompleted: dco_decode_bool(arr[8]),
+    );
+  }
+
+  @protected
+  HomeSummaryDto dco_decode_home_summary_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return HomeSummaryDto(
+      netBalanceMinor: dco_decode_i_64(arr[0]),
+      monthSpentMinor: dco_decode_i_64(arr[1]),
+      monthIncomeMinor: dco_decode_i_64(arr[2]),
+      monthBudgetLimitMinor: dco_decode_opt_box_autoadd_i_64(arr[3]),
+      pendingUnparsedCount: dco_decode_u_32(arr[4]),
+      accounts: dco_decode_list_account_dto(arr[5]),
+      recentTransactions: dco_decode_list_ledger_row_dto(arr[6]),
+    );
+  }
+
+  @protected
+  int dco_decode_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeI64(raw);
+  }
+
+  @protected
+  IngestReportDto dco_decode_ingest_report_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return IngestReportDto(
+      parsed: dco_decode_u_32(arr[0]),
+      queuedUnparsed: dco_decode_u_32(arr[1]),
+      ignored: dco_decode_u_32(arr[2]),
+      duplicates: dco_decode_u_32(arr[3]),
+    );
+  }
+
+  @protected
+  LedgerFilterDto dco_decode_ledger_filter_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    return LedgerFilterDto(
+      accountId: dco_decode_opt_box_autoadd_i_64(arr[0]),
+      categoryId: dco_decode_opt_box_autoadd_i_64(arr[1]),
+      direction: dco_decode_opt_String(arr[2]),
+      search: dco_decode_opt_String(arr[3]),
+      fromMs: dco_decode_opt_box_autoadd_i_64(arr[4]),
+      toMs: dco_decode_opt_box_autoadd_i_64(arr[5]),
+      uncategorizedOnly: dco_decode_bool(arr[6]),
+      limit: dco_decode_opt_box_autoadd_u_32(arr[7]),
+      offset: dco_decode_opt_box_autoadd_u_32(arr[8]),
+    );
+  }
+
+  @protected
+  LedgerRowDto dco_decode_ledger_row_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 17)
+      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
+    return LedgerRowDto(
+      id: dco_decode_i_64(arr[0]),
+      accountId: dco_decode_i_64(arr[1]),
+      accountName: dco_decode_String(arr[2]),
+      direction: dco_decode_String(arr[3]),
+      amountMinor: dco_decode_i_64(arr[4]),
+      merchant: dco_decode_String(arr[5]),
+      rawMerchant: dco_decode_opt_String(arr[6]),
+      categoryId: dco_decode_opt_box_autoadd_i_64(arr[7]),
+      categoryName: dco_decode_String(arr[8]),
+      labels: dco_decode_list_String(arr[9]),
+      balanceAfterMinor: dco_decode_opt_box_autoadd_i_64(arr[10]),
+      occurredAtMs: dco_decode_i_64(arr[11]),
+      source: dco_decode_String(arr[12]),
+      transferPairId: dco_decode_opt_String(arr[13]),
+      subscriptionId: dco_decode_opt_box_autoadd_i_64(arr[14]),
+      notes: dco_decode_opt_String(arr[15]),
+      isExcluded: dco_decode_bool(arr[16]),
+    );
+  }
+
+  @protected
+  List<String> dco_decode_list_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_String).toList();
+  }
+
+  @protected
+  List<AccountDto> dco_decode_list_account_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_account_dto).toList();
+  }
+
+  @protected
+  List<BudgetProgressDto> dco_decode_list_budget_progress_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_budget_progress_dto).toList();
+  }
+
+  @protected
+  List<CategoryDto> dco_decode_list_category_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_category_dto).toList();
+  }
+
+  @protected
+  List<GoalProgressDto> dco_decode_list_goal_progress_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_goal_progress_dto).toList();
+  }
+
+  @protected
+  List<LedgerRowDto> dco_decode_list_ledger_row_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_ledger_row_dto).toList();
+  }
+
+  @protected
+  Int64List dco_decode_list_prim_i_64_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeInt64List(raw);
+  }
+
+  @protected
+  List<int> dco_decode_list_prim_u_8_loose(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as List<int>;
+  }
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  List<RawSmsDto> dco_decode_list_raw_sms_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_raw_sms_dto).toList();
+  }
+
+  @protected
+  List<RuleDto> dco_decode_list_rule_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_rule_dto).toList();
+  }
+
+  @protected
+  List<SettingEntryDto> dco_decode_list_setting_entry_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_setting_entry_dto).toList();
+  }
+
+  @protected
+  List<SmsTemplateDto> dco_decode_list_sms_template_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_sms_template_dto).toList();
+  }
+
+  @protected
+  List<SpanAssignmentDto> dco_decode_list_span_assignment_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_span_assignment_dto).toList();
+  }
+
+  @protected
+  List<SubscriptionDto> dco_decode_list_subscription_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_subscription_dto).toList();
+  }
+
+  @protected
+  List<TokenSpanDto> dco_decode_list_token_span_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_token_span_dto).toList();
+  }
+
+  @protected
+  List<UnparsedSmsDto> dco_decode_list_unparsed_sms_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_unparsed_sms_dto).toList();
+  }
+
+  @protected
+  ManualTxInputDto dco_decode_manual_tx_input_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    return ManualTxInputDto(
+      id: dco_decode_opt_box_autoadd_i_64(arr[0]),
+      accountId: dco_decode_i_64(arr[1]),
+      direction: dco_decode_String(arr[2]),
+      amountMinor: dco_decode_i_64(arr[3]),
+      merchant: dco_decode_String(arr[4]),
+      categoryId: dco_decode_opt_box_autoadd_i_64(arr[5]),
+      labels: dco_decode_list_String(arr[6]),
+      occurredAtMs: dco_decode_i_64(arr[7]),
+      notes: dco_decode_opt_String(arr[8]),
+      isExcluded: dco_decode_bool(arr[9]),
+    );
+  }
+
+  @protected
+  String? dco_decode_opt_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_String(raw);
+  }
+
+  @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_i_64(raw);
+  }
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_u_32(raw);
+  }
+
+  @protected
+  RawSmsDto dco_decode_raw_sms_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return RawSmsDto(
+      sender: dco_decode_String(arr[0]),
+      body: dco_decode_String(arr[1]),
+      receivedAtMs: dco_decode_i_64(arr[2]),
+    );
+  }
+
+  @protected
+  RuleDto dco_decode_rule_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    return RuleDto(
+      id: dco_decode_i_64(arr[0]),
+      name: dco_decode_String(arr[1]),
+      matchField: dco_decode_String(arr[2]),
+      matchPattern: dco_decode_String(arr[3]),
+      directionFilter: dco_decode_opt_String(arr[4]),
+      minAmountMinor: dco_decode_opt_box_autoadd_i_64(arr[5]),
+      maxAmountMinor: dco_decode_opt_box_autoadd_i_64(arr[6]),
+      setCategoryId: dco_decode_opt_box_autoadd_i_64(arr[7]),
+      setMerchant: dco_decode_opt_String(arr[8]),
+      addLabels: dco_decode_list_String(arr[9]),
+      priority: dco_decode_i_32(arr[10]),
+      isEnabled: dco_decode_bool(arr[11]),
+    );
+  }
+
+  @protected
+  RuleUpsertDto dco_decode_rule_upsert_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
+    return RuleUpsertDto(
+      id: dco_decode_opt_box_autoadd_i_64(arr[0]),
+      name: dco_decode_String(arr[1]),
+      matchField: dco_decode_String(arr[2]),
+      matchPattern: dco_decode_String(arr[3]),
+      directionFilter: dco_decode_opt_String(arr[4]),
+      minAmountMinor: dco_decode_opt_box_autoadd_i_64(arr[5]),
+      maxAmountMinor: dco_decode_opt_box_autoadd_i_64(arr[6]),
+      setCategoryId: dco_decode_opt_box_autoadd_i_64(arr[7]),
+      setMerchant: dco_decode_opt_String(arr[8]),
+      addLabels: dco_decode_list_String(arr[9]),
+      priority: dco_decode_i_32(arr[10]),
+      isEnabled: dco_decode_bool(arr[11]),
+    );
+  }
+
+  @protected
+  SettingEntryDto dco_decode_setting_entry_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return SettingEntryDto(
+      key: dco_decode_String(arr[0]),
+      valueJson: dco_decode_String(arr[1]),
+    );
+  }
+
+  @protected
+  SmsTemplateDto dco_decode_sms_template_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    return SmsTemplateDto(
+      id: dco_decode_i_64(arr[0]),
+      senderPattern: dco_decode_String(arr[1]),
+      name: dco_decode_String(arr[2]),
+      direction: dco_decode_String(arr[3]),
+      anchorsJson: dco_decode_String(arr[4]),
+      regexOverride: dco_decode_opt_String(arr[5]),
+      priority: dco_decode_i_32(arr[6]),
+      isBuiltin: dco_decode_bool(arr[7]),
+      isEnabled: dco_decode_bool(arr[8]),
+      sampleBody: dco_decode_String(arr[9]),
+    );
+  }
+
+  @protected
+  SpanAssignmentDto dco_decode_span_assignment_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return SpanAssignmentDto(
+      start: dco_decode_u_32(arr[0]),
+      end: dco_decode_u_32(arr[1]),
+      role: dco_decode_String(arr[2]),
+    );
+  }
+
+  @protected
+  SubscriptionDto dco_decode_subscription_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    return SubscriptionDto(
+      id: dco_decode_i_64(arr[0]),
+      merchantKey: dco_decode_String(arr[1]),
+      displayName: dco_decode_String(arr[2]),
+      amountMinor: dco_decode_i_64(arr[3]),
+      cadence: dco_decode_String(arr[4]),
+      monthlyEquivalentMinor: dco_decode_i_64(arr[5]),
+      nextDueAtMs: dco_decode_opt_box_autoadd_i_64(arr[6]),
+      accountId: dco_decode_opt_box_autoadd_i_64(arr[7]),
+      categoryId: dco_decode_opt_box_autoadd_i_64(arr[8]),
+      status: dco_decode_String(arr[9]),
+      lastPaidAtMs: dco_decode_opt_box_autoadd_i_64(arr[10]),
+    );
+  }
+
+  @protected
+  SubscriptionUpsertDto dco_decode_subscription_upsert_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    return SubscriptionUpsertDto(
+      id: dco_decode_opt_box_autoadd_i_64(arr[0]),
+      merchantKey: dco_decode_String(arr[1]),
+      displayName: dco_decode_String(arr[2]),
+      amountMinor: dco_decode_i_64(arr[3]),
+      cadence: dco_decode_String(arr[4]),
+      nextDueAtMs: dco_decode_opt_box_autoadd_i_64(arr[5]),
+      accountId: dco_decode_opt_box_autoadd_i_64(arr[6]),
+      categoryId: dco_decode_opt_box_autoadd_i_64(arr[7]),
+      status: dco_decode_String(arr[8]),
+      lastPaidAtMs: dco_decode_opt_box_autoadd_i_64(arr[9]),
+    );
+  }
+
+  @protected
+  TemplateSaveResultDto dco_decode_template_save_result_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return TemplateSaveResultDto(
+      templateId: dco_decode_i_64(arr[0]),
+      backfilledCount: dco_decode_u_32(arr[1]),
+    );
+  }
+
+  @protected
+  TokenSpanDto dco_decode_token_span_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 4)
+      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    return TokenSpanDto(
+      index: dco_decode_u_32(arr[0]),
+      start: dco_decode_u_32(arr[1]),
+      end: dco_decode_u_32(arr[2]),
+      text: dco_decode_String(arr[3]),
+    );
+  }
+
+  @protected
+  TxUpdateDto dco_decode_tx_update_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    return TxUpdateDto(
+      id: dco_decode_i_64(arr[0]),
+      accountId: dco_decode_i_64(arr[1]),
+      direction: dco_decode_String(arr[2]),
+      amountMinor: dco_decode_i_64(arr[3]),
+      merchant: dco_decode_String(arr[4]),
+      categoryId: dco_decode_opt_box_autoadd_i_64(arr[5]),
+      labels: dco_decode_list_String(arr[6]),
+      occurredAtMs: dco_decode_i_64(arr[7]),
+      notes: dco_decode_opt_String(arr[8]),
+      isExcluded: dco_decode_bool(arr[9]),
+      saveMerchantRule: dco_decode_bool(arr[10]),
+    );
+  }
+
+  @protected
+  int dco_decode_u_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
   }
 
   @protected
@@ -142,6 +2098,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  UnparsedSmsDto dco_decode_unparsed_sms_dto(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return UnparsedSmsDto(
+      id: dco_decode_i_64(arr[0]),
+      sender: dco_decode_String(arr[1]),
+      body: dco_decode_String(arr[2]),
+      receivedAtMs: dco_decode_i_64(arr[3]),
+      status: dco_decode_String(arr[4]),
+    );
+  }
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_list_prim_u_8_strict(deserializer);
@@ -149,10 +2120,922 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AccountDto sse_decode_account_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_i_64(deserializer);
+    var var_bankKey = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_accountHint = sse_decode_opt_String(deserializer);
+    var var_accountType = sse_decode_String(deserializer);
+    var var_balanceMinor = sse_decode_i_64(deserializer);
+    var var_balanceUpdatedAtMs = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_colorHex = sse_decode_opt_String(deserializer);
+    var var_isArchived = sse_decode_bool(deserializer);
+    var var_mergedIntoId = sse_decode_opt_box_autoadd_i_64(deserializer);
+    return AccountDto(
+      id: var_id,
+      bankKey: var_bankKey,
+      name: var_name,
+      accountHint: var_accountHint,
+      accountType: var_accountType,
+      balanceMinor: var_balanceMinor,
+      balanceUpdatedAtMs: var_balanceUpdatedAtMs,
+      colorHex: var_colorHex,
+      isArchived: var_isArchived,
+      mergedIntoId: var_mergedIntoId,
+    );
+  }
+
+  @protected
+  AccountUpsertDto sse_decode_account_upsert_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_bankKey = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_accountHint = sse_decode_opt_String(deserializer);
+    var var_accountType = sse_decode_String(deserializer);
+    var var_balanceMinor = sse_decode_i_64(deserializer);
+    var var_colorHex = sse_decode_opt_String(deserializer);
+    var var_isArchived = sse_decode_bool(deserializer);
+    return AccountUpsertDto(
+      id: var_id,
+      bankKey: var_bankKey,
+      name: var_name,
+      accountHint: var_accountHint,
+      accountType: var_accountType,
+      balanceMinor: var_balanceMinor,
+      colorHex: var_colorHex,
+      isArchived: var_isArchived,
+    );
+  }
+
+  @protected
+  AutoGuessDto sse_decode_auto_guess_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_sender = sse_decode_String(deserializer);
+    var var_body = sse_decode_String(deserializer);
+    var var_tokens = sse_decode_list_token_span_dto(deserializer);
+    var var_direction = sse_decode_String(deserializer);
+    var var_assignments = sse_decode_list_span_assignment_dto(deserializer);
+    var var_matchCount = sse_decode_u_32(deserializer);
+    return AutoGuessDto(
+      sender: var_sender,
+      body: var_body,
+      tokens: var_tokens,
+      direction: var_direction,
+      assignments: var_assignments,
+      matchCount: var_matchCount,
+    );
+  }
+
+  @protected
+  bool sse_decode_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  AccountUpsertDto sse_decode_box_autoadd_account_upsert_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_account_upsert_dto(deserializer));
+  }
+
+  @protected
+  BudgetUpsertDto sse_decode_box_autoadd_budget_upsert_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_budget_upsert_dto(deserializer));
+  }
+
+  @protected
+  GoalUpsertDto sse_decode_box_autoadd_goal_upsert_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_goal_upsert_dto(deserializer));
+  }
+
+  @protected
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_i_64(deserializer));
+  }
+
+  @protected
+  LedgerFilterDto sse_decode_box_autoadd_ledger_filter_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_ledger_filter_dto(deserializer));
+  }
+
+  @protected
+  ManualTxInputDto sse_decode_box_autoadd_manual_tx_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_manual_tx_input_dto(deserializer));
+  }
+
+  @protected
+  RuleUpsertDto sse_decode_box_autoadd_rule_upsert_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_rule_upsert_dto(deserializer));
+  }
+
+  @protected
+  SubscriptionUpsertDto sse_decode_box_autoadd_subscription_upsert_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_subscription_upsert_dto(deserializer));
+  }
+
+  @protected
+  TxUpdateDto sse_decode_box_autoadd_tx_update_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_tx_update_dto(deserializer));
+  }
+
+  @protected
+  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_u_32(deserializer));
+  }
+
+  @protected
+  BudgetProgressDto sse_decode_budget_progress_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_budgetId = sse_decode_i_64(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_period = sse_decode_String(deserializer);
+    var var_limitMinor = sse_decode_i_64(deserializer);
+    var var_spentMinor = sse_decode_i_64(deserializer);
+    var var_remainingMinor = sse_decode_i_64(deserializer);
+    var var_paceRatio = sse_decode_f_64(deserializer);
+    var var_isOver = sse_decode_bool(deserializer);
+    var var_categoryIds = sse_decode_list_prim_i_64_strict(deserializer);
+    var var_accountIds = sse_decode_list_prim_i_64_strict(deserializer);
+    var var_startAtMs = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_endAtMs = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_isEnabled = sse_decode_bool(deserializer);
+    return BudgetProgressDto(
+      budgetId: var_budgetId,
+      name: var_name,
+      period: var_period,
+      limitMinor: var_limitMinor,
+      spentMinor: var_spentMinor,
+      remainingMinor: var_remainingMinor,
+      paceRatio: var_paceRatio,
+      isOver: var_isOver,
+      categoryIds: var_categoryIds,
+      accountIds: var_accountIds,
+      startAtMs: var_startAtMs,
+      endAtMs: var_endAtMs,
+      isEnabled: var_isEnabled,
+    );
+  }
+
+  @protected
+  BudgetUpsertDto sse_decode_budget_upsert_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_period = sse_decode_String(deserializer);
+    var var_limitMinor = sse_decode_i_64(deserializer);
+    var var_categoryIds = sse_decode_list_prim_i_64_strict(deserializer);
+    var var_accountIds = sse_decode_list_prim_i_64_strict(deserializer);
+    var var_startAtMs = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_endAtMs = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_isEnabled = sse_decode_bool(deserializer);
+    return BudgetUpsertDto(
+      id: var_id,
+      name: var_name,
+      period: var_period,
+      limitMinor: var_limitMinor,
+      categoryIds: var_categoryIds,
+      accountIds: var_accountIds,
+      startAtMs: var_startAtMs,
+      endAtMs: var_endAtMs,
+      isEnabled: var_isEnabled,
+    );
+  }
+
+  @protected
+  CategoryDto sse_decode_category_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_i_64(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_iconKey = sse_decode_opt_String(deserializer);
+    var var_colorHex = sse_decode_opt_String(deserializer);
+    var var_isIncome = sse_decode_bool(deserializer);
+    var var_isSystem = sse_decode_bool(deserializer);
+    return CategoryDto(
+      id: var_id,
+      name: var_name,
+      iconKey: var_iconKey,
+      colorHex: var_colorHex,
+      isIncome: var_isIncome,
+      isSystem: var_isSystem,
+    );
+  }
+
+  @protected
+  double sse_decode_f_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getFloat64();
+  }
+
+  @protected
+  GoalProgressDto sse_decode_goal_progress_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_goalId = sse_decode_i_64(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_targetMinor = sse_decode_i_64(deserializer);
+    var var_currentMinor = sse_decode_i_64(deserializer);
+    var var_percent = sse_decode_f_64(deserializer);
+    var var_requiredMonthlyMinor = sse_decode_opt_box_autoadd_i_64(
+      deserializer,
+    );
+    var var_isCompleted = sse_decode_bool(deserializer);
+    var var_targetDateMs = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_linkedAccountId = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_iconKey = sse_decode_opt_String(deserializer);
+    var var_colorHex = sse_decode_opt_String(deserializer);
+    return GoalProgressDto(
+      goalId: var_goalId,
+      name: var_name,
+      targetMinor: var_targetMinor,
+      currentMinor: var_currentMinor,
+      percent: var_percent,
+      requiredMonthlyMinor: var_requiredMonthlyMinor,
+      isCompleted: var_isCompleted,
+      targetDateMs: var_targetDateMs,
+      linkedAccountId: var_linkedAccountId,
+      iconKey: var_iconKey,
+      colorHex: var_colorHex,
+    );
+  }
+
+  @protected
+  GoalUpsertDto sse_decode_goal_upsert_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_targetMinor = sse_decode_i_64(deserializer);
+    var var_currentMinor = sse_decode_i_64(deserializer);
+    var var_targetDateMs = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_linkedAccountId = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_iconKey = sse_decode_opt_String(deserializer);
+    var var_colorHex = sse_decode_opt_String(deserializer);
+    var var_isCompleted = sse_decode_bool(deserializer);
+    return GoalUpsertDto(
+      id: var_id,
+      name: var_name,
+      targetMinor: var_targetMinor,
+      currentMinor: var_currentMinor,
+      targetDateMs: var_targetDateMs,
+      linkedAccountId: var_linkedAccountId,
+      iconKey: var_iconKey,
+      colorHex: var_colorHex,
+      isCompleted: var_isCompleted,
+    );
+  }
+
+  @protected
+  HomeSummaryDto sse_decode_home_summary_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_netBalanceMinor = sse_decode_i_64(deserializer);
+    var var_monthSpentMinor = sse_decode_i_64(deserializer);
+    var var_monthIncomeMinor = sse_decode_i_64(deserializer);
+    var var_monthBudgetLimitMinor = sse_decode_opt_box_autoadd_i_64(
+      deserializer,
+    );
+    var var_pendingUnparsedCount = sse_decode_u_32(deserializer);
+    var var_accounts = sse_decode_list_account_dto(deserializer);
+    var var_recentTransactions = sse_decode_list_ledger_row_dto(deserializer);
+    return HomeSummaryDto(
+      netBalanceMinor: var_netBalanceMinor,
+      monthSpentMinor: var_monthSpentMinor,
+      monthIncomeMinor: var_monthIncomeMinor,
+      monthBudgetLimitMinor: var_monthBudgetLimitMinor,
+      pendingUnparsedCount: var_pendingUnparsedCount,
+      accounts: var_accounts,
+      recentTransactions: var_recentTransactions,
+    );
+  }
+
+  @protected
+  int sse_decode_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getInt32();
+  }
+
+  @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getPlatformInt64();
+  }
+
+  @protected
+  IngestReportDto sse_decode_ingest_report_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_parsed = sse_decode_u_32(deserializer);
+    var var_queuedUnparsed = sse_decode_u_32(deserializer);
+    var var_ignored = sse_decode_u_32(deserializer);
+    var var_duplicates = sse_decode_u_32(deserializer);
+    return IngestReportDto(
+      parsed: var_parsed,
+      queuedUnparsed: var_queuedUnparsed,
+      ignored: var_ignored,
+      duplicates: var_duplicates,
+    );
+  }
+
+  @protected
+  LedgerFilterDto sse_decode_ledger_filter_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_accountId = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_categoryId = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_direction = sse_decode_opt_String(deserializer);
+    var var_search = sse_decode_opt_String(deserializer);
+    var var_fromMs = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_toMs = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_uncategorizedOnly = sse_decode_bool(deserializer);
+    var var_limit = sse_decode_opt_box_autoadd_u_32(deserializer);
+    var var_offset = sse_decode_opt_box_autoadd_u_32(deserializer);
+    return LedgerFilterDto(
+      accountId: var_accountId,
+      categoryId: var_categoryId,
+      direction: var_direction,
+      search: var_search,
+      fromMs: var_fromMs,
+      toMs: var_toMs,
+      uncategorizedOnly: var_uncategorizedOnly,
+      limit: var_limit,
+      offset: var_offset,
+    );
+  }
+
+  @protected
+  LedgerRowDto sse_decode_ledger_row_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_i_64(deserializer);
+    var var_accountId = sse_decode_i_64(deserializer);
+    var var_accountName = sse_decode_String(deserializer);
+    var var_direction = sse_decode_String(deserializer);
+    var var_amountMinor = sse_decode_i_64(deserializer);
+    var var_merchant = sse_decode_String(deserializer);
+    var var_rawMerchant = sse_decode_opt_String(deserializer);
+    var var_categoryId = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_categoryName = sse_decode_String(deserializer);
+    var var_labels = sse_decode_list_String(deserializer);
+    var var_balanceAfterMinor = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_occurredAtMs = sse_decode_i_64(deserializer);
+    var var_source = sse_decode_String(deserializer);
+    var var_transferPairId = sse_decode_opt_String(deserializer);
+    var var_subscriptionId = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_notes = sse_decode_opt_String(deserializer);
+    var var_isExcluded = sse_decode_bool(deserializer);
+    return LedgerRowDto(
+      id: var_id,
+      accountId: var_accountId,
+      accountName: var_accountName,
+      direction: var_direction,
+      amountMinor: var_amountMinor,
+      merchant: var_merchant,
+      rawMerchant: var_rawMerchant,
+      categoryId: var_categoryId,
+      categoryName: var_categoryName,
+      labels: var_labels,
+      balanceAfterMinor: var_balanceAfterMinor,
+      occurredAtMs: var_occurredAtMs,
+      source: var_source,
+      transferPairId: var_transferPairId,
+      subscriptionId: var_subscriptionId,
+      notes: var_notes,
+      isExcluded: var_isExcluded,
+    );
+  }
+
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <String>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_String(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<AccountDto> sse_decode_list_account_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <AccountDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_account_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<BudgetProgressDto> sse_decode_list_budget_progress_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <BudgetProgressDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_budget_progress_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<CategoryDto> sse_decode_list_category_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <CategoryDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_category_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<GoalProgressDto> sse_decode_list_goal_progress_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <GoalProgressDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_goal_progress_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<LedgerRowDto> sse_decode_list_ledger_row_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <LedgerRowDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_ledger_row_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getInt64List(len_);
+  }
+
+  @protected
+  List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  List<RawSmsDto> sse_decode_list_raw_sms_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RawSmsDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_raw_sms_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<RuleDto> sse_decode_list_rule_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <RuleDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_rule_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<SettingEntryDto> sse_decode_list_setting_entry_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <SettingEntryDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_setting_entry_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<SmsTemplateDto> sse_decode_list_sms_template_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <SmsTemplateDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_sms_template_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<SpanAssignmentDto> sse_decode_list_span_assignment_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <SpanAssignmentDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_span_assignment_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<SubscriptionDto> sse_decode_list_subscription_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <SubscriptionDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_subscription_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<TokenSpanDto> sse_decode_list_token_span_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TokenSpanDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_token_span_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<UnparsedSmsDto> sse_decode_list_unparsed_sms_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <UnparsedSmsDto>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_unparsed_sms_dto(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  ManualTxInputDto sse_decode_manual_tx_input_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_accountId = sse_decode_i_64(deserializer);
+    var var_direction = sse_decode_String(deserializer);
+    var var_amountMinor = sse_decode_i_64(deserializer);
+    var var_merchant = sse_decode_String(deserializer);
+    var var_categoryId = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_labels = sse_decode_list_String(deserializer);
+    var var_occurredAtMs = sse_decode_i_64(deserializer);
+    var var_notes = sse_decode_opt_String(deserializer);
+    var var_isExcluded = sse_decode_bool(deserializer);
+    return ManualTxInputDto(
+      id: var_id,
+      accountId: var_accountId,
+      direction: var_direction,
+      amountMinor: var_amountMinor,
+      merchant: var_merchant,
+      categoryId: var_categoryId,
+      labels: var_labels,
+      occurredAtMs: var_occurredAtMs,
+      notes: var_notes,
+      isExcluded: var_isExcluded,
+    );
+  }
+
+  @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_i_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_u_32(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  RawSmsDto sse_decode_raw_sms_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_sender = sse_decode_String(deserializer);
+    var var_body = sse_decode_String(deserializer);
+    var var_receivedAtMs = sse_decode_i_64(deserializer);
+    return RawSmsDto(
+      sender: var_sender,
+      body: var_body,
+      receivedAtMs: var_receivedAtMs,
+    );
+  }
+
+  @protected
+  RuleDto sse_decode_rule_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_i_64(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_matchField = sse_decode_String(deserializer);
+    var var_matchPattern = sse_decode_String(deserializer);
+    var var_directionFilter = sse_decode_opt_String(deserializer);
+    var var_minAmountMinor = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_maxAmountMinor = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_setCategoryId = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_setMerchant = sse_decode_opt_String(deserializer);
+    var var_addLabels = sse_decode_list_String(deserializer);
+    var var_priority = sse_decode_i_32(deserializer);
+    var var_isEnabled = sse_decode_bool(deserializer);
+    return RuleDto(
+      id: var_id,
+      name: var_name,
+      matchField: var_matchField,
+      matchPattern: var_matchPattern,
+      directionFilter: var_directionFilter,
+      minAmountMinor: var_minAmountMinor,
+      maxAmountMinor: var_maxAmountMinor,
+      setCategoryId: var_setCategoryId,
+      setMerchant: var_setMerchant,
+      addLabels: var_addLabels,
+      priority: var_priority,
+      isEnabled: var_isEnabled,
+    );
+  }
+
+  @protected
+  RuleUpsertDto sse_decode_rule_upsert_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_matchField = sse_decode_String(deserializer);
+    var var_matchPattern = sse_decode_String(deserializer);
+    var var_directionFilter = sse_decode_opt_String(deserializer);
+    var var_minAmountMinor = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_maxAmountMinor = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_setCategoryId = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_setMerchant = sse_decode_opt_String(deserializer);
+    var var_addLabels = sse_decode_list_String(deserializer);
+    var var_priority = sse_decode_i_32(deserializer);
+    var var_isEnabled = sse_decode_bool(deserializer);
+    return RuleUpsertDto(
+      id: var_id,
+      name: var_name,
+      matchField: var_matchField,
+      matchPattern: var_matchPattern,
+      directionFilter: var_directionFilter,
+      minAmountMinor: var_minAmountMinor,
+      maxAmountMinor: var_maxAmountMinor,
+      setCategoryId: var_setCategoryId,
+      setMerchant: var_setMerchant,
+      addLabels: var_addLabels,
+      priority: var_priority,
+      isEnabled: var_isEnabled,
+    );
+  }
+
+  @protected
+  SettingEntryDto sse_decode_setting_entry_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_key = sse_decode_String(deserializer);
+    var var_valueJson = sse_decode_String(deserializer);
+    return SettingEntryDto(key: var_key, valueJson: var_valueJson);
+  }
+
+  @protected
+  SmsTemplateDto sse_decode_sms_template_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_i_64(deserializer);
+    var var_senderPattern = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_direction = sse_decode_String(deserializer);
+    var var_anchorsJson = sse_decode_String(deserializer);
+    var var_regexOverride = sse_decode_opt_String(deserializer);
+    var var_priority = sse_decode_i_32(deserializer);
+    var var_isBuiltin = sse_decode_bool(deserializer);
+    var var_isEnabled = sse_decode_bool(deserializer);
+    var var_sampleBody = sse_decode_String(deserializer);
+    return SmsTemplateDto(
+      id: var_id,
+      senderPattern: var_senderPattern,
+      name: var_name,
+      direction: var_direction,
+      anchorsJson: var_anchorsJson,
+      regexOverride: var_regexOverride,
+      priority: var_priority,
+      isBuiltin: var_isBuiltin,
+      isEnabled: var_isEnabled,
+      sampleBody: var_sampleBody,
+    );
+  }
+
+  @protected
+  SpanAssignmentDto sse_decode_span_assignment_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_start = sse_decode_u_32(deserializer);
+    var var_end = sse_decode_u_32(deserializer);
+    var var_role = sse_decode_String(deserializer);
+    return SpanAssignmentDto(start: var_start, end: var_end, role: var_role);
+  }
+
+  @protected
+  SubscriptionDto sse_decode_subscription_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_i_64(deserializer);
+    var var_merchantKey = sse_decode_String(deserializer);
+    var var_displayName = sse_decode_String(deserializer);
+    var var_amountMinor = sse_decode_i_64(deserializer);
+    var var_cadence = sse_decode_String(deserializer);
+    var var_monthlyEquivalentMinor = sse_decode_i_64(deserializer);
+    var var_nextDueAtMs = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_accountId = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_categoryId = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_status = sse_decode_String(deserializer);
+    var var_lastPaidAtMs = sse_decode_opt_box_autoadd_i_64(deserializer);
+    return SubscriptionDto(
+      id: var_id,
+      merchantKey: var_merchantKey,
+      displayName: var_displayName,
+      amountMinor: var_amountMinor,
+      cadence: var_cadence,
+      monthlyEquivalentMinor: var_monthlyEquivalentMinor,
+      nextDueAtMs: var_nextDueAtMs,
+      accountId: var_accountId,
+      categoryId: var_categoryId,
+      status: var_status,
+      lastPaidAtMs: var_lastPaidAtMs,
+    );
+  }
+
+  @protected
+  SubscriptionUpsertDto sse_decode_subscription_upsert_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_merchantKey = sse_decode_String(deserializer);
+    var var_displayName = sse_decode_String(deserializer);
+    var var_amountMinor = sse_decode_i_64(deserializer);
+    var var_cadence = sse_decode_String(deserializer);
+    var var_nextDueAtMs = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_accountId = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_categoryId = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_status = sse_decode_String(deserializer);
+    var var_lastPaidAtMs = sse_decode_opt_box_autoadd_i_64(deserializer);
+    return SubscriptionUpsertDto(
+      id: var_id,
+      merchantKey: var_merchantKey,
+      displayName: var_displayName,
+      amountMinor: var_amountMinor,
+      cadence: var_cadence,
+      nextDueAtMs: var_nextDueAtMs,
+      accountId: var_accountId,
+      categoryId: var_categoryId,
+      status: var_status,
+      lastPaidAtMs: var_lastPaidAtMs,
+    );
+  }
+
+  @protected
+  TemplateSaveResultDto sse_decode_template_save_result_dto(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_templateId = sse_decode_i_64(deserializer);
+    var var_backfilledCount = sse_decode_u_32(deserializer);
+    return TemplateSaveResultDto(
+      templateId: var_templateId,
+      backfilledCount: var_backfilledCount,
+    );
+  }
+
+  @protected
+  TokenSpanDto sse_decode_token_span_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_index = sse_decode_u_32(deserializer);
+    var var_start = sse_decode_u_32(deserializer);
+    var var_end = sse_decode_u_32(deserializer);
+    var var_text = sse_decode_String(deserializer);
+    return TokenSpanDto(
+      index: var_index,
+      start: var_start,
+      end: var_end,
+      text: var_text,
+    );
+  }
+
+  @protected
+  TxUpdateDto sse_decode_tx_update_dto(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_i_64(deserializer);
+    var var_accountId = sse_decode_i_64(deserializer);
+    var var_direction = sse_decode_String(deserializer);
+    var var_amountMinor = sse_decode_i_64(deserializer);
+    var var_merchant = sse_decode_String(deserializer);
+    var var_categoryId = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_labels = sse_decode_list_String(deserializer);
+    var var_occurredAtMs = sse_decode_i_64(deserializer);
+    var var_notes = sse_decode_opt_String(deserializer);
+    var var_isExcluded = sse_decode_bool(deserializer);
+    var var_saveMerchantRule = sse_decode_bool(deserializer);
+    return TxUpdateDto(
+      id: var_id,
+      accountId: var_accountId,
+      direction: var_direction,
+      amountMinor: var_amountMinor,
+      merchant: var_merchant,
+      categoryId: var_categoryId,
+      labels: var_labels,
+      occurredAtMs: var_occurredAtMs,
+      notes: var_notes,
+      isExcluded: var_isExcluded,
+      saveMerchantRule: var_saveMerchantRule,
+    );
+  }
+
+  @protected
+  int sse_decode_u_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint32();
   }
 
   @protected
@@ -167,21 +3050,421 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  int sse_decode_i_32(SseDeserializer deserializer) {
+  UnparsedSmsDto sse_decode_unparsed_sms_dto(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getInt32();
-  }
-
-  @protected
-  bool sse_decode_bool(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getUint8() != 0;
+    var var_id = sse_decode_i_64(deserializer);
+    var var_sender = sse_decode_String(deserializer);
+    var var_body = sse_decode_String(deserializer);
+    var var_receivedAtMs = sse_decode_i_64(deserializer);
+    var var_status = sse_decode_String(deserializer);
+    return UnparsedSmsDto(
+      id: var_id,
+      sender: var_sender,
+      body: var_body,
+      receivedAtMs: var_receivedAtMs,
+      status: var_status,
+    );
   }
 
   @protected
   void sse_encode_String(String self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(utf8.encoder.convert(self), serializer);
+  }
+
+  @protected
+  void sse_encode_account_dto(AccountDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.id, serializer);
+    sse_encode_String(self.bankKey, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_opt_String(self.accountHint, serializer);
+    sse_encode_String(self.accountType, serializer);
+    sse_encode_i_64(self.balanceMinor, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.balanceUpdatedAtMs, serializer);
+    sse_encode_opt_String(self.colorHex, serializer);
+    sse_encode_bool(self.isArchived, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.mergedIntoId, serializer);
+  }
+
+  @protected
+  void sse_encode_account_upsert_dto(
+    AccountUpsertDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_i_64(self.id, serializer);
+    sse_encode_String(self.bankKey, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_opt_String(self.accountHint, serializer);
+    sse_encode_String(self.accountType, serializer);
+    sse_encode_i_64(self.balanceMinor, serializer);
+    sse_encode_opt_String(self.colorHex, serializer);
+    sse_encode_bool(self.isArchived, serializer);
+  }
+
+  @protected
+  void sse_encode_auto_guess_dto(AutoGuessDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.sender, serializer);
+    sse_encode_String(self.body, serializer);
+    sse_encode_list_token_span_dto(self.tokens, serializer);
+    sse_encode_String(self.direction, serializer);
+    sse_encode_list_span_assignment_dto(self.assignments, serializer);
+    sse_encode_u_32(self.matchCount, serializer);
+  }
+
+  @protected
+  void sse_encode_bool(bool self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_account_upsert_dto(
+    AccountUpsertDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_account_upsert_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_budget_upsert_dto(
+    BudgetUpsertDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_budget_upsert_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_goal_upsert_dto(
+    GoalUpsertDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_goal_upsert_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_ledger_filter_dto(
+    LedgerFilterDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_ledger_filter_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_manual_tx_input_dto(
+    ManualTxInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_manual_tx_input_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_rule_upsert_dto(
+    RuleUpsertDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_rule_upsert_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_subscription_upsert_dto(
+    SubscriptionUpsertDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_subscription_upsert_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_tx_update_dto(
+    TxUpdateDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_tx_update_dto(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self, serializer);
+  }
+
+  @protected
+  void sse_encode_budget_progress_dto(
+    BudgetProgressDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.budgetId, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.period, serializer);
+    sse_encode_i_64(self.limitMinor, serializer);
+    sse_encode_i_64(self.spentMinor, serializer);
+    sse_encode_i_64(self.remainingMinor, serializer);
+    sse_encode_f_64(self.paceRatio, serializer);
+    sse_encode_bool(self.isOver, serializer);
+    sse_encode_list_prim_i_64_strict(self.categoryIds, serializer);
+    sse_encode_list_prim_i_64_strict(self.accountIds, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.startAtMs, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.endAtMs, serializer);
+    sse_encode_bool(self.isEnabled, serializer);
+  }
+
+  @protected
+  void sse_encode_budget_upsert_dto(
+    BudgetUpsertDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_i_64(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.period, serializer);
+    sse_encode_i_64(self.limitMinor, serializer);
+    sse_encode_list_prim_i_64_strict(self.categoryIds, serializer);
+    sse_encode_list_prim_i_64_strict(self.accountIds, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.startAtMs, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.endAtMs, serializer);
+    sse_encode_bool(self.isEnabled, serializer);
+  }
+
+  @protected
+  void sse_encode_category_dto(CategoryDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_opt_String(self.iconKey, serializer);
+    sse_encode_opt_String(self.colorHex, serializer);
+    sse_encode_bool(self.isIncome, serializer);
+    sse_encode_bool(self.isSystem, serializer);
+  }
+
+  @protected
+  void sse_encode_f_64(double self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putFloat64(self);
+  }
+
+  @protected
+  void sse_encode_goal_progress_dto(
+    GoalProgressDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.goalId, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_i_64(self.targetMinor, serializer);
+    sse_encode_i_64(self.currentMinor, serializer);
+    sse_encode_f_64(self.percent, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.requiredMonthlyMinor, serializer);
+    sse_encode_bool(self.isCompleted, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.targetDateMs, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.linkedAccountId, serializer);
+    sse_encode_opt_String(self.iconKey, serializer);
+    sse_encode_opt_String(self.colorHex, serializer);
+  }
+
+  @protected
+  void sse_encode_goal_upsert_dto(
+    GoalUpsertDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_i_64(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_i_64(self.targetMinor, serializer);
+    sse_encode_i_64(self.currentMinor, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.targetDateMs, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.linkedAccountId, serializer);
+    sse_encode_opt_String(self.iconKey, serializer);
+    sse_encode_opt_String(self.colorHex, serializer);
+    sse_encode_bool(self.isCompleted, serializer);
+  }
+
+  @protected
+  void sse_encode_home_summary_dto(
+    HomeSummaryDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.netBalanceMinor, serializer);
+    sse_encode_i_64(self.monthSpentMinor, serializer);
+    sse_encode_i_64(self.monthIncomeMinor, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.monthBudgetLimitMinor, serializer);
+    sse_encode_u_32(self.pendingUnparsedCount, serializer);
+    sse_encode_list_account_dto(self.accounts, serializer);
+    sse_encode_list_ledger_row_dto(self.recentTransactions, serializer);
+  }
+
+  @protected
+  void sse_encode_i_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putInt32(self);
+  }
+
+  @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putPlatformInt64(self);
+  }
+
+  @protected
+  void sse_encode_ingest_report_dto(
+    IngestReportDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.parsed, serializer);
+    sse_encode_u_32(self.queuedUnparsed, serializer);
+    sse_encode_u_32(self.ignored, serializer);
+    sse_encode_u_32(self.duplicates, serializer);
+  }
+
+  @protected
+  void sse_encode_ledger_filter_dto(
+    LedgerFilterDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_i_64(self.accountId, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.categoryId, serializer);
+    sse_encode_opt_String(self.direction, serializer);
+    sse_encode_opt_String(self.search, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.fromMs, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.toMs, serializer);
+    sse_encode_bool(self.uncategorizedOnly, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.limit, serializer);
+    sse_encode_opt_box_autoadd_u_32(self.offset, serializer);
+  }
+
+  @protected
+  void sse_encode_ledger_row_dto(LedgerRowDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.id, serializer);
+    sse_encode_i_64(self.accountId, serializer);
+    sse_encode_String(self.accountName, serializer);
+    sse_encode_String(self.direction, serializer);
+    sse_encode_i_64(self.amountMinor, serializer);
+    sse_encode_String(self.merchant, serializer);
+    sse_encode_opt_String(self.rawMerchant, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.categoryId, serializer);
+    sse_encode_String(self.categoryName, serializer);
+    sse_encode_list_String(self.labels, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.balanceAfterMinor, serializer);
+    sse_encode_i_64(self.occurredAtMs, serializer);
+    sse_encode_String(self.source, serializer);
+    sse_encode_opt_String(self.transferPairId, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.subscriptionId, serializer);
+    sse_encode_opt_String(self.notes, serializer);
+    sse_encode_bool(self.isExcluded, serializer);
+  }
+
+  @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_String(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_account_dto(
+    List<AccountDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_account_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_budget_progress_dto(
+    List<BudgetProgressDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_budget_progress_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_category_dto(
+    List<CategoryDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_category_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_goal_progress_dto(
+    List<GoalProgressDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_goal_progress_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_ledger_row_dto(
+    List<LedgerRowDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_ledger_row_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_prim_i_64_strict(
+    Int64List self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putInt64List(self);
+  }
+
+  @protected
+  void sse_encode_list_prim_u_8_loose(
+    List<int> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putUint8List(
+      self is Uint8List ? self : Uint8List.fromList(self),
+    );
   }
 
   @protected
@@ -192,6 +3475,312 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_list_raw_sms_dto(
+    List<RawSmsDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_raw_sms_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_rule_dto(List<RuleDto> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_rule_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_setting_entry_dto(
+    List<SettingEntryDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_setting_entry_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_sms_template_dto(
+    List<SmsTemplateDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_sms_template_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_span_assignment_dto(
+    List<SpanAssignmentDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_span_assignment_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_subscription_dto(
+    List<SubscriptionDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_subscription_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_token_span_dto(
+    List<TokenSpanDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_token_span_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_unparsed_sms_dto(
+    List<UnparsedSmsDto> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_unparsed_sms_dto(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_manual_tx_input_dto(
+    ManualTxInputDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_i_64(self.id, serializer);
+    sse_encode_i_64(self.accountId, serializer);
+    sse_encode_String(self.direction, serializer);
+    sse_encode_i_64(self.amountMinor, serializer);
+    sse_encode_String(self.merchant, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.categoryId, serializer);
+    sse_encode_list_String(self.labels, serializer);
+    sse_encode_i_64(self.occurredAtMs, serializer);
+    sse_encode_opt_String(self.notes, serializer);
+    sse_encode_bool(self.isExcluded, serializer);
+  }
+
+  @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_i_64(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_u_32(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_raw_sms_dto(RawSmsDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.sender, serializer);
+    sse_encode_String(self.body, serializer);
+    sse_encode_i_64(self.receivedAtMs, serializer);
+  }
+
+  @protected
+  void sse_encode_rule_dto(RuleDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.matchField, serializer);
+    sse_encode_String(self.matchPattern, serializer);
+    sse_encode_opt_String(self.directionFilter, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.minAmountMinor, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.maxAmountMinor, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.setCategoryId, serializer);
+    sse_encode_opt_String(self.setMerchant, serializer);
+    sse_encode_list_String(self.addLabels, serializer);
+    sse_encode_i_32(self.priority, serializer);
+    sse_encode_bool(self.isEnabled, serializer);
+  }
+
+  @protected
+  void sse_encode_rule_upsert_dto(
+    RuleUpsertDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_i_64(self.id, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.matchField, serializer);
+    sse_encode_String(self.matchPattern, serializer);
+    sse_encode_opt_String(self.directionFilter, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.minAmountMinor, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.maxAmountMinor, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.setCategoryId, serializer);
+    sse_encode_opt_String(self.setMerchant, serializer);
+    sse_encode_list_String(self.addLabels, serializer);
+    sse_encode_i_32(self.priority, serializer);
+    sse_encode_bool(self.isEnabled, serializer);
+  }
+
+  @protected
+  void sse_encode_setting_entry_dto(
+    SettingEntryDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.key, serializer);
+    sse_encode_String(self.valueJson, serializer);
+  }
+
+  @protected
+  void sse_encode_sms_template_dto(
+    SmsTemplateDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.id, serializer);
+    sse_encode_String(self.senderPattern, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.direction, serializer);
+    sse_encode_String(self.anchorsJson, serializer);
+    sse_encode_opt_String(self.regexOverride, serializer);
+    sse_encode_i_32(self.priority, serializer);
+    sse_encode_bool(self.isBuiltin, serializer);
+    sse_encode_bool(self.isEnabled, serializer);
+    sse_encode_String(self.sampleBody, serializer);
+  }
+
+  @protected
+  void sse_encode_span_assignment_dto(
+    SpanAssignmentDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.start, serializer);
+    sse_encode_u_32(self.end, serializer);
+    sse_encode_String(self.role, serializer);
+  }
+
+  @protected
+  void sse_encode_subscription_dto(
+    SubscriptionDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.id, serializer);
+    sse_encode_String(self.merchantKey, serializer);
+    sse_encode_String(self.displayName, serializer);
+    sse_encode_i_64(self.amountMinor, serializer);
+    sse_encode_String(self.cadence, serializer);
+    sse_encode_i_64(self.monthlyEquivalentMinor, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.nextDueAtMs, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.accountId, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.categoryId, serializer);
+    sse_encode_String(self.status, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.lastPaidAtMs, serializer);
+  }
+
+  @protected
+  void sse_encode_subscription_upsert_dto(
+    SubscriptionUpsertDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_box_autoadd_i_64(self.id, serializer);
+    sse_encode_String(self.merchantKey, serializer);
+    sse_encode_String(self.displayName, serializer);
+    sse_encode_i_64(self.amountMinor, serializer);
+    sse_encode_String(self.cadence, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.nextDueAtMs, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.accountId, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.categoryId, serializer);
+    sse_encode_String(self.status, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.lastPaidAtMs, serializer);
+  }
+
+  @protected
+  void sse_encode_template_save_result_dto(
+    TemplateSaveResultDto self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.templateId, serializer);
+    sse_encode_u_32(self.backfilledCount, serializer);
+  }
+
+  @protected
+  void sse_encode_token_span_dto(TokenSpanDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_32(self.index, serializer);
+    sse_encode_u_32(self.start, serializer);
+    sse_encode_u_32(self.end, serializer);
+    sse_encode_String(self.text, serializer);
+  }
+
+  @protected
+  void sse_encode_tx_update_dto(TxUpdateDto self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self.id, serializer);
+    sse_encode_i_64(self.accountId, serializer);
+    sse_encode_String(self.direction, serializer);
+    sse_encode_i_64(self.amountMinor, serializer);
+    sse_encode_String(self.merchant, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.categoryId, serializer);
+    sse_encode_list_String(self.labels, serializer);
+    sse_encode_i_64(self.occurredAtMs, serializer);
+    sse_encode_opt_String(self.notes, serializer);
+    sse_encode_bool(self.isExcluded, serializer);
+    sse_encode_bool(self.saveMerchantRule, serializer);
+  }
+
+  @protected
+  void sse_encode_u_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint32(self);
   }
 
   @protected
@@ -206,14 +3795,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  void sse_encode_i_32(int self, SseSerializer serializer) {
+  void sse_encode_unparsed_sms_dto(
+    UnparsedSmsDto self,
+    SseSerializer serializer,
+  ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putInt32(self);
-  }
-
-  @protected
-  void sse_encode_bool(bool self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putUint8(self ? 1 : 0);
+    sse_encode_i_64(self.id, serializer);
+    sse_encode_String(self.sender, serializer);
+    sse_encode_String(self.body, serializer);
+    sse_encode_i_64(self.receivedAtMs, serializer);
+    sse_encode_String(self.status, serializer);
   }
 }

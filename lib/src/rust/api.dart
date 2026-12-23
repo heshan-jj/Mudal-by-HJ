@@ -7,4 +7,1347 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These functions are ignored because they are not marked as `pub`: `db_err`, `field_role_as_str`, `filter_from_dto`, `ledger_row_to_dto`, `normalize_opt`, `parse_span_assignments`, `query_accounts`, `slst_month_bounds`, `to_u32`, `validate_account_type`, `validate_budget_period`, `validate_subscription_status`, `with_db`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `fmt`
+
 Future<String> ping() => RustLib.instance.api.crateApiPing();
+
+Future<void> initDb({required String dbPath, required List<int> key}) =>
+    RustLib.instance.api.crateApiInitDb(dbPath: dbPath, key: key);
+
+Future<void> closeDb() => RustLib.instance.api.crateApiCloseDb();
+
+Future<IngestReportDto> ingestSmsBatch({required List<RawSmsDto> batch}) =>
+    RustLib.instance.api.crateApiIngestSmsBatch(batch: batch);
+
+Future<List<UnparsedSmsDto>> listPendingUnparsed() =>
+    RustLib.instance.api.crateApiListPendingUnparsed();
+
+Future<void> ignoreUnparsed({
+  required PlatformInt64 id,
+  required bool ignoreSender,
+}) => RustLib.instance.api.crateApiIgnoreUnparsed(
+  id: id,
+  ignoreSender: ignoreSender,
+);
+
+Future<AutoGuessDto> autoGuessSms({
+  required String sender,
+  required String body,
+}) => RustLib.instance.api.crateApiAutoGuessSms(sender: sender, body: body);
+
+Future<int> previewTemplateMatches({
+  required String sender,
+  required String body,
+  required String direction,
+  required List<SpanAssignmentDto> assignments,
+  String? regexOverride,
+}) => RustLib.instance.api.crateApiPreviewTemplateMatches(
+  sender: sender,
+  body: body,
+  direction: direction,
+  assignments: assignments,
+  regexOverride: regexOverride,
+);
+
+Future<TemplateSaveResultDto> saveTemplateAndBackfill({
+  required String name,
+  required String senderPattern,
+  required String sampleBody,
+  required String direction,
+  required List<SpanAssignmentDto> assignments,
+  String? regexOverride,
+}) => RustLib.instance.api.crateApiSaveTemplateAndBackfill(
+  name: name,
+  senderPattern: senderPattern,
+  sampleBody: sampleBody,
+  direction: direction,
+  assignments: assignments,
+  regexOverride: regexOverride,
+);
+
+Future<List<SmsTemplateDto>> listTemplates() =>
+    RustLib.instance.api.crateApiListTemplates();
+
+Future<void> toggleTemplate({
+  required PlatformInt64 id,
+  required bool enabled,
+}) => RustLib.instance.api.crateApiToggleTemplate(id: id, enabled: enabled);
+
+Future<void> deleteTemplate({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiDeleteTemplate(id: id);
+
+Future<HomeSummaryDto> getHomeSummary({required PlatformInt64 nowMs}) =>
+    RustLib.instance.api.crateApiGetHomeSummary(nowMs: nowMs);
+
+Future<List<AccountDto>> listAccounts({required bool includeArchived}) =>
+    RustLib.instance.api.crateApiListAccounts(includeArchived: includeArchived);
+
+Future<PlatformInt64> upsertAccount({required AccountUpsertDto input}) =>
+    RustLib.instance.api.crateApiUpsertAccount(input: input);
+
+Future<void> mergeAccounts({
+  required PlatformInt64 sourceId,
+  required PlatformInt64 targetId,
+}) => RustLib.instance.api.crateApiMergeAccounts(
+  sourceId: sourceId,
+  targetId: targetId,
+);
+
+Future<List<LedgerRowDto>> queryTransactions({
+  required LedgerFilterDto filter,
+}) => RustLib.instance.api.crateApiQueryTransactions(filter: filter);
+
+Future<PlatformInt64> upsertManualTransaction({
+  required ManualTxInputDto input,
+}) => RustLib.instance.api.crateApiUpsertManualTransaction(input: input);
+
+Future<void> updateTransaction({required TxUpdateDto input}) =>
+    RustLib.instance.api.crateApiUpdateTransaction(input: input);
+
+Future<void> deleteTransaction({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiDeleteTransaction(id: id);
+
+Future<void> unlinkTransfer({required String pairId}) =>
+    RustLib.instance.api.crateApiUnlinkTransfer(pairId: pairId);
+
+Future<String> exportCsv({required LedgerFilterDto filter}) =>
+    RustLib.instance.api.crateApiExportCsv(filter: filter);
+
+Future<List<CategoryDto>> listCategories() =>
+    RustLib.instance.api.crateApiListCategories();
+
+Future<List<RuleDto>> listRules() => RustLib.instance.api.crateApiListRules();
+
+Future<PlatformInt64> upsertRule({required RuleUpsertDto input}) =>
+    RustLib.instance.api.crateApiUpsertRule(input: input);
+
+Future<void> deleteRule({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiDeleteRule(id: id);
+
+Future<List<SubscriptionDto>> listSubscriptions() =>
+    RustLib.instance.api.crateApiListSubscriptions();
+
+Future<int> refreshSubscriptions() =>
+    RustLib.instance.api.crateApiRefreshSubscriptions();
+
+Future<PlatformInt64> upsertSubscription({
+  required SubscriptionUpsertDto input,
+}) => RustLib.instance.api.crateApiUpsertSubscription(input: input);
+
+Future<void> setSubscriptionStatus({
+  required PlatformInt64 id,
+  required String status,
+}) =>
+    RustLib.instance.api.crateApiSetSubscriptionStatus(id: id, status: status);
+
+Future<List<BudgetProgressDto>> listBudgets({required PlatformInt64 nowMs}) =>
+    RustLib.instance.api.crateApiListBudgets(nowMs: nowMs);
+
+Future<PlatformInt64> upsertBudget({required BudgetUpsertDto input}) =>
+    RustLib.instance.api.crateApiUpsertBudget(input: input);
+
+Future<void> deleteBudget({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiDeleteBudget(id: id);
+
+Future<List<GoalProgressDto>> listGoals({required PlatformInt64 nowMs}) =>
+    RustLib.instance.api.crateApiListGoals(nowMs: nowMs);
+
+Future<PlatformInt64> upsertGoal({required GoalUpsertDto input}) =>
+    RustLib.instance.api.crateApiUpsertGoal(input: input);
+
+Future<void> addGoalContribution({
+  required PlatformInt64 goalId,
+  required PlatformInt64 amountMinor,
+  String? note,
+  required PlatformInt64 createdAtMs,
+}) => RustLib.instance.api.crateApiAddGoalContribution(
+  goalId: goalId,
+  amountMinor: amountMinor,
+  note: note,
+  createdAtMs: createdAtMs,
+);
+
+Future<void> deleteGoal({required PlatformInt64 id}) =>
+    RustLib.instance.api.crateApiDeleteGoal(id: id);
+
+Future<List<SettingEntryDto>> getSettings() =>
+    RustLib.instance.api.crateApiGetSettings();
+
+Future<void> setSetting({required String key, required String valueJson}) =>
+    RustLib.instance.api.crateApiSetSetting(key: key, valueJson: valueJson);
+
+class AccountDto {
+  final PlatformInt64 id;
+  final String bankKey;
+  final String name;
+  final String? accountHint;
+  final String accountType;
+  final PlatformInt64 balanceMinor;
+  final PlatformInt64? balanceUpdatedAtMs;
+  final String? colorHex;
+  final bool isArchived;
+  final PlatformInt64? mergedIntoId;
+
+  const AccountDto({
+    required this.id,
+    required this.bankKey,
+    required this.name,
+    this.accountHint,
+    required this.accountType,
+    required this.balanceMinor,
+    this.balanceUpdatedAtMs,
+    this.colorHex,
+    required this.isArchived,
+    this.mergedIntoId,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      bankKey.hashCode ^
+      name.hashCode ^
+      accountHint.hashCode ^
+      accountType.hashCode ^
+      balanceMinor.hashCode ^
+      balanceUpdatedAtMs.hashCode ^
+      colorHex.hashCode ^
+      isArchived.hashCode ^
+      mergedIntoId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AccountDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          bankKey == other.bankKey &&
+          name == other.name &&
+          accountHint == other.accountHint &&
+          accountType == other.accountType &&
+          balanceMinor == other.balanceMinor &&
+          balanceUpdatedAtMs == other.balanceUpdatedAtMs &&
+          colorHex == other.colorHex &&
+          isArchived == other.isArchived &&
+          mergedIntoId == other.mergedIntoId;
+}
+
+class AccountUpsertDto {
+  final PlatformInt64? id;
+  final String bankKey;
+  final String name;
+  final String? accountHint;
+  final String accountType;
+  final PlatformInt64 balanceMinor;
+  final String? colorHex;
+  final bool isArchived;
+
+  const AccountUpsertDto({
+    this.id,
+    required this.bankKey,
+    required this.name,
+    this.accountHint,
+    required this.accountType,
+    required this.balanceMinor,
+    this.colorHex,
+    required this.isArchived,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      bankKey.hashCode ^
+      name.hashCode ^
+      accountHint.hashCode ^
+      accountType.hashCode ^
+      balanceMinor.hashCode ^
+      colorHex.hashCode ^
+      isArchived.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AccountUpsertDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          bankKey == other.bankKey &&
+          name == other.name &&
+          accountHint == other.accountHint &&
+          accountType == other.accountType &&
+          balanceMinor == other.balanceMinor &&
+          colorHex == other.colorHex &&
+          isArchived == other.isArchived;
+}
+
+class AutoGuessDto {
+  final String sender;
+  final String body;
+  final List<TokenSpanDto> tokens;
+  final String direction;
+  final List<SpanAssignmentDto> assignments;
+  final int matchCount;
+
+  const AutoGuessDto({
+    required this.sender,
+    required this.body,
+    required this.tokens,
+    required this.direction,
+    required this.assignments,
+    required this.matchCount,
+  });
+
+  @override
+  int get hashCode =>
+      sender.hashCode ^
+      body.hashCode ^
+      tokens.hashCode ^
+      direction.hashCode ^
+      assignments.hashCode ^
+      matchCount.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AutoGuessDto &&
+          runtimeType == other.runtimeType &&
+          sender == other.sender &&
+          body == other.body &&
+          tokens == other.tokens &&
+          direction == other.direction &&
+          assignments == other.assignments &&
+          matchCount == other.matchCount;
+}
+
+class BudgetProgressDto {
+  final PlatformInt64 budgetId;
+  final String name;
+  final String period;
+  final PlatformInt64 limitMinor;
+  final PlatformInt64 spentMinor;
+  final PlatformInt64 remainingMinor;
+  final double paceRatio;
+  final bool isOver;
+  final Int64List categoryIds;
+  final Int64List accountIds;
+  final PlatformInt64? startAtMs;
+  final PlatformInt64? endAtMs;
+  final bool isEnabled;
+
+  const BudgetProgressDto({
+    required this.budgetId,
+    required this.name,
+    required this.period,
+    required this.limitMinor,
+    required this.spentMinor,
+    required this.remainingMinor,
+    required this.paceRatio,
+    required this.isOver,
+    required this.categoryIds,
+    required this.accountIds,
+    this.startAtMs,
+    this.endAtMs,
+    required this.isEnabled,
+  });
+
+  @override
+  int get hashCode =>
+      budgetId.hashCode ^
+      name.hashCode ^
+      period.hashCode ^
+      limitMinor.hashCode ^
+      spentMinor.hashCode ^
+      remainingMinor.hashCode ^
+      paceRatio.hashCode ^
+      isOver.hashCode ^
+      categoryIds.hashCode ^
+      accountIds.hashCode ^
+      startAtMs.hashCode ^
+      endAtMs.hashCode ^
+      isEnabled.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BudgetProgressDto &&
+          runtimeType == other.runtimeType &&
+          budgetId == other.budgetId &&
+          name == other.name &&
+          period == other.period &&
+          limitMinor == other.limitMinor &&
+          spentMinor == other.spentMinor &&
+          remainingMinor == other.remainingMinor &&
+          paceRatio == other.paceRatio &&
+          isOver == other.isOver &&
+          categoryIds == other.categoryIds &&
+          accountIds == other.accountIds &&
+          startAtMs == other.startAtMs &&
+          endAtMs == other.endAtMs &&
+          isEnabled == other.isEnabled;
+}
+
+class BudgetUpsertDto {
+  final PlatformInt64? id;
+  final String name;
+  final String period;
+  final PlatformInt64 limitMinor;
+  final Int64List categoryIds;
+  final Int64List accountIds;
+  final PlatformInt64? startAtMs;
+  final PlatformInt64? endAtMs;
+  final bool isEnabled;
+
+  const BudgetUpsertDto({
+    this.id,
+    required this.name,
+    required this.period,
+    required this.limitMinor,
+    required this.categoryIds,
+    required this.accountIds,
+    this.startAtMs,
+    this.endAtMs,
+    required this.isEnabled,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      period.hashCode ^
+      limitMinor.hashCode ^
+      categoryIds.hashCode ^
+      accountIds.hashCode ^
+      startAtMs.hashCode ^
+      endAtMs.hashCode ^
+      isEnabled.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BudgetUpsertDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          period == other.period &&
+          limitMinor == other.limitMinor &&
+          categoryIds == other.categoryIds &&
+          accountIds == other.accountIds &&
+          startAtMs == other.startAtMs &&
+          endAtMs == other.endAtMs &&
+          isEnabled == other.isEnabled;
+}
+
+class CategoryDto {
+  final PlatformInt64 id;
+  final String name;
+  final String? iconKey;
+  final String? colorHex;
+  final bool isIncome;
+  final bool isSystem;
+
+  const CategoryDto({
+    required this.id,
+    required this.name,
+    this.iconKey,
+    this.colorHex,
+    required this.isIncome,
+    required this.isSystem,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      iconKey.hashCode ^
+      colorHex.hashCode ^
+      isIncome.hashCode ^
+      isSystem.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CategoryDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          iconKey == other.iconKey &&
+          colorHex == other.colorHex &&
+          isIncome == other.isIncome &&
+          isSystem == other.isSystem;
+}
+
+class GoalProgressDto {
+  final PlatformInt64 goalId;
+  final String name;
+  final PlatformInt64 targetMinor;
+  final PlatformInt64 currentMinor;
+  final double percent;
+  final PlatformInt64? requiredMonthlyMinor;
+  final bool isCompleted;
+  final PlatformInt64? targetDateMs;
+  final PlatformInt64? linkedAccountId;
+  final String? iconKey;
+  final String? colorHex;
+
+  const GoalProgressDto({
+    required this.goalId,
+    required this.name,
+    required this.targetMinor,
+    required this.currentMinor,
+    required this.percent,
+    this.requiredMonthlyMinor,
+    required this.isCompleted,
+    this.targetDateMs,
+    this.linkedAccountId,
+    this.iconKey,
+    this.colorHex,
+  });
+
+  @override
+  int get hashCode =>
+      goalId.hashCode ^
+      name.hashCode ^
+      targetMinor.hashCode ^
+      currentMinor.hashCode ^
+      percent.hashCode ^
+      requiredMonthlyMinor.hashCode ^
+      isCompleted.hashCode ^
+      targetDateMs.hashCode ^
+      linkedAccountId.hashCode ^
+      iconKey.hashCode ^
+      colorHex.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GoalProgressDto &&
+          runtimeType == other.runtimeType &&
+          goalId == other.goalId &&
+          name == other.name &&
+          targetMinor == other.targetMinor &&
+          currentMinor == other.currentMinor &&
+          percent == other.percent &&
+          requiredMonthlyMinor == other.requiredMonthlyMinor &&
+          isCompleted == other.isCompleted &&
+          targetDateMs == other.targetDateMs &&
+          linkedAccountId == other.linkedAccountId &&
+          iconKey == other.iconKey &&
+          colorHex == other.colorHex;
+}
+
+class GoalUpsertDto {
+  final PlatformInt64? id;
+  final String name;
+  final PlatformInt64 targetMinor;
+  final PlatformInt64 currentMinor;
+  final PlatformInt64? targetDateMs;
+  final PlatformInt64? linkedAccountId;
+  final String? iconKey;
+  final String? colorHex;
+  final bool isCompleted;
+
+  const GoalUpsertDto({
+    this.id,
+    required this.name,
+    required this.targetMinor,
+    required this.currentMinor,
+    this.targetDateMs,
+    this.linkedAccountId,
+    this.iconKey,
+    this.colorHex,
+    required this.isCompleted,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      targetMinor.hashCode ^
+      currentMinor.hashCode ^
+      targetDateMs.hashCode ^
+      linkedAccountId.hashCode ^
+      iconKey.hashCode ^
+      colorHex.hashCode ^
+      isCompleted.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GoalUpsertDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          targetMinor == other.targetMinor &&
+          currentMinor == other.currentMinor &&
+          targetDateMs == other.targetDateMs &&
+          linkedAccountId == other.linkedAccountId &&
+          iconKey == other.iconKey &&
+          colorHex == other.colorHex &&
+          isCompleted == other.isCompleted;
+}
+
+class HomeSummaryDto {
+  final PlatformInt64 netBalanceMinor;
+  final PlatformInt64 monthSpentMinor;
+  final PlatformInt64 monthIncomeMinor;
+  final PlatformInt64? monthBudgetLimitMinor;
+  final int pendingUnparsedCount;
+  final List<AccountDto> accounts;
+  final List<LedgerRowDto> recentTransactions;
+
+  const HomeSummaryDto({
+    required this.netBalanceMinor,
+    required this.monthSpentMinor,
+    required this.monthIncomeMinor,
+    this.monthBudgetLimitMinor,
+    required this.pendingUnparsedCount,
+    required this.accounts,
+    required this.recentTransactions,
+  });
+
+  @override
+  int get hashCode =>
+      netBalanceMinor.hashCode ^
+      monthSpentMinor.hashCode ^
+      monthIncomeMinor.hashCode ^
+      monthBudgetLimitMinor.hashCode ^
+      pendingUnparsedCount.hashCode ^
+      accounts.hashCode ^
+      recentTransactions.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HomeSummaryDto &&
+          runtimeType == other.runtimeType &&
+          netBalanceMinor == other.netBalanceMinor &&
+          monthSpentMinor == other.monthSpentMinor &&
+          monthIncomeMinor == other.monthIncomeMinor &&
+          monthBudgetLimitMinor == other.monthBudgetLimitMinor &&
+          pendingUnparsedCount == other.pendingUnparsedCount &&
+          accounts == other.accounts &&
+          recentTransactions == other.recentTransactions;
+}
+
+class IngestReportDto {
+  final int parsed;
+  final int queuedUnparsed;
+  final int ignored;
+  final int duplicates;
+
+  const IngestReportDto({
+    required this.parsed,
+    required this.queuedUnparsed,
+    required this.ignored,
+    required this.duplicates,
+  });
+
+  @override
+  int get hashCode =>
+      parsed.hashCode ^
+      queuedUnparsed.hashCode ^
+      ignored.hashCode ^
+      duplicates.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is IngestReportDto &&
+          runtimeType == other.runtimeType &&
+          parsed == other.parsed &&
+          queuedUnparsed == other.queuedUnparsed &&
+          ignored == other.ignored &&
+          duplicates == other.duplicates;
+}
+
+class LedgerFilterDto {
+  final PlatformInt64? accountId;
+  final PlatformInt64? categoryId;
+  final String? direction;
+  final String? search;
+  final PlatformInt64? fromMs;
+  final PlatformInt64? toMs;
+  final bool uncategorizedOnly;
+  final int? limit;
+  final int? offset;
+
+  const LedgerFilterDto({
+    this.accountId,
+    this.categoryId,
+    this.direction,
+    this.search,
+    this.fromMs,
+    this.toMs,
+    required this.uncategorizedOnly,
+    this.limit,
+    this.offset,
+  });
+
+  @override
+  int get hashCode =>
+      accountId.hashCode ^
+      categoryId.hashCode ^
+      direction.hashCode ^
+      search.hashCode ^
+      fromMs.hashCode ^
+      toMs.hashCode ^
+      uncategorizedOnly.hashCode ^
+      limit.hashCode ^
+      offset.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LedgerFilterDto &&
+          runtimeType == other.runtimeType &&
+          accountId == other.accountId &&
+          categoryId == other.categoryId &&
+          direction == other.direction &&
+          search == other.search &&
+          fromMs == other.fromMs &&
+          toMs == other.toMs &&
+          uncategorizedOnly == other.uncategorizedOnly &&
+          limit == other.limit &&
+          offset == other.offset;
+}
+
+class LedgerRowDto {
+  final PlatformInt64 id;
+  final PlatformInt64 accountId;
+  final String accountName;
+  final String direction;
+  final PlatformInt64 amountMinor;
+  final String merchant;
+  final String? rawMerchant;
+  final PlatformInt64? categoryId;
+  final String categoryName;
+  final List<String> labels;
+  final PlatformInt64? balanceAfterMinor;
+  final PlatformInt64 occurredAtMs;
+  final String source;
+  final String? transferPairId;
+  final PlatformInt64? subscriptionId;
+  final String? notes;
+  final bool isExcluded;
+
+  const LedgerRowDto({
+    required this.id,
+    required this.accountId,
+    required this.accountName,
+    required this.direction,
+    required this.amountMinor,
+    required this.merchant,
+    this.rawMerchant,
+    this.categoryId,
+    required this.categoryName,
+    required this.labels,
+    this.balanceAfterMinor,
+    required this.occurredAtMs,
+    required this.source,
+    this.transferPairId,
+    this.subscriptionId,
+    this.notes,
+    required this.isExcluded,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      accountId.hashCode ^
+      accountName.hashCode ^
+      direction.hashCode ^
+      amountMinor.hashCode ^
+      merchant.hashCode ^
+      rawMerchant.hashCode ^
+      categoryId.hashCode ^
+      categoryName.hashCode ^
+      labels.hashCode ^
+      balanceAfterMinor.hashCode ^
+      occurredAtMs.hashCode ^
+      source.hashCode ^
+      transferPairId.hashCode ^
+      subscriptionId.hashCode ^
+      notes.hashCode ^
+      isExcluded.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LedgerRowDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          accountId == other.accountId &&
+          accountName == other.accountName &&
+          direction == other.direction &&
+          amountMinor == other.amountMinor &&
+          merchant == other.merchant &&
+          rawMerchant == other.rawMerchant &&
+          categoryId == other.categoryId &&
+          categoryName == other.categoryName &&
+          labels == other.labels &&
+          balanceAfterMinor == other.balanceAfterMinor &&
+          occurredAtMs == other.occurredAtMs &&
+          source == other.source &&
+          transferPairId == other.transferPairId &&
+          subscriptionId == other.subscriptionId &&
+          notes == other.notes &&
+          isExcluded == other.isExcluded;
+}
+
+class ManualTxInputDto {
+  final PlatformInt64? id;
+  final PlatformInt64 accountId;
+  final String direction;
+  final PlatformInt64 amountMinor;
+  final String merchant;
+  final PlatformInt64? categoryId;
+  final List<String> labels;
+  final PlatformInt64 occurredAtMs;
+  final String? notes;
+  final bool isExcluded;
+
+  const ManualTxInputDto({
+    this.id,
+    required this.accountId,
+    required this.direction,
+    required this.amountMinor,
+    required this.merchant,
+    this.categoryId,
+    required this.labels,
+    required this.occurredAtMs,
+    this.notes,
+    required this.isExcluded,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      accountId.hashCode ^
+      direction.hashCode ^
+      amountMinor.hashCode ^
+      merchant.hashCode ^
+      categoryId.hashCode ^
+      labels.hashCode ^
+      occurredAtMs.hashCode ^
+      notes.hashCode ^
+      isExcluded.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ManualTxInputDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          accountId == other.accountId &&
+          direction == other.direction &&
+          amountMinor == other.amountMinor &&
+          merchant == other.merchant &&
+          categoryId == other.categoryId &&
+          labels == other.labels &&
+          occurredAtMs == other.occurredAtMs &&
+          notes == other.notes &&
+          isExcluded == other.isExcluded;
+}
+
+class RawSmsDto {
+  final String sender;
+  final String body;
+  final PlatformInt64 receivedAtMs;
+
+  const RawSmsDto({
+    required this.sender,
+    required this.body,
+    required this.receivedAtMs,
+  });
+
+  @override
+  int get hashCode => sender.hashCode ^ body.hashCode ^ receivedAtMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RawSmsDto &&
+          runtimeType == other.runtimeType &&
+          sender == other.sender &&
+          body == other.body &&
+          receivedAtMs == other.receivedAtMs;
+}
+
+class RuleDto {
+  final PlatformInt64 id;
+  final String name;
+  final String matchField;
+  final String matchPattern;
+  final String? directionFilter;
+  final PlatformInt64? minAmountMinor;
+  final PlatformInt64? maxAmountMinor;
+  final PlatformInt64? setCategoryId;
+  final String? setMerchant;
+  final List<String> addLabels;
+  final int priority;
+  final bool isEnabled;
+
+  const RuleDto({
+    required this.id,
+    required this.name,
+    required this.matchField,
+    required this.matchPattern,
+    this.directionFilter,
+    this.minAmountMinor,
+    this.maxAmountMinor,
+    this.setCategoryId,
+    this.setMerchant,
+    required this.addLabels,
+    required this.priority,
+    required this.isEnabled,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      matchField.hashCode ^
+      matchPattern.hashCode ^
+      directionFilter.hashCode ^
+      minAmountMinor.hashCode ^
+      maxAmountMinor.hashCode ^
+      setCategoryId.hashCode ^
+      setMerchant.hashCode ^
+      addLabels.hashCode ^
+      priority.hashCode ^
+      isEnabled.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RuleDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          matchField == other.matchField &&
+          matchPattern == other.matchPattern &&
+          directionFilter == other.directionFilter &&
+          minAmountMinor == other.minAmountMinor &&
+          maxAmountMinor == other.maxAmountMinor &&
+          setCategoryId == other.setCategoryId &&
+          setMerchant == other.setMerchant &&
+          addLabels == other.addLabels &&
+          priority == other.priority &&
+          isEnabled == other.isEnabled;
+}
+
+class RuleUpsertDto {
+  final PlatformInt64? id;
+  final String name;
+  final String matchField;
+  final String matchPattern;
+  final String? directionFilter;
+  final PlatformInt64? minAmountMinor;
+  final PlatformInt64? maxAmountMinor;
+  final PlatformInt64? setCategoryId;
+  final String? setMerchant;
+  final List<String> addLabels;
+  final int priority;
+  final bool isEnabled;
+
+  const RuleUpsertDto({
+    this.id,
+    required this.name,
+    required this.matchField,
+    required this.matchPattern,
+    this.directionFilter,
+    this.minAmountMinor,
+    this.maxAmountMinor,
+    this.setCategoryId,
+    this.setMerchant,
+    required this.addLabels,
+    required this.priority,
+    required this.isEnabled,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      matchField.hashCode ^
+      matchPattern.hashCode ^
+      directionFilter.hashCode ^
+      minAmountMinor.hashCode ^
+      maxAmountMinor.hashCode ^
+      setCategoryId.hashCode ^
+      setMerchant.hashCode ^
+      addLabels.hashCode ^
+      priority.hashCode ^
+      isEnabled.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RuleUpsertDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          matchField == other.matchField &&
+          matchPattern == other.matchPattern &&
+          directionFilter == other.directionFilter &&
+          minAmountMinor == other.minAmountMinor &&
+          maxAmountMinor == other.maxAmountMinor &&
+          setCategoryId == other.setCategoryId &&
+          setMerchant == other.setMerchant &&
+          addLabels == other.addLabels &&
+          priority == other.priority &&
+          isEnabled == other.isEnabled;
+}
+
+class SettingEntryDto {
+  final String key;
+  final String valueJson;
+
+  const SettingEntryDto({required this.key, required this.valueJson});
+
+  @override
+  int get hashCode => key.hashCode ^ valueJson.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SettingEntryDto &&
+          runtimeType == other.runtimeType &&
+          key == other.key &&
+          valueJson == other.valueJson;
+}
+
+class SmsTemplateDto {
+  final PlatformInt64 id;
+  final String senderPattern;
+  final String name;
+  final String direction;
+  final String anchorsJson;
+  final String? regexOverride;
+  final int priority;
+  final bool isBuiltin;
+  final bool isEnabled;
+  final String sampleBody;
+
+  const SmsTemplateDto({
+    required this.id,
+    required this.senderPattern,
+    required this.name,
+    required this.direction,
+    required this.anchorsJson,
+    this.regexOverride,
+    required this.priority,
+    required this.isBuiltin,
+    required this.isEnabled,
+    required this.sampleBody,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      senderPattern.hashCode ^
+      name.hashCode ^
+      direction.hashCode ^
+      anchorsJson.hashCode ^
+      regexOverride.hashCode ^
+      priority.hashCode ^
+      isBuiltin.hashCode ^
+      isEnabled.hashCode ^
+      sampleBody.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SmsTemplateDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          senderPattern == other.senderPattern &&
+          name == other.name &&
+          direction == other.direction &&
+          anchorsJson == other.anchorsJson &&
+          regexOverride == other.regexOverride &&
+          priority == other.priority &&
+          isBuiltin == other.isBuiltin &&
+          isEnabled == other.isEnabled &&
+          sampleBody == other.sampleBody;
+}
+
+class SpanAssignmentDto {
+  final int start;
+  final int end;
+  final String role;
+
+  const SpanAssignmentDto({
+    required this.start,
+    required this.end,
+    required this.role,
+  });
+
+  @override
+  int get hashCode => start.hashCode ^ end.hashCode ^ role.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SpanAssignmentDto &&
+          runtimeType == other.runtimeType &&
+          start == other.start &&
+          end == other.end &&
+          role == other.role;
+}
+
+class SubscriptionDto {
+  final PlatformInt64 id;
+  final String merchantKey;
+  final String displayName;
+  final PlatformInt64 amountMinor;
+  final String cadence;
+  final PlatformInt64 monthlyEquivalentMinor;
+  final PlatformInt64? nextDueAtMs;
+  final PlatformInt64? accountId;
+  final PlatformInt64? categoryId;
+  final String status;
+  final PlatformInt64? lastPaidAtMs;
+
+  const SubscriptionDto({
+    required this.id,
+    required this.merchantKey,
+    required this.displayName,
+    required this.amountMinor,
+    required this.cadence,
+    required this.monthlyEquivalentMinor,
+    this.nextDueAtMs,
+    this.accountId,
+    this.categoryId,
+    required this.status,
+    this.lastPaidAtMs,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      merchantKey.hashCode ^
+      displayName.hashCode ^
+      amountMinor.hashCode ^
+      cadence.hashCode ^
+      monthlyEquivalentMinor.hashCode ^
+      nextDueAtMs.hashCode ^
+      accountId.hashCode ^
+      categoryId.hashCode ^
+      status.hashCode ^
+      lastPaidAtMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SubscriptionDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          merchantKey == other.merchantKey &&
+          displayName == other.displayName &&
+          amountMinor == other.amountMinor &&
+          cadence == other.cadence &&
+          monthlyEquivalentMinor == other.monthlyEquivalentMinor &&
+          nextDueAtMs == other.nextDueAtMs &&
+          accountId == other.accountId &&
+          categoryId == other.categoryId &&
+          status == other.status &&
+          lastPaidAtMs == other.lastPaidAtMs;
+}
+
+class SubscriptionUpsertDto {
+  final PlatformInt64? id;
+  final String merchantKey;
+  final String displayName;
+  final PlatformInt64 amountMinor;
+  final String cadence;
+  final PlatformInt64? nextDueAtMs;
+  final PlatformInt64? accountId;
+  final PlatformInt64? categoryId;
+  final String status;
+  final PlatformInt64? lastPaidAtMs;
+
+  const SubscriptionUpsertDto({
+    this.id,
+    required this.merchantKey,
+    required this.displayName,
+    required this.amountMinor,
+    required this.cadence,
+    this.nextDueAtMs,
+    this.accountId,
+    this.categoryId,
+    required this.status,
+    this.lastPaidAtMs,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      merchantKey.hashCode ^
+      displayName.hashCode ^
+      amountMinor.hashCode ^
+      cadence.hashCode ^
+      nextDueAtMs.hashCode ^
+      accountId.hashCode ^
+      categoryId.hashCode ^
+      status.hashCode ^
+      lastPaidAtMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SubscriptionUpsertDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          merchantKey == other.merchantKey &&
+          displayName == other.displayName &&
+          amountMinor == other.amountMinor &&
+          cadence == other.cadence &&
+          nextDueAtMs == other.nextDueAtMs &&
+          accountId == other.accountId &&
+          categoryId == other.categoryId &&
+          status == other.status &&
+          lastPaidAtMs == other.lastPaidAtMs;
+}
+
+class TemplateSaveResultDto {
+  final PlatformInt64 templateId;
+  final int backfilledCount;
+
+  const TemplateSaveResultDto({
+    required this.templateId,
+    required this.backfilledCount,
+  });
+
+  @override
+  int get hashCode => templateId.hashCode ^ backfilledCount.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TemplateSaveResultDto &&
+          runtimeType == other.runtimeType &&
+          templateId == other.templateId &&
+          backfilledCount == other.backfilledCount;
+}
+
+class TokenSpanDto {
+  final int index;
+  final int start;
+  final int end;
+  final String text;
+
+  const TokenSpanDto({
+    required this.index,
+    required this.start,
+    required this.end,
+    required this.text,
+  });
+
+  @override
+  int get hashCode =>
+      index.hashCode ^ start.hashCode ^ end.hashCode ^ text.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TokenSpanDto &&
+          runtimeType == other.runtimeType &&
+          index == other.index &&
+          start == other.start &&
+          end == other.end &&
+          text == other.text;
+}
+
+class TxUpdateDto {
+  final PlatformInt64 id;
+  final PlatformInt64 accountId;
+  final String direction;
+  final PlatformInt64 amountMinor;
+  final String merchant;
+  final PlatformInt64? categoryId;
+  final List<String> labels;
+  final PlatformInt64 occurredAtMs;
+  final String? notes;
+  final bool isExcluded;
+  final bool saveMerchantRule;
+
+  const TxUpdateDto({
+    required this.id,
+    required this.accountId,
+    required this.direction,
+    required this.amountMinor,
+    required this.merchant,
+    this.categoryId,
+    required this.labels,
+    required this.occurredAtMs,
+    this.notes,
+    required this.isExcluded,
+    required this.saveMerchantRule,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      accountId.hashCode ^
+      direction.hashCode ^
+      amountMinor.hashCode ^
+      merchant.hashCode ^
+      categoryId.hashCode ^
+      labels.hashCode ^
+      occurredAtMs.hashCode ^
+      notes.hashCode ^
+      isExcluded.hashCode ^
+      saveMerchantRule.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TxUpdateDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          accountId == other.accountId &&
+          direction == other.direction &&
+          amountMinor == other.amountMinor &&
+          merchant == other.merchant &&
+          categoryId == other.categoryId &&
+          labels == other.labels &&
+          occurredAtMs == other.occurredAtMs &&
+          notes == other.notes &&
+          isExcluded == other.isExcluded &&
+          saveMerchantRule == other.saveMerchantRule;
+}
+
+class UnparsedSmsDto {
+  final PlatformInt64 id;
+  final String sender;
+  final String body;
+  final PlatformInt64 receivedAtMs;
+  final String status;
+
+  const UnparsedSmsDto({
+    required this.id,
+    required this.sender,
+    required this.body,
+    required this.receivedAtMs,
+    required this.status,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      sender.hashCode ^
+      body.hashCode ^
+      receivedAtMs.hashCode ^
+      status.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UnparsedSmsDto &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          sender == other.sender &&
+          body == other.body &&
+          receivedAtMs == other.receivedAtMs &&
+          status == other.status;
+}

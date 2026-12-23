@@ -1,0 +1,327 @@
+use std::sync::Mutex;
+
+use moneyyyy_core::api::{
+    add_goal_contribution, auto_guess_sms, close_db, delete_budget, delete_goal, delete_rule,
+    delete_template, delete_transaction, export_csv, get_home_summary, get_settings,
+    ignore_unparsed, ingest_sms_batch, init_db, list_accounts, list_budgets, list_categories,
+    list_goals, list_pending_unparsed, list_rules, list_subscriptions, list_templates,
+    merge_accounts, ping, preview_template_matches, query_transactions, refresh_subscriptions,
+    save_template_and_backfill, set_setting, set_subscription_status, toggle_template,
+    unlink_transfer, update_transaction, upsert_account, upsert_budget, upsert_goal,
+    upsert_manual_transaction, upsert_rule, upsert_subscription, AccountUpsertDto,
+    BudgetUpsertDto, GoalUpsertDto, LedgerFilterDto, ManualTxInputDto, RawSmsDto, RuleUpsertDto,
+    SubscriptionUpsertDto, TxUpdateDto,
+};
+
+static TEST_LOCK: Mutex<()> = Mutex::new(());
+
+fn test_db_path(label: &str) -> String {
+    let path = std::env::temp_dir().join(format!(
+        "moneyyyy_api_{}_{}_{}.db",
+        label,
+        std::process::id(),
+        chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+    ));
+    let _ = std::fs::remove_file(&path);
+    path.to_string_lossy().to_string()
+}
+
+fn empty_filter() -> LedgerFilterDto {
+    LedgerFilterDto {
+        account_id: None,
+        category_id: None,
+        direction: None,
+        search: None,
+        from_ms: None,
+        to_ms: None,
+        uncategorized_only: false,
+        limit: None,
+        offset: None,
+    }
+}
+
+fn cleanup(path: &str) {
+    let _ = close_db();
+    let _ = std::fs::remove_file(path);
+    let _ = std::fs::remove_file(format!("{path}-wal"));
+    let _ = std::fs::remove_file(format!("{path}-shm"));
+}
+
+#[test]
+fn end_to_end_api_lifecycle_sms_templates_ledger_plan_and_settings() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    assert_eq!(ping(), "moneyyyy_core ok");
+
+    // Calling before init returns an explicit error.
+    let _ = close_db();
+    assert!(list_categories().is_err());
+
+    let db_path = test_db_path("e2e");
+    let key = vec![0x42u8; 32];
+    init_db(db_path.clone(), key.clone()).unwrap();
+
+    // Wrong key fails without leaving db unrecoverable.
+    assert!(init_db(db_path.clone(), vec![0x99u8; 32]).is_err());
+
+    // Default categories & built-in templates seeded.
+    let categories = list_categories().unwrap();
+    assert!(categories.iter().any(|c| c.name == "Groceries"));
+    let dining_id = categories.iter().find(|c| c.name == "Dining").unwrap().id;
+    let templates = list_templates().unwrap();
+    assert!(templates.len() >= 10);
+    let builtin_id = templates.iter().find(|t| t.is_builtin).unwrap().id;
+    assert!(delete_template(builtin_id).is_err());
+    toggle_template(builtin_id, false).unwrap();
+    toggle_template(builtin_id, true).unwrap();
+
+    // Ingest built-in SMS (including recurring Netflix charges to trigger subscription detection) + unknown bank format + OTP noise.
+    let day_ms: i64 = 86_400_000;
+    let base_ms: i64 = 1_743_465_600_000; // 2025-04-01T00:00:00Z (2025-04-01 05:30 SLST)
+    let report = ingest_sms_batch(vec![
+        RawSmsDto {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 3,450.00 debited from A/C XX1234 for POS purchase at KEELLS SUPER. Avl Bal Rs. 45,200.50".to_string(),
+            received_at_ms: base_ms + 3_600_000,
+        },
+        RawSmsDto {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 2,900.00 debited from A/C XX1234 for POS purchase at NETFLIX.COM. Avl Bal Rs. 42,300.50".to_string(),
+            received_at_ms: base_ms - 29 * day_ms,
+        },
+        RawSmsDto {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 2,900.00 debited from A/C XX1234 for POS purchase at NETFLIX.COM. Avl Bal Rs. 39,400.50".to_string(),
+            received_at_ms: base_ms + day_ms,
+        },
+        RawSmsDto {
+            sender: "MYBANK".to_string(),
+            body: "MYBANK Alert: Spent LKR 1,500.00 at CAFE MOCHA on card XX7788".to_string(),
+            received_at_ms: base_ms + 7_200_000,
+        },
+        RawSmsDto {
+            sender: "MYBANK".to_string(),
+            body: "MYBANK Alert: Spent LKR 850.00 at PIZZA CORNER on card XX7788".to_string(),
+            received_at_ms: base_ms + 8_200_000,
+        },
+        RawSmsDto {
+            sender: "PROMO".to_string(),
+            body: "Your OTP is 123456. Do not share with anyone.".to_string(),
+            received_at_ms: base_ms + 9_000_000,
+        },
+        RawSmsDto {
+            sender: "SPAMBANK".to_string(),
+            body: "SPAMBANK Alert: Paid Rs. 500.00 ref 9988".to_string(),
+            received_at_ms: base_ms + 9_500_000,
+        },
+    ])
+    .unwrap();
+    assert_eq!(report.parsed, 3);
+    assert_eq!(report.queued_unparsed, 3);
+    assert_eq!(report.ignored, 1);
+
+    // Subscription candidate detected automatically when report.parsed > 0.
+    let subs = list_subscriptions().unwrap();
+    assert!(subs.iter().any(|s| s.display_name.to_lowercase().contains("netflix")));
+    let sub_id = subs[0].id;
+    set_subscription_status(sub_id, "active".to_string()).unwrap();
+    assert!(set_subscription_status(sub_id, "invalid".to_string()).is_err());
+    let custom_sub = upsert_subscription(SubscriptionUpsertDto {
+        id: None,
+        merchant_key: "spotify".to_string(),
+        display_name: "Spotify".to_string(),
+        amount_minor: 180000,
+        cadence: "monthly".to_string(),
+        next_due_at_ms: Some(base_ms + 15 * day_ms),
+        account_id: None,
+        category_id: None,
+        status: "active".to_string(),
+        last_paid_at_ms: Some(base_ms),
+    })
+    .unwrap();
+    assert!(custom_sub > 0);
+    assert_eq!(refresh_subscriptions().unwrap(), 0);
+
+    // Ignore one unparsed row and block its sender.
+    let pending = list_pending_unparsed().unwrap();
+    assert_eq!(pending.len(), 3);
+    let spam_row = pending.iter().find(|u| u.sender == "SPAMBANK").unwrap();
+    ignore_unparsed(spam_row.id, true).unwrap();
+    assert_eq!(list_pending_unparsed().unwrap().len(), 2);
+
+    let settings = get_settings().unwrap();
+    let ignored_entry = settings.iter().find(|s| s.key == "ignored_senders").unwrap();
+    assert!(ignored_entry.value_json.contains("SPAMBANK"));
+    let reingest = ingest_sms_batch(vec![RawSmsDto {
+        sender: "SPAMBANK".to_string(),
+        body: "SPAMBANK Alert: Paid Rs. 750.00 ref 9989".to_string(),
+        received_at_ms: base_ms + 12_000_000,
+    }])
+    .unwrap();
+    assert_eq!(reingest.ignored, 1);
+
+    // Auto-guess, preview, save template, and backfill both MYBANK messages.
+    let sample = pending.iter().find(|u| u.sender == "MYBANK").unwrap();
+    let guess = auto_guess_sms(sample.sender.clone(), sample.body.clone()).unwrap();
+    assert!(!guess.tokens.is_empty());
+    let preview = preview_template_matches(
+        sample.sender.clone(),
+        sample.body.clone(),
+        guess.direction.clone(),
+        guess.assignments.clone(),
+        None,
+    )
+    .unwrap();
+    assert_eq!(preview, 2);
+
+    let saved = save_template_and_backfill(
+        "MyBank Card Spend".to_string(),
+        "MYBANK".to_string(),
+        sample.body.clone(),
+        guess.direction,
+        guess.assignments,
+        None,
+    )
+    .unwrap();
+    assert_eq!(saved.backfilled_count, 2);
+    assert!(list_pending_unparsed().unwrap().is_empty());
+    delete_template(saved.template_id).unwrap();
+
+    // Update transaction + save merchant rule ("Always categorize").
+    let all_txs = query_transactions(empty_filter()).unwrap();
+    let cafe_tx = all_txs
+        .iter()
+        .find(|t| t.merchant.to_lowercase().contains("cafe"))
+        .unwrap();
+    update_transaction(TxUpdateDto {
+        id: cafe_tx.id,
+        account_id: cafe_tx.account_id,
+        direction: cafe_tx.direction.clone(),
+        amount_minor: cafe_tx.amount_minor,
+        merchant: "Cafe Mocha".to_string(),
+        category_id: Some(dining_id),
+        labels: vec!["coffee".to_string()],
+        occurred_at_ms: cafe_tx.occurred_at_ms,
+        notes: Some("Morning latte".to_string()),
+        is_excluded: false,
+        save_merchant_rule: true,
+    })
+    .unwrap();
+
+    let rules = list_rules().unwrap();
+    assert!(rules.iter().any(|r| r.set_category_id == Some(dining_id)));
+    let rule_id = upsert_rule(RuleUpsertDto {
+        id: None,
+        name: "Rule Test".to_string(),
+        match_field: "merchant".to_string(),
+        match_pattern: "pizza".to_string(),
+        direction_filter: Some("expense".to_string()),
+        min_amount_minor: Some(100),
+        max_amount_minor: Some(500000),
+        set_category_id: Some(dining_id),
+        set_merchant: Some("Pizza Corner".to_string()),
+        add_labels: vec!["treat".to_string()],
+        priority: 10,
+        is_enabled: true,
+    })
+    .unwrap();
+    delete_rule(rule_id).unwrap();
+
+    // Accounts: create cash account, add manual transaction, delete transaction, merge.
+    let cash_id = upsert_account(AccountUpsertDto {
+        id: None,
+        bank_key: "CASH".to_string(),
+        name: "Wallet Cash".to_string(),
+        account_hint: None,
+        account_type: "cash".to_string(),
+        balance_minor: 1_000_000,
+        color_hex: Some("#2E7D32".to_string()),
+        is_archived: false,
+    })
+    .unwrap();
+    let other_id = upsert_account(AccountUpsertDto {
+        id: None,
+        bank_key: "CASH".to_string(),
+        name: "Pocket".to_string(),
+        account_hint: Some("P2".to_string()),
+        account_type: "cash".to_string(),
+        balance_minor: 0,
+        color_hex: None,
+        is_archived: false,
+    })
+    .unwrap();
+    let manual_id = upsert_manual_transaction(ManualTxInputDto {
+        id: None,
+        account_id: other_id,
+        direction: "expense".to_string(),
+        amount_minor: 50_000,
+        merchant: "Tuk Tuk".to_string(),
+        category_id: Some(dining_id),
+        labels: vec![],
+        occurred_at_ms: base_ms + 10_000_000,
+        notes: None,
+        is_excluded: false,
+    })
+    .unwrap();
+    merge_accounts(other_id, cash_id).unwrap();
+    assert_eq!(list_accounts(false).unwrap().iter().filter(|a| a.id == other_id).count(), 0);
+    assert_eq!(list_accounts(true).unwrap().iter().filter(|a| a.id == other_id).count(), 1);
+    delete_transaction(manual_id).unwrap();
+
+    // Budgets & Goals.
+    let budget_id = upsert_budget(BudgetUpsertDto {
+        id: None,
+        name: "Monthly Overall".to_string(),
+        period: "monthly".to_string(),
+        limit_minor: 5_000_000,
+        category_ids: vec![],
+        account_ids: vec![],
+        start_at_ms: None,
+        end_at_ms: None,
+        is_enabled: true,
+    })
+    .unwrap();
+    let budgets = list_budgets(base_ms + 2 * day_ms).unwrap();
+    assert_eq!(budgets.len(), 1);
+    assert!(budgets[0].spent_minor > 0);
+
+    let goal_id = upsert_goal(GoalUpsertDto {
+        id: None,
+        name: "Emergency Fund".to_string(),
+        target_minor: 10_000_000,
+        current_minor: 0,
+        target_date_ms: Some(base_ms + 180 * day_ms),
+        linked_account_id: None,
+        icon_key: Some("savings".to_string()),
+        color_hex: Some("#1565C0".to_string()),
+        is_completed: false,
+    })
+    .unwrap();
+    add_goal_contribution(goal_id, 2_500_000, Some("April".to_string()), base_ms).unwrap();
+    let goals = list_goals(base_ms).unwrap();
+    assert_eq!(goals.len(), 1);
+    assert_eq!(goals[0].current_minor, 2_500_000);
+    delete_goal(goal_id).unwrap();
+
+    // Home summary & CSV export.
+    let home = get_home_summary(base_ms + 2 * day_ms).unwrap();
+    assert_eq!(home.month_budget_limit_minor, Some(5_000_000));
+    assert_eq!(home.pending_unparsed_count, 0);
+    assert!(home.month_spent_minor > 0);
+    assert!(!home.recent_transactions.is_empty());
+
+    let csv = export_csv(empty_filter()).unwrap();
+    assert!(csv.starts_with("date,time,direction,amount_lkr,"));
+    assert!(csv.contains("Cafe Mocha"));
+
+    delete_budget(budget_id).unwrap();
+
+    // Settings validation.
+    assert!(set_setting("theme".to_string(), "not-json".to_string()).is_err());
+    set_setting("theme".to_string(), "\"dark\"".to_string()).unwrap();
+    assert!(get_settings().unwrap().iter().any(|s| s.key == "theme" && s.value_json == "\"dark\""));
+
+    // Transfer unlink error path.
+    assert!(unlink_transfer("bad_pair".to_string()).is_err());
+
+    cleanup(&db_path);
+}
