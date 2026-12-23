@@ -548,12 +548,12 @@ void main() {
       );
       expect(navBarBox.position, DecorationPosition.foreground);
       expect(find.text('Home'), findsOneWidget);
-      expect(find.text('Txns'), findsOneWidget);
+      expect(find.text('Activity'), findsOneWidget);
       expect(find.text('Plan'), findsOneWidget);
-      expect(find.text('Rules'), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
       expect(find.text('Home Body'), findsOneWidget);
 
-      await tester.tap(find.text('Txns'));
+      await tester.tap(find.text('Activity'));
       await tester.pumpAndSettle();
       expect(find.text('Txns Body'), findsOneWidget);
 
@@ -561,7 +561,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Plan Body'), findsOneWidget);
 
-      await tester.tap(find.text('Rules'));
+      await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       expect(find.text('Rules Body'), findsOneWidget);
 
@@ -598,6 +598,8 @@ void main() {
 
         expect(find.byType(OnboardingScreen), findsOneWidget);
         expect(find.byType(HomeShell), findsNothing);
+        expect(find.textContaining('READ_SMS'), findsNothing);
+        expect(find.text('Match phone wallpaper'), findsOneWidget);
 
         await tester.tap(find.text('OLED'));
         await tester.pumpAndSettle();
@@ -614,6 +616,8 @@ void main() {
           200,
           scrollable: find.byType(Scrollable).first,
         );
+        await tester.ensureVisible(find.text('Scan SMS inbox'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Scan SMS inbox'));
         await tester.pumpAndSettle();
         expect(repo.requestPermissionCalls, 1);
@@ -624,6 +628,8 @@ void main() {
           200,
           scrollable: find.byType(Scrollable).first,
         );
+        await tester.ensureVisible(find.text('Get started'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Get started'));
         await tester.pumpAndSettle();
 
