@@ -1,4 +1,6 @@
+pub mod autoguess;
 pub mod builtins;
+pub mod compiler;
 pub mod filter;
 pub mod ingest;
 pub mod template;
@@ -9,11 +11,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::CoreError;
 
+pub use autoguess::{auto_guess_sms, tokenize_sms, AutoGuessResult, FieldRole, SpanAssignment, TokenSpan};
 pub use builtins::seed_builtin_templates;
+pub use compiler::{
+    compile_template_from_spans, preview_template_matches, save_template_and_backfill,
+    TemplateSaveResult,
+};
 pub use filter::{compute_sms_hash, is_candidate_bank_sms, parse_lkr_minor};
 pub use ingest::ingest_sms_batch;
-// Re-exported for Task 4's backfill pipeline.
-#[allow(unused_imports)]
 pub(crate) use ingest::insert_parsed_transaction;
 pub use template::{compile_anchors, match_template, SlotKind, TemplatePart};
 

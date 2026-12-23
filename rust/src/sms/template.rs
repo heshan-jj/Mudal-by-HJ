@@ -22,6 +22,7 @@ pub enum SlotKind {
 pub enum TemplatePart {
     Literal(String),
     Slot(SlotKind),
+    Wildcard,
 }
 
 /// Compiles a JSON-encoded `Vec<TemplatePart>` into a linear case-insensitive regex.
@@ -39,6 +40,7 @@ pub fn compile_anchors(anchors_json: &str) -> Result<Regex, CoreError> {
         match part {
             TemplatePart::Literal(lit) => push_escaped_literal(&mut pattern, lit),
             TemplatePart::Slot(slot) => pattern.push_str(slot_pattern(*slot, idx == last_idx)),
+            TemplatePart::Wildcard => pattern.push_str(if idx == last_idx { r".*" } else { r".*?" }),
         }
     }
 
@@ -156,7 +158,7 @@ fn push_escaped_literal(out: &mut String, literal: &str) {
     }
 }
 
-fn is_valid_money_match(body: &str, m: regex::Match<'_>) -> bool {
+pub(crate) fn is_valid_money_match(body: &str, m: regex::Match<'_>) -> bool {
     let prefix = &body[..m.start()];
     let trimmed = prefix.trim_end();
 
