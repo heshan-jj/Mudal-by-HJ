@@ -1,0 +1,31 @@
+# Superpowers local scratch & worktrees
+.superpowers/
+.worktrees/
+
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+.vscode/
+
+# Rust
+rust/target/
+**/Cargo.lock.bak
+
+# Android & signing secrets
+android/local.properties
+android/key.properties
+android/.gradle/
+android/app/debug/
+android/app/profile/
+android/app/release/
+*.jks
+*.keystore
+
+# OS
+.DS_Store
+Thumbs.db
