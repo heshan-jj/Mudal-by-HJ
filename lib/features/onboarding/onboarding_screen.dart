@@ -16,10 +16,31 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
+  late final TextEditingController _nameController;
   bool _scanning = false;
   bool? _permissionGranted;
   IngestReportDto? _lastReport;
   String? _scanError;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.appState.userName);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _finishOnboarding() async {
+    final entered = _nameController.text.trim();
+    if (entered.isNotEmpty) {
+      await widget.appState.setUserName(entered);
+    }
+    await widget.appState.completeOnboarding();
+  }
 
   Future<void> _requestAndScan() async {
     setState(() {
@@ -111,6 +132,37 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   ),
                 ),
                 const SizedBox(height: 24),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'What should we call you?',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Optional · used for your Home greeting only.',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          key: const Key('onboarding_name_field'),
+                          controller: _nameController,
+                          textCapitalization: TextCapitalization.words,
+                          textInputAction: TextInputAction.done,
+                          decoration: const InputDecoration(
+                            labelText: 'Your name (optional)',
+                            hintText: 'e.g. Heshan',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(18),
@@ -273,14 +325,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
-                    onPressed: state.completeOnboarding,
+                    onPressed: _finishOnboarding,
                     child: const Text('Get started'),
                   ),
                 ),
                 const SizedBox(height: 6),
                 Center(
                   child: TextButton(
-                    onPressed: state.completeOnboarding,
+                    onPressed: _finishOnboarding,
                     child: const Text('Skip for now'),
                   ),
                 ),

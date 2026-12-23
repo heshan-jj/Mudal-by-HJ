@@ -335,6 +335,7 @@ void main() {
             'accent_seed': '"emerald"',
             'use_dynamic_color': 'true',
             'onboarding_done': 'false',
+            'user_name': '"Kasun Perera"',
           },
         );
         final state = AppState(repository: repo);
@@ -344,18 +345,23 @@ void main() {
         expect(state.accentSeed, AccentSeed.emerald);
         expect(state.useDynamicColor, isTrue);
         expect(state.onboardingDone, isFalse);
+        expect(state.userName, 'Kasun Perera');
+        expect(state.firstName, 'Kasun');
         expect(state.homeSummary?.netBalanceMinor, 2500000);
 
         await state.setThemeMode(AppThemeMode.light);
         await state.setAccentSeed(AccentSeed.rose);
         await state.setUseDynamicColor(false);
+        await state.setUserName('  Nimali Silva  ');
         state.toggleBalanceMask();
         await state.completeOnboarding();
 
         expect(repo.settings['theme_mode'], '"light"');
         expect(repo.settings['accent_seed'], '"rose"');
         expect(repo.settings['use_dynamic_color'], 'false');
+        expect(repo.settings['user_name'], '"Nimali Silva"');
         expect(repo.settings['onboarding_done'], 'true');
+        expect(state.firstName, 'Nimali');
         expect(state.balanceMasked, isTrue);
         expect(state.onboardingDone, isTrue);
       },
@@ -602,6 +608,12 @@ void main() {
         expect(find.textContaining('READ_SMS'), findsNothing);
         expect(find.text('Match phone wallpaper'), findsOneWidget);
 
+        await tester.enterText(
+          find.byKey(const Key('onboarding_name_field')),
+          'Heshan Jayasuriya',
+        );
+        await tester.pumpAndSettle();
+
         await tester.tap(find.text('OLED'));
         await tester.pumpAndSettle();
         expect(state.themeMode, AppThemeMode.oled);
@@ -635,8 +647,11 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(state.onboardingDone, isTrue);
+        expect(state.firstName, 'Heshan');
+        expect(repo.settings['user_name'], '"Heshan Jayasuriya"');
         expect(repo.settings['onboarding_done'], 'true');
         expect(find.byType(HomeShell), findsOneWidget);
+        expect(find.textContaining(', Heshan'), findsOneWidget);
       },
     );
 

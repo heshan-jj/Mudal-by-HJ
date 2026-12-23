@@ -312,6 +312,7 @@ class AppState extends ChangeNotifier {
   static const String _keyAccentSeed = 'accent_seed';
   static const String _keyUseDynamicColor = 'use_dynamic_color';
   static const String _keyOnboardingDone = 'onboarding_done';
+  static const String _keyUserName = 'user_name';
 
   final MoneyRepository repository;
 
@@ -319,6 +320,7 @@ class AppState extends ChangeNotifier {
   AccentSeed _accentSeed = AccentSeed.cobalt;
   bool _useDynamicColor = false;
   bool _onboardingDone = false;
+  String _userName = '';
   bool _balanceMasked = false;
   api.HomeSummaryDto? _homeSummary;
   List<api.AccountDto> _accounts = const [];
@@ -332,6 +334,12 @@ class AppState extends ChangeNotifier {
   AccentSeed get accentSeed => _accentSeed;
   bool get useDynamicColor => _useDynamicColor;
   bool get onboardingDone => _onboardingDone;
+  String get userName => _userName;
+  String? get firstName {
+    final trimmed = _userName.trim();
+    if (trimmed.isEmpty) return null;
+    return trimmed.split(RegExp(r'\s+')).first;
+  }
   bool get balanceMasked => _balanceMasked;
   api.HomeSummaryDto? get homeSummary => _homeSummary;
   List<api.AccountDto> get accounts => List.unmodifiable(_accounts);
@@ -363,6 +371,10 @@ class AppState extends ChangeNotifier {
           case _keyOnboardingDone:
             if (decoded is bool) {
               _onboardingDone = decoded;
+            }
+          case _keyUserName:
+            if (decoded is String) {
+              _userName = decoded.trim();
             }
         }
       }
@@ -425,6 +437,14 @@ class AppState extends ChangeNotifier {
   void toggleBalanceMask() {
     _balanceMasked = !_balanceMasked;
     _safeNotify();
+  }
+
+  Future<void> setUserName(String name) async {
+    final trimmed = name.trim();
+    if (_userName == trimmed) return;
+    _userName = trimmed;
+    _safeNotify();
+    await _persistSetting(_keyUserName, trimmed);
   }
 
   Future<void> completeOnboarding() async {

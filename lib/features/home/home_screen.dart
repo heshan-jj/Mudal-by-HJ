@@ -14,11 +14,15 @@ String _homeAccountTypeLabel(String type) => switch (type) {
   _ => 'Savings',
 };
 
-/// Returns a friendly time-of-day greeting for the given 24-hour clock hour.
-String homeGreeting(int hour) {
-  if (hour < 12) return 'Good morning';
-  if (hour < 17) return 'Good afternoon';
-  return 'Good evening';
+/// Returns a friendly time-of-day greeting, optionally addressed to [firstName].
+String homeGreeting(int hour, {String? firstName}) {
+  final base = hour < 12
+      ? 'Good morning'
+      : (hour < 17 ? 'Good afternoon' : 'Good evening');
+  final trimmed = firstName?.trim();
+  if (trimmed == null || trimmed.isEmpty) return base;
+  final first = trimmed.split(RegExp(r'\s+')).first;
+  return '$base, $first';
 }
 
 /// Warm, high-contrast monthly spending overview screen.
@@ -107,8 +111,10 @@ class HomeScreen extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          homeGreeting(now.hour),
+                          homeGreeting(now.hour, firstName: appState.firstName),
                           style: theme.textTheme.headlineMedium,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 2),
                         Text(

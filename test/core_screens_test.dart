@@ -504,8 +504,17 @@ void main() {
     expect(homeGreeting(8), 'Good morning');
     expect(homeGreeting(14), 'Good afternoon');
     expect(homeGreeting(20), 'Good evening');
+    expect(homeGreeting(9, firstName: 'Heshan Perera'), 'Good morning, Heshan');
+    expect(homeGreeting(20, firstName: '   '), 'Good evening');
     expect(
       find.text(homeGreeting(DateTime.now().hour)),
+      findsOneWidget,
+    );
+
+    await state.setUserName('Heshan Perera');
+    await tester.pumpAndSettle();
+    expect(
+      find.text(homeGreeting(DateTime.now().hour, firstName: 'Heshan')),
       findsOneWidget,
     );
     expect(
