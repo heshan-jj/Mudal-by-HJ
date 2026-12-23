@@ -147,6 +147,12 @@ fn parse_slst_sms_datetime_ms(raw: &str) -> Option<i64> {
         "%d/%m/%Y %H:%M",
         "%d/%m/%y %I:%M %p",
         "%d/%m/%Y %I:%M %p",
+        "%d/%m/%y %I.%M %p",
+        "%d/%m/%Y %I.%M %p",
+        "%d/%m/%Y %H.%M.%S",
+        "%d/%m/%Y %H.%M",
+        "%d %b %Y %H.%M",
+        "%d %b %Y %H:%M",
         "%d-%m-%Y %H:%M:%S",
         "%Y-%m-%d %H:%M:%S",
     ] {
@@ -179,7 +185,7 @@ fn slot_pattern(slot: SlotKind, is_last: bool) -> &'static str {
         SlotKind::Merchant if is_last => r"(?P<merchant>[^\n.]+)",
         SlotKind::Merchant => r"(?P<merchant>.+?)",
         SlotKind::Date => {
-            r"(?P<date>(?:\d{1,4}[/\-.]\d{1,2}(?:[/\-.]\d{2,4})?(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?)?|\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?))"
+            r"(?P<date>(?:(?:\d{1,4}[/\-.]\d{1,2}(?:[/\-.]\d{2,4})?|\d{1,2}\s+[A-Za-z]{3}\s+\d{4})(?:\s+(?:at\s+)?\d{1,2}[:.]\d{2}(?:[:.]\d{2})?(?:\s*[AP]M)?)?|\d{1,2}[:.]\d{2}(?:[:.]\d{2})?(?:\s*[AP]M)?))"
         }
     }
 }

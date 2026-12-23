@@ -11,17 +11,67 @@ import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await RustLib.init();
+  runApp(const _BootstrapApp());
+}
 
+Future<AppState> _initAppState() async {
+  await RustLib.init();
   final bridge = AndroidBridge();
-  final dbKey = await bridge.getOrCreateDbKey();
-  final dbPath = await bridge.getDbPath();
+  final dbKeyFuture = bridge.getOrCreateDbKey();
+  final dbPathFuture = bridge.getDbPath();
+  final dbKey = await dbKeyFuture;
+  final dbPath = await dbPathFuture;
   await api.initDb(dbPath: dbPath, key: dbKey);
 
   final appState = AppState(repository: RustMoneyRepository(bridge: bridge));
   await appState.loadInitial();
+  return appState;
+}
 
-  runApp(MoneyyyyApp(appState: appState));
+class _BootstrapApp extends StatefulWidget {
+  const _BootstrapApp();
+
+  @override
+  State<_BootstrapApp> createState() => _BootstrapAppState();
+}
+
+class _BootstrapAppState extends State<_BootstrapApp> {
+  late final Future<AppState> _future = _initAppState();
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<AppState>(
+      future: _future,
+      builder: (context, snapshot) {
+        if (snapshot.hasData) {
+          return MoneyyyyApp(appState: snapshot.data!);
+        }
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: buildAppTheme(
+            brightness: Brightness.light,
+            oled: false,
+            accent: AccentSeed.cobalt,
+          ),
+          darkTheme: buildAppTheme(
+            brightness: Brightness.dark,
+            oled: false,
+            accent: AccentSeed.cobalt,
+          ),
+          home: Scaffold(
+            body: Center(
+              child: snapshot.hasError
+                  ? Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text('Failed to start: ${snapshot.error}'),
+                    )
+                  : const CircularProgressIndicator(),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// Root widget wiring Editorial Material 3 themes, dynamic color, and lifecycle drain.
