@@ -23,19 +23,19 @@
   <table>
     <tr>
       <td align="center" width="33%">
-        <img src="docs/media/screen_sms_formats.png" alt="1. Capture Bank SMS" width="235"/><br/><br/>
+        <img src="docs/media/screen_sms_formats.png" alt="1. Capture Bank SMS" width="265"/><br/><br/>
         <strong>1. Capture</strong><br/>
-        <sub>Parses bank alerts locally.<br/>Teach any new format with zero regex.</sub>
+        Parses bank alerts locally.<br/>Teach any format with zero regex.
       </td>
       <td align="center" width="33%">
-        <img src="docs/media/screen_activity.png" alt="2. Organize Activity" width="235"/><br/><br/>
+        <img src="docs/media/screen_activity.png" alt="2. Organize Activity" width="265"/><br/><br/>
         <strong>2. Organize</strong><br/>
-        <sub>Auto-categorized LKR ledger with<br/>34 offline Sri Lankan &amp; global logos.</sub>
+        Auto-categorized LKR ledger with<br/>34 offline Sri Lankan &amp; global logos.
       </td>
       <td align="center" width="33%">
-        <img src="docs/media/screen_home.png" alt="3. Understand Home" width="235"/><br/><br/>
+        <img src="docs/media/screen_home.png" alt="3. Understand Home" width="265"/><br/><br/>
         <strong>3. Understand</strong><br/>
-        <sub>Live multi-bank balances, monthly<br/>totals, budgets, goals &amp; subscriptions.</sub>
+        Live multi-bank balances, monthly<br/>totals, budgets, goals &amp; subscriptions.
       </td>
     </tr>
   </table>
