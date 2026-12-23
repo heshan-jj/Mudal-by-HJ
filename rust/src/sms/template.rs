@@ -38,7 +38,20 @@ pub fn compile_anchors(anchors_json: &str) -> Result<Regex, CoreError> {
     let last_idx = parts.len() - 1;
     for (idx, part) in parts.iter().enumerate() {
         match part {
-            TemplatePart::Literal(lit) => push_escaped_literal(&mut pattern, lit),
+            TemplatePart::Literal(lit) => {
+                push_escaped_literal(&mut pattern, lit);
+                if matches!(
+                    parts.get(idx + 1),
+                    Some(TemplatePart::Slot(SlotKind::Amount | SlotKind::Balance))
+                ) && lit.trim_end().ends_with(':')
+                {
+                    // Allow both "Bal:Rs. 12,000" and "Bal: Rs. 15,500" regardless of sample spacing.
+                    if let Some(stripped) = pattern.strip_suffix(r"\s+") {
+                        pattern.truncate(stripped.len());
+                    }
+                    pattern.push_str(r"\s*");
+                }
+            }
             TemplatePart::Slot(slot) => pattern.push_str(slot_pattern(*slot, idx == last_idx)),
             TemplatePart::Wildcard => pattern.push_str(if idx == last_idx { r".*" } else { r".*?" }),
         }

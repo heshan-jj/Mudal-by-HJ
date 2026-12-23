@@ -115,19 +115,127 @@ fn autoguess_and_compile_multi_word_merchant_and_missing_decimals() {
     );
     assert_eq!(matched_varied.balance_after_minor, None);
 
-    for (msg, expected_merchant) in [
-        ("Paid Rs. 5,000 at SINGER MEGA ref TX8899", "SINGER MEGA"),
-        ("Paid Rs. 5,000 at NOLIMIT COLOMBO Bal:Rs. 12,000", "NOLIMIT COLOMBO"),
-        ("Paid Rs. 5,000 at SOFTLOGIC GLOMARK Avl LKR 8,500", "SOFTLOGIC GLOMARK"),
-    ] {
-        let g = auto_guess_sms(&db, "HNB-ALERT", msg).expect("auto_guess keyword boundary");
+    let boundary_cases = [
+        (
+            "POS purchase of LKR 3,450.00 at KEELLS SUPER using card **7812 Bal: LKR 52,110.00",
+            345_000,
+            "KEELLS SUPER",
+            Some(5_211_000),
+            None,
+            "POS purchase of LKR 950 at ARPICO SUPER CENTRE using card **9901 Bal: LKR 40,000",
+            95_000,
+            "ARPICO SUPER CENTRE",
+            Some(4_000_000),
+        ),
+        (
+            "Paid Rs. 5,000 at SINGER MEGA ref TX8899",
+            500_000,
+            "SINGER MEGA",
+            None,
+            Some("TX8899"),
+            "Paid Rs. 2,750.50 at ABANS SHOWROOM ref AB4321",
+            275_050,
+            "ABANS SHOWROOM",
+            None,
+        ),
+        (
+            "Paid Rs. 5,000 at NOLIMIT COLOMBO Bal:Rs. 12,000",
+            500_000,
+            "NOLIMIT COLOMBO",
+            Some(1_200_000),
+            None,
+            "Paid Rs. 3,100.25 at ODEL MOUNT LAVINIA Bal: Rs. 15,500",
+            310_025,
+            "ODEL MOUNT LAVINIA",
+            Some(1_550_000),
+        ),
+        (
+            "Paid Rs. 5,000 at NOLIMIT COLOMBO Bal: Rs. 15,500",
+            500_000,
+            "NOLIMIT COLOMBO",
+            Some(1_550_000),
+            None,
+            "Paid Rs. 2,400 at KELLY FELDER Bal:Rs. 12,000",
+            240_000,
+            "KELLY FELDER",
+            Some(1_200_000),
+        ),
+        (
+            "Paid Rs. 5,000 at SOFTLOGIC GLOMARK Avl LKR 8,500",
+            500_000,
+            "SOFTLOGIC GLOMARK",
+            Some(850_000),
+            None,
+            "Paid Rs. 1,800.75 at LAUGFS SUPER MARKET Avl LKR 6,250.50",
+            180_075,
+            "LAUGFS SUPER MARKET",
+            Some(625_050),
+        ),
+    ];
+
+    for (
+        sample_msg,
+        exp_amt,
+        exp_merchant,
+        exp_bal,
+        ignore_tok,
+        other_msg,
+        other_amt,
+        other_merchant,
+        other_bal,
+    ) in boundary_cases
+    {
+        let mut g = auto_guess_sms(&db, "HNB-ALERT", sample_msg).expect("auto_guess keyword boundary");
         assert_eq!(
-            span_text(msg, &g.assignments, FieldRole::Merchant),
-            Some(expected_merchant),
-            "merchant mismatch for {msg}"
+            span_text(sample_msg, &g.assignments, FieldRole::Merchant),
+            Some(exp_merchant),
+            "merchant mismatch for {sample_msg}"
         );
-        let amt = span_text(msg, &g.assignments, FieldRole::Amount).expect("amount span");
-        assert_eq!(parse_lkr_minor(amt), Some(500_000), "amount mismatch for {msg}");
+        let amt = span_text(sample_msg, &g.assignments, FieldRole::Amount).expect("amount span");
+        assert_eq!(
+            parse_lkr_minor(amt),
+            Some(exp_amt),
+            "amount mismatch for {sample_msg}"
+        );
+        let bal = span_text(sample_msg, &g.assignments, FieldRole::Balance).and_then(parse_lkr_minor);
+        assert_eq!(bal, exp_bal, "balance mismatch for {sample_msg}");
+
+        if let Some(tok) = ignore_tok {
+            let start = sample_msg.find(tok).unwrap();
+            g.assignments.push(SpanAssignment {
+                start,
+                end: start + tok.len(),
+                role: FieldRole::Ignore,
+            });
+        }
+
+        let compiled_parts =
+            compile_template_from_spans(sample_msg, &g.assignments).expect("compile keyword boundary");
+        let case_tpl = SmsTemplate {
+            id: 101,
+            sender_pattern: "HNB-ALERT".to_string(),
+            name: "Boundary Case".to_string(),
+            direction: g.direction,
+            anchors_json: serde_json::to_string(&compiled_parts).expect("serialize parts"),
+            regex_override: None,
+            priority: 100,
+            is_builtin: false,
+            is_enabled: true,
+            sample_body: sample_msg.to_string(),
+        };
+
+        let matched = match_template(&case_tpl, "HNB-ALERT", other_msg, 1_700_000_160_000)
+            .unwrap_or_else(|| panic!("template from '{sample_msg}' did not match '{other_msg}'"));
+        assert_eq!(matched.amount_minor, other_amt, "compiled amount for {other_msg}");
+        assert_eq!(
+            matched.merchant_raw.as_deref(),
+            Some(other_merchant),
+            "compiled merchant for {other_msg}"
+        );
+        assert_eq!(
+            matched.balance_after_minor, other_bal,
+            "compiled balance for {other_msg}"
+        );
     }
 }
 
