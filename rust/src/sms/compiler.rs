@@ -217,7 +217,7 @@ pub fn save_template_and_backfill(
     let regex = compile_template(&tpl)?;
     let created_at = chrono::Utc::now().timestamp_millis();
 
-    db.with_conn(|conn| {
+    let result = db.with_conn(|conn| {
         let tx = conn
             .unchecked_transaction()
             .map_err(|e| CoreError::Db(e.to_string()))?;
@@ -278,7 +278,13 @@ pub fn save_template_and_backfill(
             template_id,
             backfilled_count,
         })
-    })
+    })?;
+
+    if result.backfilled_count > 0 {
+        crate::classify::transfers::detect_transfer_pairs(db)?;
+    }
+
+    Ok(result)
 }
 
 fn build_candidate_template(

@@ -2,6 +2,9 @@ use std::str::FromStr;
 
 use rusqlite::{params, Connection, OptionalExtension};
 
+use crate::classify::{
+    classify_transaction, detect_transfer_pairs, normalize_merchant, resolve_or_create_account,
+};
 use crate::db::Database;
 use crate::error::CoreError;
 use crate::sms::builtins::seed_builtin_templates;
@@ -14,7 +17,7 @@ use crate::sms::{Direction, IngestReport, ParsedSms, RawSms, SmsTemplate};
 /// using enabled templates (user templates first, highest priority/newest first), and queues
 /// unmatched bank candidates in `unparsed_sms`.
 pub fn ingest_sms_batch(db: &Database, batch: &[RawSms]) -> Result<IngestReport, CoreError> {
-    db.with_conn(|conn| {
+    let report = db.with_conn(|conn| {
         seed_builtin_templates(conn)?;
         let ignored_senders = load_ignored_senders(conn)?;
         let compiled_templates = load_enabled_templates(conn)?;
@@ -60,10 +63,17 @@ pub fn ingest_sms_batch(db: &Database, batch: &[RawSms]) -> Result<IngestReport,
 
         tx.commit().map_err(|e| CoreError::Db(e.to_string()))?;
         Ok(report)
-    })
+    })?;
+
+    if report.parsed > 0 {
+        detect_transfer_pairs(db)?;
+    }
+
+    Ok(report)
 }
 
-/// Inserts a parsed SMS transaction, creating or updating a matching default bank account.
+/// Inserts a parsed SMS transaction after resolving its account, normalizing the merchant,
+/// and running rule/habit/dictionary classification.
 pub(crate) fn insert_parsed_transaction(
     conn: &Connection,
     parsed: &ParsedSms,
@@ -71,7 +81,6 @@ pub(crate) fn insert_parsed_transaction(
     raw_body: &str,
     sms_hash: &str,
 ) -> Result<i64, CoreError> {
-    let _ = raw_body;
     let normalized = sender.trim().to_ascii_uppercase();
     let bank_key = if normalized.is_empty() {
         "UNKNOWN"
@@ -79,7 +88,7 @@ pub(crate) fn insert_parsed_transaction(
         normalized.as_str()
     };
 
-    let account_id = ensure_default_account(
+    let account_id = resolve_or_create_account(
         conn,
         bank_key,
         parsed.account_hint.as_deref(),
@@ -87,78 +96,42 @@ pub(crate) fn insert_parsed_transaction(
         parsed.occurred_at_ms,
     )?;
 
-    let merchant = parsed
+    let merchant_norm = parsed
         .merchant_raw
         .as_deref()
-        .map(str::trim)
+        .map(normalize_merchant)
         .filter(|s| !s.is_empty())
-        .unwrap_or(bank_key);
+        .unwrap_or_else(|| bank_key.to_string());
+
+    let classification = classify_transaction(
+        conn,
+        &merchant_norm,
+        Some(raw_body),
+        Some(sender),
+        parsed.amount_minor,
+        parsed.direction,
+    )?;
+    let labels_json = serde_json::to_string(&classification.labels)
+        .map_err(|e| CoreError::Parse(format!("failed to serialize labels: {e}")))?;
 
     conn.execute(
         "INSERT INTO transactions
             (account_id, direction, amount_minor, merchant, raw_merchant, category_id,
              labels_json, balance_after_minor, occurred_at, source, sms_hash, template_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, NULL, '[]', ?6, ?7, 'sms', ?8, ?9)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'sms', ?10, ?11)",
         params![
             account_id,
             parsed.direction.as_str(),
             parsed.amount_minor,
-            merchant,
+            classification.merchant,
             parsed.merchant_raw.as_deref(),
+            classification.category_id,
+            labels_json,
             parsed.balance_after_minor,
             parsed.occurred_at_ms,
             sms_hash,
             parsed.template_id,
         ],
-    )
-    .map_err(|e| CoreError::Db(e.to_string()))?;
-
-    Ok(conn.last_insert_rowid())
-}
-
-// shortcut: simple bank_key + account_hint lookup until Task 5 adds classify/accounts.rs.
-fn ensure_default_account(
-    conn: &Connection,
-    bank_key: &str,
-    account_hint: Option<&str>,
-    balance_after_minor: Option<i64>,
-    occurred_at_ms: i64,
-) -> Result<i64, CoreError> {
-    let existing: Option<(i64, Option<i64>)> = conn
-        .query_row(
-            "SELECT id, balance_updated_at FROM accounts
-             WHERE bank_key = ?1 AND account_hint IS ?2 AND is_archived = 0
-             LIMIT 1",
-            params![bank_key, account_hint],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .optional()
-        .map_err(|e| CoreError::Db(e.to_string()))?;
-
-    if let Some((account_id, updated_at)) = existing {
-        if let Some(balance_minor) = balance_after_minor {
-            if updated_at.map_or(true, |prev| occurred_at_ms >= prev) {
-                conn.execute(
-                    "UPDATE accounts SET balance_minor = ?1, balance_updated_at = ?2 WHERE id = ?3",
-                    params![balance_minor, occurred_at_ms, account_id],
-                )
-                .map_err(|e| CoreError::Db(e.to_string()))?;
-            }
-        }
-        return Ok(account_id);
-    }
-
-    let name = match account_hint {
-        Some(hint) => format!("{bank_key} ({hint})"),
-        None => bank_key.to_string(),
-    };
-    let balance_minor = balance_after_minor.unwrap_or(0);
-    let balance_updated_at = balance_after_minor.map(|_| occurred_at_ms);
-
-    conn.execute(
-        "INSERT INTO accounts (bank_key, name, account_hint, account_type, balance_minor, balance_updated_at)
-         VALUES (?1, ?2, ?3, 'savings', ?4, ?5)",
-        params![bank_key, name, account_hint, balance_minor, balance_updated_at],
     )
     .map_err(|e| CoreError::Db(e.to_string()))?;
 

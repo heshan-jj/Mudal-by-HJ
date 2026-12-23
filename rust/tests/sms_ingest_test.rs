@@ -242,7 +242,7 @@ fn synthetic_fixtures_parse_all_five_bank_styles() {
                 Option<String>,
             ) = conn
                 .query_row(
-                    "SELECT t.direction, t.amount_minor, t.balance_after_minor, t.merchant, a.account_hint
+                    "SELECT t.direction, t.amount_minor, t.balance_after_minor, t.raw_merchant, a.account_hint
                      FROM transactions t
                      JOIN accounts a ON a.id = t.account_id
                      WHERE t.occurred_at = ?1",
