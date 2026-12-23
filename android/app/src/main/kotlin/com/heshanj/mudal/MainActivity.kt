@@ -101,6 +101,21 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
+            "updateWidgetSnapshot" -> {
+                val todaySpentMinor = (call.argument<Number>("todaySpentMinor"))?.toLong() ?: 0L
+                val todayDateSlst = call.argument<String>("todayDateSlst")
+                    ?: WidgetSnapshotStore.currentSlstDate()
+                @Suppress("UNCHECKED_CAST")
+                val goals = call.argument<List<Map<String, Any?>>>("goals") ?: emptyList()
+                WidgetSnapshotStore.saveAndNotify(
+                    context = applicationContext,
+                    todaySpentMinor = todaySpentMinor,
+                    todayDateSlst = todayDateSlst,
+                    goals = goals,
+                )
+                result.success(true)
+            }
+
             "saveCsvWithPicker" -> {
                 val filename = sanitizeCsvFilename(call.argument<String>("filename"))
                 val content = call.argument<String>("content")

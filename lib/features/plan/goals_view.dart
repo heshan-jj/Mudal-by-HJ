@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
@@ -76,6 +78,7 @@ class _GoalsViewState extends State<GoalsView> {
         _loading = false;
         _error = null;
       });
+      unawaited(widget.appState.syncWidgetSnapshot());
     } catch (e) {
       if (!mounted || seq != _loadSeq) return;
       if (!silent) {

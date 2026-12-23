@@ -76,6 +76,21 @@ class AndroidBridge {
         false;
   }
 
+  Future<void> updateWidgetSnapshot({
+    required int todaySpentMinor,
+    required String todayDateSlst,
+    required List<Map<String, dynamic>> goals,
+  }) async {
+    await _channel.invokeMethod<void>(
+      'updateWidgetSnapshot',
+      <String, dynamic>{
+        'todaySpentMinor': todaySpentMinor,
+        'todayDateSlst': todayDateSlst,
+        'goals': goals,
+      },
+    );
+  }
+
   static List<Map<String, dynamic>> _normalizeSmsList(List<dynamic>? rows) {
     if (rows == null || rows.isEmpty) {
       return const <Map<String, dynamic>>[];

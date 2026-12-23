@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -412,6 +413,42 @@ class AppState extends ChangeNotifier {
     _homeSummary = results[0] as api.HomeSummaryDto;
     _accounts = results[1] as List<api.AccountDto>;
     _categories = results[2] as List<api.CategoryDto>;
+    unawaited(syncWidgetSnapshot());
+  }
+
+  /// Pushes today's SLST spend and top goals to the Android home-screen widgets.
+  Future<void> syncWidgetSnapshot({DateTime? now}) async {
+    final repo = repository;
+    if (repo is! RustMoneyRepository) return;
+    try {
+      final refNow = now ?? DateTime.now();
+      final bounds = slstDayBounds(refNow);
+      final results = await Future.wait<dynamic>([
+        repo.queryTransactions(
+          api.LedgerFilterDto(
+            direction: 'expense',
+            fromMs: bounds.startMs,
+            toMs: bounds.endMs,
+            uncategorizedOnly: false,
+          ),
+        ),
+        repo.listGoals(refNow.millisecondsSinceEpoch),
+      ]);
+      final expenses = results[0] as List<api.LedgerRowDto>;
+      final goals = results[1] as List<api.GoalProgressDto>;
+      final payload = buildWidgetSnapshotPayload(
+        expenses: expenses,
+        goals: goals,
+        slstDate: bounds.slstDate,
+      );
+      await repo._bridge.updateWidgetSnapshot(
+        todaySpentMinor: payload.todaySpentMinor,
+        todayDateSlst: payload.todayDateSlst,
+        goals: payload.goals,
+      );
+    } catch (_) {
+      // Widget refresh is best-effort and must never disrupt in-app flows.
+    }
   }
 
   Future<void> setThemeMode(AppThemeMode mode) async {
@@ -539,4 +576,58 @@ class AppState extends ChangeNotifier {
     _disposed = true;
     super.dispose();
   }
+}
+
+/// Computes UTC millisecond bounds and `yyyy-MM-dd` date string for SLST (UTC+05:30).
+({int startMs, int endMs, String slstDate}) slstDayBounds(DateTime now) {
+  const slstOffset = Duration(hours: 5, minutes: 30);
+  final slst = now.toUtc().add(slstOffset);
+  final startMs = DateTime.utc(slst.year, slst.month, slst.day)
+      .subtract(slstOffset)
+      .millisecondsSinceEpoch;
+  final endMs = startMs + const Duration(days: 1).inMilliseconds - 1;
+  final mm = slst.month.toString().padLeft(2, '0');
+  final dd = slst.day.toString().padLeft(2, '0');
+  return (startMs: startMs, endMs: endMs, slstDate: '${slst.year}-$mm-$dd');
+}
+
+/// Builds the non-sensitive summary payload sent to Android home-screen widgets.
+({
+  int todaySpentMinor,
+  String todayDateSlst,
+  List<Map<String, dynamic>> goals,
+}) buildWidgetSnapshotPayload({
+  required List<api.LedgerRowDto> expenses,
+  required List<api.GoalProgressDto> goals,
+  required String slstDate,
+}) {
+  var todaySpentMinor = 0;
+  for (final row in expenses) {
+    if (!row.isExcluded && row.direction == 'expense') {
+      todaySpentMinor += row.amountMinor;
+    }
+  }
+  final ordered = List<api.GoalProgressDto>.of(goals)
+    ..sort((a, b) {
+      if (a.isCompleted != b.isCompleted) {
+        return a.isCompleted ? 1 : -1;
+      }
+      return b.percent.compareTo(a.percent);
+    });
+  final topGoals = ordered
+      .take(3)
+      .map(
+        (g) => <String, dynamic>{
+          'name': g.name,
+          'currentMinor': g.currentMinor,
+          'targetMinor': g.targetMinor,
+          'percent': g.percent,
+        },
+      )
+      .toList(growable: false);
+  return (
+    todaySpentMinor: todaySpentMinor,
+    todayDateSlst: slstDate,
+    goals: topGoals,
+  );
 }

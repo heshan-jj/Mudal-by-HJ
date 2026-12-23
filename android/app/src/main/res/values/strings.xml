@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_today_spent_label">Today\'s Spend</string>
+    <string name="widget_today_spent_description">Shows today\'s LKR spending at a glance.</string>
+    <string name="widget_goals_label">Savings Goals</string>
+    <string name="widget_goals_description">Track progress toward your savings goals.</string>
+</resources>
