@@ -1,3 +1,4 @@
+use chrono::{FixedOffset, NaiveDateTime, TimeZone};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
@@ -122,16 +123,40 @@ pub(crate) fn match_compiled_template(
         .map(|m| m.as_str().trim().to_string())
         .filter(|s| !s.is_empty());
 
-    // shortcut: uses received_at_ms instead of parsing the optional `date` slot; add SLST date parsing once real bank fixtures are collected.
+    let occurred_at_ms = caps
+        .name("date")
+        .and_then(|m| parse_slst_sms_datetime_ms(m.as_str()))
+        .unwrap_or(received_at_ms);
+
     Some(ParsedSms {
         direction: tpl.direction,
         amount_minor,
         account_hint,
         merchant_raw,
         balance_after_minor,
-        occurred_at_ms: received_at_ms,
+        occurred_at_ms,
         template_id: Some(tpl.id),
     })
+}
+
+fn parse_slst_sms_datetime_ms(raw: &str) -> Option<i64> {
+    let trimmed = raw.trim();
+    let offset = FixedOffset::east_opt(5 * 3600 + 30 * 60)?;
+    for fmt in [
+        "%d/%m/%Y %H:%M:%S",
+        "%d/%m/%Y %H:%M",
+        "%d/%m/%y %I:%M %p",
+        "%d/%m/%Y %I:%M %p",
+        "%d-%m-%Y %H:%M:%S",
+        "%Y-%m-%d %H:%M:%S",
+    ] {
+        if let Ok(naive) = NaiveDateTime::parse_from_str(trimmed, fmt) {
+            if let Some(dt) = offset.from_local_datetime(&naive).single() {
+                return Some(dt.timestamp_millis());
+            }
+        }
+    }
+    None
 }
 
 pub(crate) fn sender_matches(pattern: &str, sender: &str) -> bool {

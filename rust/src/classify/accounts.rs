@@ -15,6 +15,51 @@ pub(crate) struct ManualBalanceAnchor {
     pub anchored_at_ms: i64,
 }
 
+fn canonical_bank_key_and_label(raw: &str) -> (String, String) {
+    let upper = raw.trim().to_ascii_uppercase();
+    if upper.is_empty() {
+        return ("UNKNOWN".to_string(), "Unknown Bank".to_string());
+    }
+    if upper.contains("SAMPATH") || upper.contains("SAMPCCTXN") || upper.contains("VISHWA") {
+        return ("SAMPATH".to_string(), "Sampath Bank".to_string());
+    }
+    if upper.contains("COMBANK") || upper.contains("COMBNK") || upper == "COMB" || upper == "CBC" {
+        return ("COMBANK".to_string(), "Commercial Bank".to_string());
+    }
+    if upper.starts_with("HNB") {
+        return ("HNB".to_string(), "HNB".to_string());
+    }
+    if upper.starts_with("BOC") {
+        return ("BOC".to_string(), "Bank of Ceylon".to_string());
+    }
+    if upper == "NTB" || upper.contains("NATIONS") {
+        return ("NTB".to_string(), "Nations Trust".to_string());
+    }
+    if upper == "NDB" || upper.contains("NDBBANK") {
+        return ("NDB".to_string(), "NDB Bank".to_string());
+    }
+    if upper == "NSB" {
+        return ("NSB".to_string(), "NSB".to_string());
+    }
+    (upper.clone(), upper)
+}
+
+fn clean_account_hint(raw: Option<&str>) -> Option<String> {
+    let s = raw?.trim();
+    if s.is_empty() {
+        return None;
+    }
+    // Clean "#4101" / "**7700" / "*4567" -> "4101" / "7700" / "4567", and long numeric accounts -> last 4 digits.
+    let stripped = s.trim_start_matches(&['#', '*'][..]);
+    if !stripped.is_empty() && stripped.chars().all(|c| c.is_ascii_digit()) {
+        if stripped.len() >= 4 {
+            return Some(stripped[stripped.len() - 4..].to_string());
+        }
+        return Some(stripped.to_string());
+    }
+    Some(s.to_string())
+}
+
 /// Finds an active or merged account matching `(bank_key, account_hint)` (following `merged_into_id`
 /// chains), or creates a new `savings` account if none exists. Updates `balance_minor` when a
 /// fresher or equal-timestamp balance snapshot is provided.
@@ -25,13 +70,10 @@ pub fn resolve_or_create_account(
     balance_after_minor: Option<i64>,
     occurred_at_ms: i64,
 ) -> Result<i64, CoreError> {
-    let normalized_bank = bank_key.trim().to_ascii_uppercase();
-    let bank_key = if normalized_bank.is_empty() {
-        "UNKNOWN"
-    } else {
-        normalized_bank.as_str()
-    };
-    let account_hint = account_hint.map(str::trim).filter(|s| !s.is_empty());
+    let (canonical_key, display_bank) = canonical_bank_key_and_label(bank_key);
+    let bank_key = canonical_key.as_str();
+    let cleaned_hint = clean_account_hint(account_hint);
+    let account_hint = cleaned_hint.as_deref();
 
     let matched_id: Option<i64> = conn
         .query_row(
@@ -71,8 +113,8 @@ pub fn resolve_or_create_account(
     }
 
     let name = match account_hint {
-        Some(hint) => format!("{bank_key} ({hint})"),
-        None => bank_key.to_string(),
+        Some(hint) => format!("{display_bank} ••{hint}"),
+        None => display_bank,
     };
     let balance_minor = balance_after_minor.unwrap_or(0);
     let balance_updated_at = balance_after_minor.map(|_| occurred_at_ms);

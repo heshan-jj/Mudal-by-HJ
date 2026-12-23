@@ -119,7 +119,12 @@ fn rule_precedence_user_beats_learned_beats_builtin() {
         assert!(builtin.labels.is_empty());
 
         assert_eq!(
-            classify_transaction(conn, "Pickme Food", None, None, 100_000, Direction::Expense)?
+            classify_transaction(conn, "PickMe Food", None, None, 100_000, Direction::Expense)?
+                .category_id,
+            Some(dining)
+        );
+        assert_eq!(
+            classify_transaction(conn, "PickMe Ride", None, None, 100_000, Direction::Expense)?
                 .category_id,
             Some(transport)
         );

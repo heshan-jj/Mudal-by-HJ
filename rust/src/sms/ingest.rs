@@ -29,6 +29,61 @@ pub fn ingest_sms_batch(db: &Database, batch: &[RawSms]) -> Result<IngestReport,
 
         let mut report = IngestReport::default();
 
+        // Re-evaluate previously pending unparsed SMS against newly added/updated templates and filters.
+        let pending_rows: Vec<(i64, String, String, i64, String)> = {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT id, sender, body, received_at, sms_hash
+                     FROM unparsed_sms
+                     WHERE status = 'pending'
+                     ORDER BY received_at ASC, id ASC",
+                )
+                .map_err(|e| CoreError::Db(e.to_string()))?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+                })
+                .map_err(|e| CoreError::Db(e.to_string()))?;
+            let mut out = Vec::new();
+            for row in rows {
+                out.push(row.map_err(|e| CoreError::Db(e.to_string()))?);
+            }
+            out
+        };
+
+        for (unparsed_id, sender, body, received_at, sms_hash) in pending_rows {
+            if !is_candidate_bank_sms(&sender, &body, &ignored_senders) {
+                tx.execute(
+                    "UPDATE unparsed_sms SET status = 'ignored' WHERE id = ?1",
+                    params![unparsed_id],
+                )
+                .map_err(|e| CoreError::Db(e.to_string()))?;
+                continue;
+            }
+            if let Some(parsed_sms) = compiled_templates.iter().find_map(|(tpl, regex)| {
+                match_compiled_template(tpl, regex, &sender, &body, received_at)
+            }) {
+                let already_tx: bool = tx
+                    .query_row(
+                        "SELECT 1 FROM transactions WHERE sms_hash = ?1 LIMIT 1",
+                        params![sms_hash],
+                        |_| Ok(()),
+                    )
+                    .optional()
+                    .map_err(|e| CoreError::Db(e.to_string()))?
+                    .is_some();
+                if !already_tx {
+                    insert_parsed_transaction(&tx, &parsed_sms, &sender, &body, &sms_hash)?;
+                    report.parsed += 1;
+                }
+                tx.execute(
+                    "UPDATE unparsed_sms SET status = 'parsed' WHERE id = ?1",
+                    params![unparsed_id],
+                )
+                .map_err(|e| CoreError::Db(e.to_string()))?;
+            }
+        }
+
         for sms in batch {
             let sms_hash = compute_sms_hash(&sms.sender, &sms.body, sms.received_at_ms);
             if hash_exists(&tx, &sms_hash)? {

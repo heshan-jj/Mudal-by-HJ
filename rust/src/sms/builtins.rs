@@ -110,6 +110,23 @@ const BUILTIN_TEMPLATES: &[BuiltinTemplateSpec] = &[
     },
     BuiltinTemplateSpec {
         sender_pattern: "COMBANK|COMB",
+        name: "ComBank ATM Withdrawal",
+        direction: Direction::Expense,
+        priority: 30,
+        parts: &[
+            Lit("Withdrawal at "),
+            Slot(Merchant),
+            Lit(" for "),
+            Slot(Amount),
+            Lit(" on "),
+            Slot(Date),
+            Lit(" from card ending "),
+            Slot(Account),
+        ],
+        sample_body: "Withdrawal at ICBS AKUB3 KU BZ3 LK for LKR 1,500.00 on 17/02/26 09:22 AM from card ending #4101.",
+    },
+    BuiltinTemplateSpec {
+        sender_pattern: "COMBANK|COMB",
         name: "ComBank Account Credit",
         direction: Direction::Income,
         priority: 30,

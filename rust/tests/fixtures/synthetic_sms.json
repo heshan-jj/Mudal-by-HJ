@@ -20,7 +20,7 @@
       "expected_amount_minor": 500000,
       "expected_balance_minor": 1230000,
       "expected_merchant": "HNB COLOMBO 03",
-      "expected_account_hint": "*4567"
+      "expected_account_hint": "4567"
     },
     {
       "label": "sampath_salary_credit",

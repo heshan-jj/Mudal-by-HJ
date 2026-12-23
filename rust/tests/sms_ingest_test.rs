@@ -582,6 +582,12 @@ fn parses_real_sri_lankan_sampath_combank_and_qplus_formats() {
             body: "Dear Customer,Your Fund Transfer of LKR 5,000.00 to Account Number XXXXXXXX1234 is successful. Reference Number is 123456789012.".to_string(),
             received_at_ms: 1_700_100_800_000,
         },
+        // 10. ComBank ATM withdrawal
+        RawSms {
+            sender: "COMBANK".to_string(),
+            body: "Withdrawal at ICBS AKUB3 KU BZ3 LK for LKR 1,500.00 on 17/02/26 09:22 AM from card ending #4101.".to_string(),
+            received_at_ms: 1_700_100_850_000,
+        },
         // Ignored: real OTP from sampathotp
         RawSms {
             sender: "sampathotp".to_string(),
@@ -609,9 +615,23 @@ fn parses_real_sri_lankan_sampath_combank_and_qplus_formats() {
     ];
 
     let report = ingest_sms_batch(&db, &batch).expect("ingest real SL bank formats");
-    assert_eq!(report.parsed, 9, "expected all 9 real bank txns parsed: {report:?}");
+    assert_eq!(report.parsed, 10, "expected all 10 real bank txns parsed: {report:?}");
     assert_eq!(report.queued_unparsed, 0, "expected 0 unparsed: {report:?}");
     assert_eq!(report.ignored, 4, "expected 4 OTP/cancelled/promo ignored: {report:?}");
 
     assert_eq!(parse_lkr_minor("LKR .50"), Some(50));
+
+    // Verify smart Sri Lankan merchant normalization & friendly account naming.
+    use moneyyyy_core::classify::normalize_merchant;
+    assert_eq!(normalize_merchant("CEFTLV-01-22312167-02-6010"), "CEFTS Transfer");
+    assert_eq!(normalize_merchant("TRRR/000000554871/14-10-2026 13:20:43/IF"), "Transfer Inward");
+    assert_eq!(normalize_merchant("VSRPMT-000018281730"), "Visa Recurring Payment");
+    assert_eq!(normalize_merchant("IPAY_CT-12345-iPay/1234"), "iPay Transfer");
+    assert_eq!(normalize_merchant("Interest: 1xxx9786:Int.Pd:20-08-2026"), "Bank Interest");
+    assert_eq!(normalize_merchant("TFR Vishwa netflix-000090444609"), "Netflix");
+    assert_eq!(normalize_merchant("eCom Google Spotify Music Mo MASTTERM"), "Spotify");
+    assert_eq!(normalize_merchant("eCom/REV Microsoft*Store MASTTERM"), "Microsoft Store (Refund)");
+    assert_eq!(normalize_merchant("eCom Dialog Axiata PLC Co T7064677"), "Dialog Axiata");
+    assert_eq!(normalize_merchant("PERERA - SONS BAKERS ( MA 51001413"), "Perera & Sons Bakers");
+    assert_eq!(normalize_merchant("Finagle Minimart _ NSBM CHomagama LK"), "Finagle Minimart - NSBM");
 }
