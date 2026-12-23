@@ -808,6 +808,58 @@ void main() {
       expect(find.textContaining('refresh will retry'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'settings_appearance_accounts_and_builder_render_cleanly_at_360dp_1_3x',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final repo = _RulesFakeRepository();
+      repo.settings['use_dynamic_color'] = 'true';
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      Widget narrowWrap(Widget child) => MaterialApp(
+        theme: buildAppTheme(
+          brightness: Brightness.dark,
+          oled: false,
+          accent: AccentSeed.cobalt,
+        ),
+        builder: (context, appChild) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.3),
+          ),
+          child: appChild!,
+        ),
+        home: child,
+      );
+
+      await tester.pumpWidget(
+        narrowWrap(Scaffold(body: RulesScreen(appState: state))),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(narrowWrap(AppearanceScreen(appState: state)));
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(narrowWrap(AccountsScreen(appState: state)));
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(
+        narrowWrap(
+          SmsBuilderScreen(
+            appState: state,
+            sender: _RulesFakeRepository.sampleSender,
+            body: _RulesFakeRepository.sampleBody,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    },
+  );
 }
 
 class _ThrowingRefreshAppState extends AppState {

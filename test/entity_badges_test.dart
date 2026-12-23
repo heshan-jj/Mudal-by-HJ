@@ -307,5 +307,32 @@ void main() {
       expect(icon.color, isNotNull);
       expect(icon.color!.computeLuminance(), greaterThanOrEqualTo(0.30));
     });
+
+    testWidgets('keeps neutral gray badge neutral on OLED dark surface', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(
+            brightness: Brightness.dark,
+            oled: true,
+            accent: AccentSeed.cobalt,
+          ),
+          home: const Scaffold(
+            body: EntityBadge(
+              visual: BadgeVisual(
+                icon: Icons.help_outline_rounded,
+                color: Color(0xFF757575),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final icon = tester.widget<Icon>(find.byIcon(Icons.help_outline_rounded));
+      expect(icon.color, isNotNull);
+      expect(icon.color!.computeLuminance(), greaterThanOrEqualTo(0.35));
+      expect(HSLColor.fromColor(icon.color!).saturation, lessThan(0.10));
+    });
   });
 }

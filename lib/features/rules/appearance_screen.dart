@@ -34,8 +34,15 @@ class AppearanceScreen extends StatelessWidget {
                     children: [
                       Row(
                         children: [
-                          Text('Live preview', style: theme.textTheme.bodySmall),
-                          const Spacer(),
+                          Expanded(
+                            child: Text(
+                              'Live preview',
+                              style: theme.textTheme.bodySmall,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
@@ -55,9 +62,13 @@ class AppearanceScreen extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      MoneyText(
-                        4215000,
-                        style: theme.textTheme.headlineMedium,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: MoneyText(
+                          4215000,
+                          style: theme.textTheme.headlineMedium,
+                        ),
                       ),
                       const SizedBox(height: 12),
                       const Divider(),
@@ -79,18 +90,30 @@ class AppearanceScreen extends StatelessWidget {
                                 Text(
                                   'Keells Super',
                                   style: theme.textTheme.titleMedium,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                                 Text(
                                   'Groceries · Just now',
                                   style: theme.textTheme.bodySmall,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ],
                             ),
                           ),
-                          MoneyText(
-                            -345050,
-                            signed: true,
-                            style: theme.textTheme.titleMedium,
+                          const SizedBox(width: 8),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 130),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: MoneyText(
+                                -345050,
+                                signed: true,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -109,13 +132,23 @@ class AppearanceScreen extends StatelessWidget {
                             child: Text(
                               'Salary',
                               style: theme.textTheme.titleMedium,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          MoneyText(
-                            18500000,
-                            signed: true,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              color: semantic.positive,
+                          const SizedBox(width: 8),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 130),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: MoneyText(
+                                18500000,
+                                signed: true,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: semantic.positive,
+                                ),
+                              ),
                             ),
                           ),
                         ],
@@ -148,21 +181,22 @@ class AppearanceScreen extends StatelessWidget {
                       const SizedBox(height: 20),
                       const Divider(),
                       const SizedBox(height: 16),
-                      Row(
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
                             'Accent color',
                             style: theme.textTheme.titleMedium,
                           ),
-                          if (dynamicOn) ...[
-                            const SizedBox(width: 10),
+                          if (dynamicOn)
                             Text(
                               'Wallpaper active',
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: scheme.primary,
                               ),
                             ),
-                          ],
                         ],
                       ),
                       const SizedBox(height: 12),

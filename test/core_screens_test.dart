@@ -1005,6 +1005,49 @@ void main() {
   });
 
   testWidgets(
+    'tx_editor_handles_missing_category_id_without_dropdown_assertion',
+    (tester) async {
+      const missingCatTx = LedgerRowDto(
+        id: 301,
+        accountId: 1,
+        accountName: 'ComBank Savings',
+        direction: 'expense',
+        amountMinor: 125000,
+        merchant: 'Old Merchant',
+        categoryId: 999,
+        categoryName: 'Legacy Category',
+        labels: [],
+        occurredAtMs: 1743465600000,
+        source: 'sms',
+        isExcluded: false,
+      );
+      final repo = _CoreFakeRepository(transactions: [missingCatTx]);
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      await tester.pumpWidget(
+        _wrap(
+          Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () => TxEditorSheet.show(
+                context,
+                appState: state,
+                existing: missingCatTx,
+              ),
+              child: const Text('Open Missing Cat'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open Missing Cat'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Legacy Category'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'home_and_activity_render_without_overflow_on_narrow_screen_and_large_text',
     (tester) async {
       tester.view.physicalSize = const Size(360, 780);
@@ -1012,7 +1055,73 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      final repo = _CoreFakeRepository();
+      const longAccounts = <AccountDto>[
+        AccountDto(
+          id: 1,
+          bankKey: 'COMBANK',
+          name: 'Commercial Bank Primary Savings Account',
+          accountHint: '4821',
+          accountType: 'savings',
+          balanceMinor: 1250000000,
+          colorHex: '#2563EB',
+          isArchived: false,
+        ),
+        AccountDto(
+          id: 2,
+          bankKey: 'CASH',
+          name: 'Cash',
+          accountType: 'cash',
+          balanceMinor: 15000000,
+          isArchived: false,
+        ),
+      ];
+      final longTxns = <LedgerRowDto>[
+        LedgerRowDto(
+          id: 500,
+          accountId: 1,
+          accountName: 'Commercial Bank Primary Savings Account',
+          direction: 'expense',
+          amountMinor: 125000050,
+          merchant: 'Very Long Colombo Supermarket & Cafe Branch 03',
+          categoryId: 10,
+          categoryName: 'Groceries',
+          labels: const [],
+          occurredAtMs: DateTime.now()
+              .subtract(const Duration(hours: 1))
+              .millisecondsSinceEpoch,
+          source: 'sms',
+          isExcluded: false,
+        ),
+        LedgerRowDto(
+          id: 501,
+          accountId: 2,
+          accountName: 'Cash',
+          direction: 'expense',
+          amountMinor: 15000000,
+          merchant: 'KFC',
+          categoryId: 11,
+          categoryName: 'Dining',
+          labels: const [],
+          occurredAtMs: DateTime.now()
+              .subtract(const Duration(hours: 2))
+              .millisecondsSinceEpoch,
+          source: 'sms',
+          isExcluded: false,
+        ),
+      ];
+      final repo = _CoreFakeRepository(
+        accounts: longAccounts,
+        transactions: longTxns,
+        homeSummary: HomeSummaryDto(
+          netBalanceMinor: 1265000000,
+          monthSpentMinor: 140000050,
+          monthIncomeMinor: 185000000,
+          monthBudgetLimitMinor: 200000000,
+          pendingUnparsedCount: 2,
+          accounts: longAccounts,
+          recentTransactions: longTxns,
+        ),
+      );
       final state = AppState(repository: repo);
       await state.loadInitial();
 

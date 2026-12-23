@@ -277,7 +277,7 @@ ThemeData buildAppTheme({
         ),
         labelSmall: typography.labelSmall?.copyWith(
           fontFamily: kAppFontFamily,
-          fontSize: 12.5,
+          fontSize: 13,
           fontWeight: FontWeight.w600,
           letterSpacing: 0.4,
           color: onSurfaceVariant,

@@ -673,7 +673,6 @@ class _TransactionRow extends StatelessWidget {
                 TransactionBadge(tx: tx, categories: categories),
                 const SizedBox(width: 12),
                 Expanded(
-                  flex: 3,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -695,24 +694,21 @@ class _TransactionRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 10),
-                Flexible(
-                  flex: 2,
-                  child: Align(
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 150),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
                     alignment: Alignment.centerRight,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: MoneyText(
-                        signedTxMinor(tx),
-                        signed: tx.direction != 'transfer',
-                        masked: masked,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: tx.direction == 'income'
-                              ? semantic.positive
-                              : scheme.onSurface,
-                        ),
-                        maxLines: 1,
+                    child: MoneyText(
+                      signedTxMinor(tx),
+                      signed: tx.direction != 'transfer',
+                      masked: masked,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: tx.direction == 'income'
+                            ? semantic.positive
+                            : scheme.onSurface,
                       ),
+                      maxLines: 1,
                     ),
                   ),
                 ),

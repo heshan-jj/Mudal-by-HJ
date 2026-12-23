@@ -451,14 +451,18 @@ Color _readableForeground(Color base, bool isDark) {
     }
     return base;
   }
-  // Lift dark colors (e.g. #1B5E20 or #4E342E) so icons stay crisp on dark/OLED cards.
+  // Lift dark colors (e.g. #1B5E20 or #4E342E) so icons stay crisp on dark/OLED cards,
+  // while keeping neutral grays (saturation < 0.12) truly neutral.
   var candidate = base;
-  var hsl = HSLColor.fromColor(candidate);
+  final hsl = HSLColor.fromColor(candidate);
   if (candidate.computeLuminance() < 0.35) {
+    final targetSat = hsl.saturation < 0.12
+        ? hsl.saturation
+        : (hsl.saturation * 0.9).clamp(0.25, 0.85);
     var lightness = hsl.lightness < 0.68 ? 0.68 : hsl.lightness;
-    while (lightness < 0.90) {
+    while (lightness < 0.92) {
       candidate = hsl
-          .withSaturation((hsl.saturation * 0.9).clamp(0.35, 0.85))
+          .withSaturation(targetSat)
           .withLightness(lightness)
           .toColor();
       if (candidate.computeLuminance() >= 0.35) break;

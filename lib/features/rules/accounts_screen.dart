@@ -283,7 +283,6 @@ class _AccountRow extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             Expanded(
-              flex: 3,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -330,17 +329,14 @@ class _AccountRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Flexible(
-              flex: 2,
-              child: Align(
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: canMerge ? 115 : 150),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
                 alignment: Alignment.centerRight,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
-                  child: MoneyText(
-                    account.balanceMinor,
-                    style: theme.textTheme.titleMedium,
-                  ),
+                child: MoneyText(
+                  account.balanceMinor,
+                  style: theme.textTheme.titleMedium,
                 ),
               ),
             ),

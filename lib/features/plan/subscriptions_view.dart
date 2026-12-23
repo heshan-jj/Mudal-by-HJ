@@ -322,7 +322,6 @@ class _CandidateCard extends StatelessWidget {
                 SubscriptionBadge(sub: sub, categories: categories),
                 const SizedBox(width: 12),
                 Expanded(
-                  flex: 3,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -340,18 +339,15 @@ class _CandidateCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Flexible(
-                  flex: 2,
-                  child: Align(
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 150),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
                     alignment: Alignment.centerRight,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerRight,
-                      child: MoneyText(
-                        sub.amountMinor,
-                        masked: masked,
-                        style: theme.textTheme.titleMedium,
-                      ),
+                    child: MoneyText(
+                      sub.amountMinor,
+                      masked: masked,
+                      style: theme.textTheme.titleMedium,
                     ),
                   ),
                 ),
@@ -414,7 +410,6 @@ class _TrackedSubRow extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               Expanded(
-                flex: 3,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -445,21 +440,18 @@ class _TrackedSubRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Flexible(
-                flex: 2,
-                child: Align(
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
                   alignment: Alignment.centerRight,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerRight,
-                    child: MoneyText(
-                      sub.amountMinor,
-                      masked: masked,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: paused
-                            ? scheme.onSurfaceVariant
-                            : scheme.onSurface,
-                      ),
+                  child: MoneyText(
+                    sub.amountMinor,
+                    masked: masked,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: paused
+                          ? scheme.onSurfaceVariant
+                          : scheme.onSurface,
                     ),
                   ),
                 ),

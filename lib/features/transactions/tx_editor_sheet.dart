@@ -361,6 +361,17 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
                     ],
                   ),
                 ),
+              if (_categoryId != null &&
+                  !widget.appState.categories.any((c) => c.id == _categoryId))
+                DropdownMenuItem<int?>(
+                  value: _categoryId,
+                  child: Text(
+                    existing?.categoryName.isNotEmpty == true
+                        ? existing!.categoryName
+                        : 'Category #$_categoryId',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
             ],
             onChanged: (value) => setState(() {
               _categoryId = value;

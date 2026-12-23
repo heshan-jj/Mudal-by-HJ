@@ -368,7 +368,6 @@ class HomeScreen extends StatelessWidget {
                                 AccountBadge(account: accounts[i]),
                                 const SizedBox(width: 12),
                                 Expanded(
-                                  flex: 3,
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
@@ -391,19 +390,18 @@ class HomeScreen extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(width: 10),
-                                Flexible(
-                                  flex: 2,
-                                  child: Align(
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 150,
+                                  ),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
                                     alignment: Alignment.centerRight,
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerRight,
-                                      child: MoneyText(
-                                        accounts[i].balanceMinor,
-                                        masked: masked,
-                                        style: theme.textTheme.titleMedium,
-                                        maxLines: 1,
-                                      ),
+                                    child: MoneyText(
+                                      accounts[i].balanceMinor,
+                                      masked: masked,
+                                      style: theme.textTheme.titleMedium,
+                                      maxLines: 1,
                                     ),
                                   ),
                                 ),
@@ -472,7 +470,6 @@ class HomeScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
-                                  flex: 3,
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
@@ -495,25 +492,24 @@ class HomeScreen extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(width: 10),
-                                Flexible(
-                                  flex: 2,
-                                  child: Align(
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 150,
+                                  ),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
                                     alignment: Alignment.centerRight,
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerRight,
-                                      child: MoneyText(
-                                        signedTxMinor(recent[i]),
-                                        signed: recent[i].direction != 'transfer',
-                                        masked: masked,
-                                        style: theme.textTheme.titleMedium
-                                            ?.copyWith(
-                                              color: recent[i].direction == 'income'
-                                                  ? semantic.positive
-                                                  : scheme.onSurface,
-                                            ),
-                                        maxLines: 1,
-                                      ),
+                                    child: MoneyText(
+                                      signedTxMinor(recent[i]),
+                                      signed: recent[i].direction != 'transfer',
+                                      masked: masked,
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                            color: recent[i].direction == 'income'
+                                                ? semantic.positive
+                                                : scheme.onSurface,
+                                          ),
+                                      maxLines: 1,
                                     ),
                                   ),
                                 ),

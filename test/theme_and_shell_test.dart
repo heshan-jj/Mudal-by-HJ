@@ -269,6 +269,7 @@ void main() {
         expect(dark.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
         expect(oled.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
         expect(light.textTheme.bodySmall?.fontSize, greaterThanOrEqualTo(13));
+        expect(light.textTheme.labelSmall?.fontSize, greaterThanOrEqualTo(13));
         expect(light.textTheme.titleMedium?.fontSize, greaterThanOrEqualTo(16));
       },
     );
