@@ -1,3 +1,4 @@
+pub mod query;
 pub mod seeds;
 
 use std::fmt::Write as _;
@@ -6,6 +7,7 @@ use std::sync::Mutex;
 use rusqlite::Connection;
 
 use crate::error::CoreError;
+pub use query::{query_ledger, LedgerFilter, LedgerRow};
 pub use seeds::seed_default_categories;
 
 const SCHEMA_SQL: &str = include_str!("schema.sql");
