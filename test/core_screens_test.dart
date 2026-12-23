@@ -450,12 +450,18 @@ class _CoreFakeRepository implements MoneyRepository {
   Future<void> setSetting(String key, String valueJson) async {}
 }
 
-Widget _wrap(Widget child) {
+Widget _wrap(Widget child, {double textScale = 1.0}) {
   return MaterialApp(
     theme: buildAppTheme(
       brightness: Brightness.dark,
       oled: false,
       accent: AccentSeed.cobalt,
+    ),
+    builder: (context, appChild) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        textScaler: TextScaler.linear(textScale),
+      ),
+      child: appChild!,
     ),
     home: Scaffold(body: child),
   );
@@ -657,8 +663,9 @@ void main() {
       await tester.tap(find.text('Goals'));
       await tester.pumpAndSettle();
       expect(find.text('Emergency Fund'), findsOneWidget);
+      expect(find.byType(GoalBadge), findsOneWidget);
 
-      await tester.tap(find.text('+ Contribute'));
+      await tester.tap(find.text('Add money'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('goal_contrib_amount')),
@@ -674,9 +681,10 @@ void main() {
       // Switch to Subscriptions and track candidate
       await tester.tap(find.text('Subscriptions'));
       await tester.pumpAndSettle();
-      expect(find.text('Auto-detected'), findsOneWidget);
+      expect(find.text('Found automatically'), findsOneWidget);
       expect(find.text('Spotify'), findsOneWidget);
       expect(find.text('Netflix'), findsOneWidget);
+      expect(find.byType(SubscriptionBadge), findsNWidgets(2));
       expect(find.textContaining('Renews in 4 days'), findsOneWidget);
 
       await tester.tap(find.text('Track'));
@@ -1008,23 +1016,20 @@ void main() {
       final state = AppState(repository: repo);
       await state.loadInitial();
 
-      await tester.pumpWidget(
-        MediaQuery(
-          data: const MediaQueryData(textScaler: TextScaler.linear(1.3)),
-          child: _wrap(HomeScreen(appState: state)),
-        ),
-      );
+      await tester.pumpWidget(_wrap(HomeScreen(appState: state), textScale: 1.3));
       await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
 
-      await tester.pumpWidget(
-        MediaQuery(
-          data: const MediaQueryData(textScaler: TextScaler.linear(1.3)),
-          child: _wrap(TxnsScreen(appState: state)),
-        ),
-      );
+      await tester.pumpWidget(_wrap(TxnsScreen(appState: state), textScale: 1.3));
       await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(_wrap(PlanScreen(appState: state), textScale: 1.3));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Goals'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Subscriptions'));
+      await tester.pumpAndSettle();
     },
   );
 }
