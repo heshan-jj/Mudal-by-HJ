@@ -14,7 +14,8 @@ fn prefix_re() -> &'static Regex {
 fn terminal_id_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r"(?i)(?:\btid\s*[:#-]?\s*[a-z0-9-]+|#\d+)").expect("terminal id regex")
+        Regex::new(r"(?i)(?:\btid(?:\s*[:#-]\s*|\s+)[a-z0-9-]+|\btid\d+\b|#\d+)")
+            .expect("terminal id regex")
     })
 }
 

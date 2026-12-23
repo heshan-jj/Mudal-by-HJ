@@ -76,6 +76,14 @@ fn normalizes_sri_lankan_pos_merchants() {
     assert_eq!(normalize_merchant("PAY*CEB COLOMBO"), "CEB");
     assert_eq!(normalize_merchant("COLOMBO"), "Colombo");
     assert_eq!(normalize_merchant("   ***   "), "");
+    // Words beginning with "tid" must not be stripped as terminal IDs.
+    assert_eq!(normalize_merchant("TIDAL MUSIC"), "Tidal Music");
+    assert_eq!(normalize_merchant("TIDES CAFE"), "Tides Cafe");
+    assert_eq!(normalize_merchant("TIDY HOME"), "Tidy Home");
+    assert_eq!(normalize_merchant("SHOP TID:1234"), "Shop");
+    assert_eq!(normalize_merchant("SHOP TID 9981"), "Shop");
+    assert_eq!(normalize_merchant("SHOP TID1234"), "Shop");
+    assert_eq!(normalize_merchant("SHOP #4455"), "Shop");
 }
 
 #[test]
@@ -779,4 +787,156 @@ fn ingest_wires_normalization_classification_and_transfer_detection() {
         Ok(())
     })
     .expect("verify ingested classification and pairing");
+}
+
+#[test]
+fn merge_accounts_flattens_into_active_root_when_target_already_merged() {
+    let db = open_in_memory_for_test();
+    let (acc_a, acc_b, acc_c, archived_d) = db
+        .with_conn(|conn| {
+            let acc_a = resolve_or_create_account(
+                conn,
+                "COMBANK",
+                Some("A"),
+                Some(1_000_000),
+                1_700_000_010_000,
+            )?;
+            let acc_b = resolve_or_create_account(
+                conn,
+                "COMBANK",
+                Some("B"),
+                Some(2_000_000),
+                1_700_000_020_000,
+            )?;
+            let acc_c = resolve_or_create_account(
+                conn,
+                "COMBANK",
+                Some("C"),
+                Some(3_000_000),
+                1_700_000_030_000,
+            )?;
+            let archived_d =
+                resolve_or_create_account(conn, "COMBANK", Some("D"), None, 1_700_000_040_000)?;
+            conn.execute(
+                "UPDATE accounts SET is_archived = 1 WHERE id = ?1",
+                params![archived_d],
+            )
+            .unwrap();
+
+            insert_tx(
+                conn,
+                acc_a,
+                Direction::Expense,
+                100_000,
+                "Shop A",
+                None,
+                None,
+                None,
+                1_700_000_050_000,
+                None,
+            );
+            insert_tx(
+                conn,
+                acc_b,
+                Direction::Expense,
+                200_000,
+                "Shop B",
+                None,
+                None,
+                Some(2_000_000),
+                1_700_000_020_000,
+                None,
+            );
+            insert_tx(
+                conn,
+                acc_c,
+                Direction::Expense,
+                300_000,
+                "Shop C",
+                None,
+                None,
+                Some(3_000_000),
+                1_700_000_030_000,
+                None,
+            );
+            conn.execute(
+                "INSERT INTO subscriptions (merchant_key, display_name, amount_minor, cadence, account_id)
+                 VALUES ('spotify', 'Spotify', 150000, 'monthly', ?1)",
+                params![acc_a],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO goals (name, target_minor, linked_account_id)
+                 VALUES ('Travel', 5000000, ?1)",
+                params![acc_a],
+            )
+            .unwrap();
+
+            Ok((acc_a, acc_b, acc_c, archived_d))
+        })
+        .expect("seed accounts");
+
+    // Merge B -> C first, then A -> B; A's rows and pointers must land directly on active root C.
+    merge_accounts(&db, acc_b, acc_c).expect("merge B into C");
+    merge_accounts(&db, acc_a, acc_b).expect("merge A into already-merged B");
+
+    assert!(matches!(
+        merge_accounts(&db, acc_c, acc_b),
+        Err(CoreError::InvalidInput(_))
+    ));
+    assert!(matches!(
+        merge_accounts(&db, acc_c, archived_d),
+        Err(CoreError::InvalidInput(_))
+    ));
+
+    db.with_conn(|conn| {
+        for archived in [acc_a, acc_b] {
+            let tx_count: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM transactions WHERE account_id = ?1",
+                    params![archived],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            let (is_archived, merged_into_id): (i64, Option<i64>) = conn
+                .query_row(
+                    "SELECT is_archived, merged_into_id FROM accounts WHERE id = ?1",
+                    params![archived],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(tx_count, 0);
+            assert_eq!(is_archived, 1);
+            assert_eq!(merged_into_id, Some(acc_c));
+        }
+
+        let tx_on_c: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM transactions WHERE account_id = ?1",
+                params![acc_c],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let sub_account: i64 = conn
+            .query_row("SELECT account_id FROM subscriptions LIMIT 1", [], |r| r.get(0))
+            .unwrap();
+        let goal_account: i64 = conn
+            .query_row("SELECT linked_account_id FROM goals LIMIT 1", [], |r| r.get(0))
+            .unwrap();
+        let c_balance: i64 = conn
+            .query_row(
+                "SELECT balance_minor FROM accounts WHERE id = ?1",
+                params![acc_c],
+                |r| r.get(0),
+            )
+            .unwrap();
+
+        assert_eq!(tx_on_c, 3);
+        assert_eq!(sub_account, acc_c);
+        assert_eq!(goal_account, acc_c);
+        // 3,000,000 anchor on C minus 100,000 subsequent balance-less expense from A.
+        assert_eq!(c_balance, 2_900_000);
+        Ok(())
+    })
+    .expect("verify flattened merge into active root C");
 }

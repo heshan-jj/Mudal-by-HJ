@@ -172,57 +172,53 @@ pub fn merge_accounts(db: &Database, source_id: i64, target_id: i64) -> Result<(
         ensure_account_exists(&tx, source_id)?;
         ensure_account_exists(&tx, target_id)?;
 
-        let mut cursor = Some(target_id);
-        let mut visited = HashSet::new();
-        while let Some(id) = cursor {
-            if id == source_id {
-                return Err(CoreError::InvalidInput(
-                    "cannot merge accounts: operation would create a merge cycle".to_string(),
-                ));
-            }
-            if !visited.insert(id) {
-                return Err(CoreError::Db(format!(
-                    "account merge cycle detected at id {id}"
-                )));
-            }
-            cursor = tx
-                .query_row(
-                    "SELECT merged_into_id FROM accounts WHERE id = ?1",
-                    params![id],
-                    |r| r.get(0),
-                )
-                .optional()
-                .map_err(|e| CoreError::Db(e.to_string()))?
-                .flatten();
+        let effective_target_id = follow_merge_chain(&tx, target_id)?;
+        if effective_target_id == source_id {
+            return Err(CoreError::InvalidInput(
+                "cannot merge accounts: operation would create a merge cycle".to_string(),
+            ));
+        }
+
+        let target_archived: i64 = tx
+            .query_row(
+                "SELECT is_archived FROM accounts WHERE id = ?1",
+                params![effective_target_id],
+                |r| r.get(0),
+            )
+            .map_err(|e| CoreError::Db(e.to_string()))?;
+        if target_archived != 0 {
+            return Err(CoreError::InvalidInput(format!(
+                "cannot merge into archived account {effective_target_id}"
+            )));
         }
 
         tx.execute(
             "UPDATE transactions SET account_id = ?1 WHERE account_id = ?2",
-            params![target_id, source_id],
+            params![effective_target_id, source_id],
         )
         .map_err(|e| CoreError::Db(e.to_string()))?;
         tx.execute(
             "UPDATE subscriptions SET account_id = ?1 WHERE account_id = ?2",
-            params![target_id, source_id],
+            params![effective_target_id, source_id],
         )
         .map_err(|e| CoreError::Db(e.to_string()))?;
         tx.execute(
             "UPDATE goals SET linked_account_id = ?1 WHERE linked_account_id = ?2",
-            params![target_id, source_id],
+            params![effective_target_id, source_id],
         )
         .map_err(|e| CoreError::Db(e.to_string()))?;
         tx.execute(
             "UPDATE accounts SET merged_into_id = ?1 WHERE merged_into_id = ?2",
-            params![target_id, source_id],
+            params![effective_target_id, source_id],
         )
         .map_err(|e| CoreError::Db(e.to_string()))?;
         tx.execute(
             "UPDATE accounts SET merged_into_id = ?1, is_archived = 1 WHERE id = ?2",
-            params![target_id, source_id],
+            params![effective_target_id, source_id],
         )
         .map_err(|e| CoreError::Db(e.to_string()))?;
 
-        recompute_account_balance(&tx, target_id)?;
+        recompute_account_balance(&tx, effective_target_id)?;
         tx.commit().map_err(|e| CoreError::Db(e.to_string()))?;
         Ok(())
     })
