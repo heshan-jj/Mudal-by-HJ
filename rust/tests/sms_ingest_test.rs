@@ -523,3 +523,95 @@ fn promo_filter_allows_real_purchases_at_discount_merchants() {
     assert_eq!(report.parsed, 1);
     assert_eq!(report.ignored, 1);
 }
+
+#[test]
+fn parses_real_sri_lankan_sampath_combank_and_qplus_formats() {
+    let db = open_in_memory_for_test();
+    let batch = vec![
+        // 1. Sampath POS debit with "Get protected -Do not Share OTP" safety footer
+        RawSms {
+            sender: "SAMPATHTXN".to_string(),
+            body: "LKR 450.00 debited from AC **1234 via POS at CARGILLS - NSBM CO 12345678 12/03/2026 14:22:10 To Inq Call 0112303050 Get protected -Do not Share OTP".to_string(),
+            received_at_ms: 1_700_100_000_000,
+        },
+        // 2. Sampath ATM withdrawal
+        RawSms {
+            sender: "SAMPATHTXN".to_string(),
+            body: "LKR 5,000.00 debited from AC **1234 via ATM at ICBS CASH SET 12/03/2026 14:25:00 To Inq Call 0112303050 Get protected -Do not Share OTP".to_string(),
+            received_at_ms: 1_700_100_100_000,
+        },
+        // 3. Sampath Vishwa debit + leading-dot sub-rupee amount (.50)
+        RawSms {
+            sender: "SAMPATHTXN".to_string(),
+            body: "LKR .50 debited from AC **1234 for CEFTLV-12-345678 12/03/2026 14:30:00 To Inq Call 0112303050 Get protected -Do not Share OTP".to_string(),
+            received_at_ms: 1_700_100_200_000,
+        },
+        // 4. Sampath credit
+        RawSms {
+            sender: "SAMPATHTXN".to_string(),
+            body: "LKR 25,000.00 credited to AC **1234 for IPAY_CT-123456-iPay/1234 12/03/2026 14:35:00 To Inq Call 0112303050 Get protected -Do not Share OTP".to_string(),
+            received_at_ms: 1_700_100_300_000,
+        },
+        // 5. ComBank debit card purchase
+        RawSms {
+            sender: "COMBANK".to_string(),
+            body: "Dear Cardholder, Purchase at PICKME RIDE 12345 LK for LKR 650.00 on 12/03/26 02:15 PM has been authorised on your debit card ending #1234.".to_string(),
+            received_at_ms: 1_700_100_400_000,
+        },
+        // 6. ComBank account credit
+        RawSms {
+            sender: "COMBANK".to_string(),
+            body: "Credit for Rs. 5,000.00 to 1234567890 at 14:30 at DIGITAL BANKING DIVISION".to_string(),
+            received_at_ms: 1_700_100_500_000,
+        },
+        // 7. ComBank JustPay debit
+        RawSms {
+            sender: "COMBANK".to_string(),
+            body: "Dear Customer, your transaction made via \"Justpay\" for Rs.500.00 has been approved sucessfully. Thank you".to_string(),
+            received_at_ms: 1_700_100_600_000,
+        },
+        // 8. ComBank Q+ merchant payment (sender with '+')
+        RawSms {
+            sender: "ComBank_Q+".to_string(),
+            body: "Your Q+ transaction at DIALOG INTERNET CARDS for LKR 500.00 has been successful. Reference Number 123456789012 (Mobile Number - 0771234567.)".to_string(),
+            received_at_ms: 1_700_100_700_000,
+        },
+        // 9. ComBank Q+ fund transfer
+        RawSms {
+            sender: "ComBank_Q+".to_string(),
+            body: "Dear Customer,Your Fund Transfer of LKR 5,000.00 to Account Number XXXXXXXX1234 is successful. Reference Number is 123456789012.".to_string(),
+            received_at_ms: 1_700_100_800_000,
+        },
+        // Ignored: real OTP from sampathotp
+        RawSms {
+            sender: "sampathotp".to_string(),
+            body: "Sampath Vishwa OTP 123456 to pay your HUTCH Bill, Ref: 998877 for LKR 500.00".to_string(),
+            received_at_ms: 1_700_100_900_000,
+        },
+        // Ignored: ComBank cancelled card transaction
+        RawSms {
+            sender: "COMBANK".to_string(),
+            body: "YOUR TRANSACTION AT UBER ON YOUR CARD ENDING WITH 1234 HAS BEEN CANCELLED.".to_string(),
+            received_at_ms: 1_700_101_000_000,
+        },
+        // Ignored: ComBank Q+ cashback promo
+        RawSms {
+            sender: "ComBank Q+".to_string(),
+            body: "Enjoy 15% Cashback on EVERY Expressway toll payment via Q+ App. (Max Rs. 500/-). *T&C Apply. *StopAd? SMS NO ComBank Q+ to 011234567".to_string(),
+            received_at_ms: 1_700_101_100_000,
+        },
+        // Ignored: Sampath Thagi Wasi draw promo
+        RawSms {
+            sender: "SAMPATHTXN".to_string(),
+            body: "You have earned 1 entry to the Monthly Draw in the \"Sampath Debit Thagi Wasi\" promotion. Spend Rs. 10,000.00 more to earn your next entry.".to_string(),
+            received_at_ms: 1_700_101_200_000,
+        },
+    ];
+
+    let report = ingest_sms_batch(&db, &batch).expect("ingest real SL bank formats");
+    assert_eq!(report.parsed, 9, "expected all 9 real bank txns parsed: {report:?}");
+    assert_eq!(report.queued_unparsed, 0, "expected 0 unparsed: {report:?}");
+    assert_eq!(report.ignored, 4, "expected 4 OTP/cancelled/promo ignored: {report:?}");
+
+    assert_eq!(parse_lkr_minor("LKR .50"), Some(50));
+}

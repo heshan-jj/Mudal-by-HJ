@@ -143,14 +143,19 @@ pub(crate) fn sender_matches(pattern: &str, sender: &str) -> bool {
 
 fn slot_pattern(slot: SlotKind, is_last: bool) -> &'static str {
     match slot {
-        SlotKind::Amount => r"(?P<amount>(?:(?:LKR|Rs\.?)\s*)?\d[\d,]*(?:\.\d{1,2})?)",
-        SlotKind::Balance => r"(?P<balance>(?:(?:LKR|Rs\.?)\s*)?\d[\d,]*(?:\.\d{1,2})?)",
+        SlotKind::Amount => {
+            r"(?P<amount>(?:(?:LKR|Rs\.?)\s*)?(?:\d[\d,]*(?:\.\d{1,2})?|\.\d{1,2}))"
+        }
+        SlotKind::Balance => {
+            r"(?P<balance>(?:(?:LKR|Rs\.?)\s*)?(?:\d[\d,]*(?:\.\d{1,2})?|\.\d{1,2}))"
+        }
         SlotKind::Account => r"(?P<account>[^\s.,;:()]+)",
         // Trailing unanchored lazy `.+?` would stop after one character.
         SlotKind::Merchant if is_last => r"(?P<merchant>[^\n.]+)",
         SlotKind::Merchant => r"(?P<merchant>.+?)",
-        SlotKind::Date if is_last => r"(?P<date>[^\n.,;]+)",
-        SlotKind::Date => r"(?P<date>[^\n.,;]+?)",
+        SlotKind::Date => {
+            r"(?P<date>(?:\d{1,4}[/\-.]\d{1,2}(?:[/\-.]\d{2,4})?(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?)?|\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?))"
+        }
     }
 }
 

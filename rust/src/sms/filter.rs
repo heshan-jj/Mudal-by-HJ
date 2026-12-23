@@ -4,23 +4,28 @@ use std::sync::LazyLock;
 use regex::Regex;
 use sha2::{Digest, Sha256};
 
+static OTP_FOOTER_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\bget\s+protected\s*-\s*do\s+not\s+share\s+otp\b\.?")
+        .expect("valid OTP footer regex")
+});
+
 static OTP_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)\b(otp|one[\s-]?time[\s-]?(?:password|pin|passcode)|verification\s+code|security\s+code|auth(?:entication)?\s+code|passcode|do\s+not\s+share)\b",
+        r"(?i)\b(otp|one[\s-]?time[\s-]?(?:password|pin|passcode)|please\s+use\s+pin|verification\s+code|security\s+code|auth(?:entication)?\s+code|passcode|do\s+not\s+share)\b",
     )
     .expect("valid OTP regex")
 });
 
 static PROMO_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)(\b\d{1,3}%\s*(?:off|discount)\b|\b(?:percent\s+off|up\s+to\s+(?:rs\.?|lkr)|cashback\s+offer|special\s+offer|exclusive\s+offer|promo\s*code|voucher\s*code|coupon\s*code|promotional|discount\s+up\s+to|redeem|win\s+up\s+to|apply\s+now|win\s+a|lucky\s+draw|limited\s+time\s+offer|unsubscribe|reply\s+stop|click\s+here|t&c\s*apply|terms\s*(?:&|and)\s*conditions\s*apply)\b)",
+        r"(?i)(\*stopad|\b\d{1,3}%\s*(?:off|discount|cashback)\b|\b(?:percent\s+off|up\s+to\s+(?:rs\.?|lkr)|cashback|special\s+offer|exclusive\s+offer|promo\s*code|voucher\s*code|coupon\s*code|promotional|discount\s+up\s+to|redeem|win\s+up\s+to|apply\s+now|win\s+a|lucky\s+draw|monthly\s+draw|grand\s+draw|thagi\s+wasi|limited\s+time\s+offer|unsubscribe|reply\s+stop|sms\s+(?:stop|no|bl)\b|tca\s+sms|click\s+here|t&cs?\s*apply|terms\s*(?:&|and)\s*conditions\s*apply|flash\s+sale|successfully\s+(?:been\s+)?activated|successfully\s+recharged)\b)",
     )
     .expect("valid promo regex")
 });
 
 static FAILED_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r"(?i)\b(failed|declined|unsuccessful|rejected|could\s+not\s+be\s+processed|insufficient\s+(?:funds|balance))\b",
+        r"(?i)\b(failed|declined|unsuccessful|rejected|cancelled|canceled|could\s+not\s+be\s+processed|insufficient\s+(?:funds|balance)|sufficient\s+funds\s+are\s+not\s+available)\b",
     )
     .expect("valid failed regex")
 });
@@ -52,14 +57,15 @@ static FOREIGN_CURRENCY_RE: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 static LKR_AMOUNT_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b(?:lkr|rs\.?)\s*\d[\d,]*(?:\.\d{1,2})?").expect("valid LKR amount regex")
+    Regex::new(r"(?i)\b(?:lkr|rs\.?)\s*(?:\d[\d,]*(?:\.\d{1,2})?|\.\d{1,2})")
+        .expect("valid LKR amount regex")
 });
 
 static DECIMAL_AMOUNT_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\b\d[\d,]*\.\d{2}\b").expect("valid decimal amount regex"));
 
 static NUMERIC_AMOUNT_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^(\d+(?:,\d+)*)(?:\.(\d{1,2}))?$").expect("valid numeric regex"));
+    LazyLock::new(|| Regex::new(r"^(\d+(?:,\d+)*)?(?:\.(\d{1,2}))?$").expect("valid numeric regex"));
 
 /// Computes a deterministic SHA-256 hex key bucketed to 60-second windows so live capture
 /// and inbox rescans of the same SMS deduplicate even when timestamps differ by a few seconds.
@@ -92,11 +98,13 @@ pub fn is_candidate_bank_sms(sender: &str, body: &str, ignored_senders: &[String
         return false;
     }
 
-    if !is_bank_sender(sender) {
+    if !is_bank_sender(sender) || sender.to_ascii_lowercase().contains("otp") {
         return false;
     }
 
-    if OTP_RE.is_match(body) || PROMO_RE.is_match(body) || FAILED_RE.is_match(body) {
+    // Sampath Bank appends a static "Get protected -Do not Share OTP" safety footer to every real debit/credit SMS.
+    let body_for_otp = OTP_FOOTER_RE.replace_all(body, "");
+    if OTP_RE.is_match(&body_for_otp) || PROMO_RE.is_match(body) || FAILED_RE.is_match(body) {
         return false;
     }
 
@@ -132,8 +140,13 @@ pub fn parse_lkr_minor(raw: &str) -> Option<i64> {
     }
 
     let caps = NUMERIC_AMOUNT_RE.captures(s)?;
-    let major_str = caps.get(1)?.as_str().replace(',', "");
-    let major: i64 = major_str.parse().ok()?;
+    if caps.get(1).is_none() && caps.get(2).is_none() {
+        return None;
+    }
+    let major: i64 = match caps.get(1) {
+        Some(m) => m.as_str().replace(',', "").parse().ok()?,
+        None => 0,
+    };
     let minor: i64 = match caps.get(2).map(|m| m.as_str()) {
         None => 0,
         Some(frac) if frac.len() == 1 => frac.parse::<i64>().ok()?.checked_mul(10)?,
@@ -169,7 +182,7 @@ fn is_bank_sender(sender: &str) -> bool {
     sender.chars().any(|c| c.is_ascii_alphanumeric())
         && sender
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ' ' | '&'))
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ' ' | '&' | '+' | '.'))
 }
 
 fn strip_prefix_ci<'a>(input: &'a str, prefix: &str) -> Option<&'a str> {
