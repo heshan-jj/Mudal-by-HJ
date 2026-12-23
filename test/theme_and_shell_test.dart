@@ -222,7 +222,7 @@ class FakeMoneyRepository implements MoneyRepository {
 void main() {
   group('buildAppTheme', () {
     test(
-      'uses exact Editorial M3 surface colors for Light, Dark, and OLED',
+      'uses warm Material 3 surface colors, semantic colors, and readable type scale for Light, Dark, and OLED',
       () {
         final light = buildAppTheme(
           brightness: Brightness.light,
@@ -240,22 +240,36 @@ void main() {
           accent: AccentSeed.cobalt,
         );
 
-        expect(light.scaffoldBackgroundColor, const Color(0xFFFAFAF8));
+        expect(light.scaffoldBackgroundColor, const Color(0xFFF7F5F0));
         expect(light.colorScheme.surface, const Color(0xFFFFFFFF));
-        expect(light.dividerTheme.color, const Color(0xFFE4E4E7));
+        expect(light.dividerTheme.color, const Color(0xFFE6E0D6));
+        expect(
+          light.extension<AppSemanticColors>()?.positive,
+          const Color(0xFF1E7E58),
+        );
 
-        expect(dark.scaffoldBackgroundColor, const Color(0xFF121316));
-        expect(dark.colorScheme.surface, const Color(0xFF1A1C21));
-        expect(dark.dividerTheme.color, const Color(0xFF282B33));
+        expect(dark.scaffoldBackgroundColor, const Color(0xFF141311));
+        expect(dark.colorScheme.surface, const Color(0xFF1E1C19));
+        expect(dark.dividerTheme.color, const Color(0xFF332F2A));
+        expect(
+          dark.extension<AppSemanticColors>()?.positive,
+          const Color(0xFF5CD6A3),
+        );
 
-        expect(oled.scaffoldBackgroundColor, const Color(0xFF0A0A0B));
-        expect(oled.colorScheme.surface, const Color(0xFF121215));
-        expect(oled.dividerTheme.color, const Color(0xFF1E1E24));
+        expect(oled.scaffoldBackgroundColor, const Color(0xFF000000));
+        expect(oled.colorScheme.surface, const Color(0xFF11100E));
+        expect(oled.dividerTheme.color, const Color(0xFF26231F));
+        expect(
+          oled.extension<AppSemanticColors>()?.positive,
+          const Color(0xFF5CD6A3),
+        );
 
         expect(light.useMaterial3, isTrue);
         expect(light.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
         expect(dark.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
         expect(oled.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
+        expect(light.textTheme.bodySmall?.fontSize, greaterThanOrEqualTo(13));
+        expect(light.textTheme.titleMedium?.fontSize, greaterThanOrEqualTo(16));
       },
     );
 
