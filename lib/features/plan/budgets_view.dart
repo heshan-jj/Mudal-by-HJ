@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/app_controls.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/entity_badges.dart';
 import '../../theme/formatters.dart';
@@ -159,7 +160,7 @@ class _BudgetsViewState extends State<BudgetsView> {
           onRefresh: _load,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
+            padding: const EdgeInsets.fromLTRB(18, 4, 18, 112),
             children: [
               Row(
                 children: [
@@ -503,6 +504,7 @@ class _BudgetEditorSheetState extends State<_BudgetEditorSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final accounts = widget.appState.accounts
         .where((a) => !a.isArchived)
@@ -515,139 +517,224 @@ class _BudgetEditorSheetState extends State<_BudgetEditorSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    widget.existing == null ? 'Add budget' : 'Edit budget',
-                    style: theme.textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _nameController,
-                    decoration: const InputDecoration(labelText: 'Budget name'),
-                  ),
-                  const SizedBox(height: 12),
-                  SegmentedButton<String>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: 'weekly', label: Text('Weekly')),
-                      ButtonSegment(value: 'monthly', label: Text('Monthly')),
-                      ButtonSegment(value: 'one_off', label: Text('One-off')),
-                    ],
-                    selected: {_period},
-                    onSelectionChanged: (s) =>
-                        setState(() => _period = s.first),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _limitController,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Spending limit (LKR)',
-                      prefixText: 'Rs. ',
-                    ),
-                  ),
-                  if (_period == 'one_off') ...[
-                    const SizedBox(height: 12),
-                    Row(
+            child: Stack(
+              children: [
+                ClipRect(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => _pickDate(true),
-                            child: Text(
-                              'Start: ${formatShortDate(_startDate.millisecondsSinceEpoch)}',
+                        Text(
+                          widget.existing == null
+                              ? 'Add budget'
+                              : 'Edit budget',
+                          style: theme.textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 16),
+                        const AppFieldLabel('Budget name'),
+                        TextField(
+                          controller: _nameController,
+                          decoration: const InputDecoration(
+                            hintText: 'e.g. Groceries',
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        const AppFieldLabel('Period'),
+                        Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerHigh,
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: SegmentedButton<String>(
+                            showSelectedIcon: false,
+                            segments: const [
+                              ButtonSegment(
+                                value: 'weekly',
+                                label: Text('Weekly'),
+                              ),
+                              ButtonSegment(
+                                value: 'monthly',
+                                label: Text('Monthly'),
+                              ),
+                              ButtonSegment(
+                                value: 'one_off',
+                                label: Text('One-off'),
+                              ),
+                            ],
+                            selected: {_period},
+                            onSelectionChanged: (s) =>
+                                setState(() => _period = s.first),
+                            style: ButtonStyle(
+                              minimumSize: const WidgetStatePropertyAll(
+                                Size(0, 42),
+                              ),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              side: const WidgetStatePropertyAll(
+                                BorderSide.none,
+                              ),
+                              shape: WidgetStatePropertyAll(
+                                RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              backgroundColor: WidgetStateProperty.resolveWith((
+                                states,
+                              ) {
+                                if (states.contains(WidgetState.selected)) {
+                                  return scheme.surface;
+                                }
+                                return Colors.transparent;
+                              }),
+                              foregroundColor: WidgetStateProperty.resolveWith((
+                                states,
+                              ) {
+                                if (states.contains(WidgetState.selected)) {
+                                  return scheme.primary;
+                                }
+                                return scheme.onSurfaceVariant;
+                              }),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => _pickDate(false),
-                            child: Text(
-                              'End: ${formatShortDate(_endDate.millisecondsSinceEpoch)}',
+                        const SizedBox(height: 14),
+                        const AppFieldLabel('Spending limit (LKR)'),
+                        TextField(
+                          controller: _limitController,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: const InputDecoration(
+                            hintText: '0.00',
+                            prefixIcon: AppCurrencyPrefix(),
+                            prefixIconConstraints: BoxConstraints(
+                              minWidth: 0,
+                              minHeight: 0,
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                  ],
-                  if (widget.appState.categories.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      'Categories (optional)',
-                      style: theme.textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final cat in widget.appState.categories)
-                          FilterChip(
-                            label: Text(cat.name),
-                            selected: _categoryIds.contains(cat.id),
-                            onSelected: (selected) => setState(() {
-                              if (selected) {
-                                _categoryIds.add(cat.id);
-                              } else {
-                                _categoryIds.remove(cat.id);
-                              }
-                            }),
+                        if (_period == 'one_off') ...[
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: () => _pickDate(true),
+                                  child: Text(
+                                    'Start: ${formatShortDate(_startDate.millisecondsSinceEpoch)}',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: () => _pickDate(false),
+                                  child: Text(
+                                    'End: ${formatShortDate(_endDate.millisecondsSinceEpoch)}',
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                      ],
-                    ),
-                  ],
-                  if (accounts.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      'Accounts (optional)',
-                      style: theme.textTheme.titleSmall,
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final acc in accounts)
-                          FilterChip(
-                            label: Text(acc.name),
-                            selected: _accountIds.contains(acc.id),
-                            onSelected: (selected) => setState(() {
-                              if (selected) {
-                                _accountIds.add(acc.id);
-                              } else {
-                                _accountIds.remove(acc.id);
-                              }
-                            }),
+                        ],
+                        if (widget.appState.categories.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          Text(
+                            'Categories (optional)',
+                            style: theme.textTheme.titleSmall,
                           ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final cat in widget.appState.categories)
+                                FilterChip(
+                                  label: Text(cat.name),
+                                  selected: _categoryIds.contains(cat.id),
+                                  onSelected: (selected) => setState(() {
+                                    if (selected) {
+                                      _categoryIds.add(cat.id);
+                                    } else {
+                                      _categoryIds.remove(cat.id);
+                                    }
+                                  }),
+                                ),
+                            ],
+                          ),
+                        ],
+                        if (accounts.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          Text(
+                            'Accounts (optional)',
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final acc in accounts)
+                                FilterChip(
+                                  label: Text(formatAccountCompact(acc)),
+                                  selected: _accountIds.contains(acc.id),
+                                  onSelected: (selected) => setState(() {
+                                    if (selected) {
+                                      _accountIds.add(acc.id);
+                                    } else {
+                                      _accountIds.remove(acc.id);
+                                    }
+                                  }),
+                                ),
+                            ],
+                          ),
+                        ],
+                        if (_error != null) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            _error!,
+                            style: TextStyle(color: scheme.error),
+                          ),
+                        ],
                       ],
                     ),
-                  ],
-                  if (_error != null) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      _error!,
-                      style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: 22,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            scheme.surface.withValues(alpha: 0.0),
+                            scheme.surface,
+                          ],
+                        ),
+                      ),
                     ),
-                  ],
-                ],
-              ),
+                  ),
+                ),
+              ],
             ),
           ),
-          const Divider(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton(
-                onPressed: _saving ? null : _save,
-                child: Text(_saving ? 'Saving...' : 'Save'),
+          ColoredBox(
+            color: scheme.surface,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: _saving ? null : _save,
+                  child: Text(_saving ? 'Saving...' : 'Save'),
+                ),
               ),
             ),
           ),

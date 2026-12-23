@@ -552,7 +552,7 @@ void main() {
       );
       final dockDecoration = dockBox.decoration as BoxDecoration;
       expect(dockDecoration.borderRadius, BorderRadius.circular(28));
-      expect(dockDecoration.border, isNotNull);
+      expect(dockDecoration.border, isNull);
       expect(find.text('Home'), findsOneWidget);
       expect(find.text('Activity'), findsOneWidget);
       expect(find.text('Plan'), findsOneWidget);

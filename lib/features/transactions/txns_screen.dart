@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/app_controls.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/entity_badges.dart';
 import '../../theme/formatters.dart';
@@ -206,109 +207,85 @@ class _TxnsScreenState extends State<TxnsScreen> {
   }
 
   Future<void> _pickAccount() async {
-    final chosen = await showModalBottomSheet<int?>(
+    final chosen = await showAppPickerSheet<int?>(
       context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.only(bottom: 16),
-          children: [
-            ListTile(
-              leading: EntityBadge(
-                visual: BadgeVisual(
-                  icon: Icons.account_balance_wallet_rounded,
-                  color: Theme.of(sheetContext).colorScheme.primary,
-                ),
-                size: 38,
-              ),
-              title: const Text('All accounts'),
-              selected: _accountId == null,
-              onTap: () => Navigator.of(sheetContext).pop(-1),
+      title: 'Filter by account',
+      selectedValue: _accountId,
+      options: [
+        AppPickerOption<int?>(
+          value: null,
+          label: 'All accounts',
+          leading: EntityBadge(
+            visual: BadgeVisual(
+              icon: Icons.account_balance_wallet_rounded,
+              color: Theme.of(context).colorScheme.primary,
             ),
-            for (final acc in widget.appState.accounts.where(
-              (a) => !a.isArchived,
-            ))
-              ListTile(
-                leading: AccountBadge(account: acc, size: 38),
-                title: Text(acc.name),
-                subtitle: acc.accountHint == null
-                    ? null
-                    : Text('••${acc.accountHint}'),
-                selected: _accountId == acc.id,
-                onTap: () => Navigator.of(sheetContext).pop(acc.id),
-              ),
-          ],
+            size: 38,
+          ),
         ),
-      ),
+        for (final acc in widget.appState.accounts.where((a) => !a.isArchived))
+          AppPickerOption<int?>(
+            value: acc.id,
+            label: formatAccountTitle(acc),
+            subtitle: formatAccountSubtitle(acc),
+            leading: AccountBadge(account: acc, size: 38),
+          ),
+      ],
     );
     if (chosen == null || !mounted) return;
-    setState(() => _accountId = chosen == -1 ? null : chosen);
+    setState(() => _accountId = chosen.value);
     _load();
   }
 
   Future<void> _pickCategory() async {
-    final chosen = await showModalBottomSheet<int?>(
+    final chosen = await showAppPickerSheet<int?>(
       context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.only(bottom: 16),
-          children: [
-            ListTile(
-              leading: EntityBadge(
-                visual: BadgeVisual(
-                  icon: Icons.category_rounded,
-                  color: Theme.of(sheetContext).colorScheme.primary,
-                ),
-                size: 38,
-              ),
-              title: const Text('All categories'),
-              selected: _categoryId == null,
-              onTap: () => Navigator.of(sheetContext).pop(-1),
+      title: 'Filter by category',
+      selectedValue: _categoryId,
+      options: [
+        AppPickerOption<int?>(
+          value: null,
+          label: 'All categories',
+          leading: EntityBadge(
+            visual: BadgeVisual(
+              icon: Icons.category_rounded,
+              color: Theme.of(context).colorScheme.primary,
             ),
-            for (final cat in widget.appState.categories)
-              ListTile(
-                leading: CategoryBadge(category: cat, size: 38),
-                title: Text(cat.name),
-                selected: _categoryId == cat.id,
-                onTap: () => Navigator.of(sheetContext).pop(cat.id),
-              ),
-          ],
+            size: 38,
+          ),
         ),
-      ),
+        for (final cat in widget.appState.categories)
+          AppPickerOption<int?>(
+            value: cat.id,
+            label: cat.name,
+            leading: CategoryBadge(category: cat, size: 38),
+          ),
+      ],
     );
     if (chosen == null || !mounted) return;
     setState(() {
-      _categoryId = chosen == -1 ? null : chosen;
+      _categoryId = chosen.value;
       if (_categoryId != null) _uncategorizedOnly = false;
     });
     _load();
   }
 
   Future<void> _pickDateRange() async {
-    final chosen = await showModalBottomSheet<_DateRangePreset>(
+    final chosen = await showAppPickerSheet<_DateRangePreset>(
       context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          padding: const EdgeInsets.only(bottom: 16),
-          children: [
-            for (final preset in _DateRangePreset.values)
-              ListTile(
-                leading: const Icon(Icons.date_range_rounded),
-                title: Text(preset.label),
-                selected: _datePreset == preset,
-                onTap: () => Navigator.of(sheetContext).pop(preset),
-              ),
-          ],
-        ),
-      ),
+      title: 'Date range',
+      selectedValue: _datePreset,
+      options: [
+        for (final preset in _DateRangePreset.values)
+          AppPickerOption<_DateRangePreset>(
+            value: preset,
+            label: preset.label,
+            leading: const Icon(Icons.date_range_rounded, size: 22),
+          ),
+      ],
     );
     if (chosen == null || !mounted) return;
-    setState(() => _datePreset = chosen);
+    setState(() => _datePreset = chosen.value);
     _load();
   }
 
@@ -386,7 +363,7 @@ class _TxnsScreenState extends State<TxnsScreen> {
   String _accountLabel() {
     if (_accountId == null) return 'Account';
     for (final a in widget.appState.accounts) {
-      if (a.id == _accountId) return a.name;
+      if (a.id == _accountId) return formatAccountCompact(a);
     }
     return 'Account';
   }
@@ -573,7 +550,7 @@ class _TxnsScreenState extends State<TxnsScreen> {
                       onRefresh: _load,
                       child: ListView.builder(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
+                        padding: const EdgeInsets.fromLTRB(18, 4, 18, 112),
                         itemCount: dayGroups.length,
                         itemBuilder: (context, groupIndex) {
                           final group = dayGroups[groupIndex];
@@ -604,7 +581,11 @@ class _TxnsScreenState extends State<TxnsScreen> {
                                         i < group.items.length;
                                         i++
                                       ) ...[
-                                        if (i > 0) const Divider(indent: 72),
+                                        if (i > 0)
+                                          const Divider(
+                                            indent: 72,
+                                            endIndent: 16,
+                                          ),
                                         _TransactionRow(
                                           tx: group.items[i],
                                           categories:
@@ -684,7 +665,7 @@ class _TransactionRow extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${tx.categoryName} · ${tx.accountName}'
+                        '${tx.categoryName} · ${formatAccountNameString(tx.accountName, includeMask: false)}'
                         '${tx.isExcluded ? ' · Excluded' : ''}',
                         style: theme.textTheme.bodySmall,
                         maxLines: 1,

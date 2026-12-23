@@ -90,12 +90,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               children: [
                 Row(
                   children: [
-                    EntityBadge(
-                      visual: BadgeVisual(
-                        icon: Icons.account_balance_wallet_rounded,
-                        color: scheme.primary,
-                      ),
-                      size: 52,
+                    Image.asset(
+                      'assets/icon/mudal_logo.png',
+                      width: 52,
+                      height: 45,
+                      fit: BoxFit.contain,
+                      semanticLabel: 'Mudal logo',
                     ),
                     const SizedBox(width: 14),
                     Column(
@@ -154,8 +154,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                           textCapitalization: TextCapitalization.words,
                           textInputAction: TextInputAction.done,
                           decoration: const InputDecoration(
-                            labelText: 'Your name (optional)',
-                            hintText: 'e.g. Heshan',
+                            hintText: 'Your name (e.g. Heshan)',
                           ),
                         ),
                       ],

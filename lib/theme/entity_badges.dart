@@ -684,6 +684,21 @@ class EntityBadge extends StatelessWidget {
     );
   }
 
+  static const Set<String> _fullBleedLogos = {
+    'assets/logos/arpico.png',
+    'assets/logos/barista.png',
+    'assets/logos/claude.png',
+    'assets/logos/hutch.png',
+    'assets/logos/keells.png',
+    'assets/logos/laugfs.png',
+    'assets/logos/odel.png',
+    'assets/logos/pickme.png',
+  };
+
+  static const Set<String> _darkTileLogos = {
+    'assets/logos/netflix.png',
+  };
+
   @override
   Widget build(BuildContext context) {
     final asset = visual.assetPath;
@@ -691,33 +706,44 @@ class EntityBadge extends StatelessWidget {
       return _buildVectorBadge(context);
     }
 
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final radius = (size * 0.32).clamp(8.0, 16.0);
-    final innerPad = (size * 0.11).clamp(2.5, 6.0);
+
+    if (_fullBleedLogos.contains(asset)) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Image.asset(
+            asset,
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.medium,
+            errorBuilder: (_, _, _) => _buildVectorBadge(context),
+          ),
+        ),
+      );
+    }
+
+    final isDarkTile = _darkTileLogos.contains(asset);
+    final tileColor = isDarkTile
+        ? const Color(0xFF1A1816)
+        : (isDark ? const Color(0xFFECE9E2) : const Color(0xFFF6F4EF));
+    final innerPad = (size * 0.14).clamp(3.0, 7.0);
 
     return Container(
       width: size,
       height: size,
       padding: EdgeInsets.all(innerPad),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: tileColor,
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(
-          color: theme.dividerColor.withValues(alpha: isDark ? 0.35 : 0.9),
-          width: 1,
-        ),
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(
-          (radius - innerPad).clamp(4.0, 12.0),
-        ),
-        child: Image.asset(
-          asset,
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.medium,
-          errorBuilder: (_, _, _) => _buildVectorBadge(context),
-        ),
+      child: Image.asset(
+        asset,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, _, _) => _buildVectorBadge(context),
       ),
     );
   }

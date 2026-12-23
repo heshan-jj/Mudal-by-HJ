@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/app_controls.dart';
 import '../../theme/app_theme.dart';
 
 const List<String> _directions = ['expense', 'income', 'transfer'];
@@ -96,23 +97,23 @@ class _PasteSampleSmsDialogState extends State<_PasteSampleSmsDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const AppFieldLabel('Sender name'),
             TextField(
               key: const Key('paste_sms_sender'),
               controller: _senderController,
               textCapitalization: TextCapitalization.characters,
-              decoration: const InputDecoration(
-                labelText: 'Sender name',
-                hintText: 'e.g. COMBANK',
-              ),
+              decoration: const InputDecoration(hintText: 'e.g. COMBANK'),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
+            const AppFieldLabel('SMS message'),
             TextField(
               key: const Key('paste_sms_body'),
               controller: _bodyController,
               maxLines: 4,
+              textAlignVertical: TextAlignVertical.top,
               decoration: const InputDecoration(
-                labelText: 'SMS message',
                 hintText: 'Paste the full bank alert text',
+                alignLabelWithHint: true,
               ),
             ),
             if (_errorText != null) ...[
@@ -473,7 +474,6 @@ class _SmsBuilderScreenState extends State<SmsBuilderScreen> {
                 decoration: BoxDecoration(
                   color: matchGreen.withValues(alpha: isDark ? 0.22 : 0.14),
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: matchGreen.withValues(alpha: 0.5)),
                 ),
                 child: Text(
                   _previewing ? '...' : matchLabel,
@@ -708,26 +708,28 @@ class _SmsBuilderScreenState extends State<SmsBuilderScreen> {
                             ),
                             children: [
                               const SizedBox(height: 8),
+                              const AppFieldLabel('Format name'),
                               TextField(
                                 controller: _nameController,
                                 decoration: const InputDecoration(
-                                  labelText: 'Format name',
+                                  hintText: 'e.g. ComBank Expense',
                                 ),
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 14),
+                              const AppFieldLabel('Sender pattern'),
                               TextField(
                                 controller: _senderPatternController,
                                 onChanged: (_) => _refreshPreview(),
                                 decoration: const InputDecoration(
-                                  labelText: 'Sender pattern',
+                                  hintText: 'e.g. COMBANK',
                                 ),
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: 14),
+                              const AppFieldLabel('Custom regex (optional)'),
                               TextField(
                                 controller: _regexController,
                                 onChanged: (_) => _refreshPreview(),
                                 decoration: const InputDecoration(
-                                  labelText: 'Custom regex (optional)',
                                   hintText: 'Named groups: amount, merchant...',
                                 ),
                               ),

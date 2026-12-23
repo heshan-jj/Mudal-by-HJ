@@ -24,6 +24,7 @@ flutter:
   assets:
     - assets/fonts/OFL.txt
     - assets/logos/
+    - assets/icon/mudal_logo.png
 
   fonts:
     - family: GoogleSans

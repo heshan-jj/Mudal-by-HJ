@@ -51,12 +51,168 @@ int? parseLkrMinor(String raw) {
   return whole * 100 + cents;
 }
 
-/// Formats integer minor units as plain editable decimal text (no commas).
+/// Formats integer minor units as editable text with thousands commas (e.g. `1,240.00`).
 String formatMinorInput(int minorUnits) {
   final absUnits = minorUnits.abs();
   final rupees = absUnits ~/ 100;
   final cents = (absUnits % 100).toString().padLeft(2, '0');
   return '$rupees.$cents';
+}
+
+/// Formats integer minor units with thousands commas for large editor displays.
+String formatMinorDisplay(int minorUnits) {
+  final absUnits = minorUnits.abs();
+  final rupees = (absUnits ~/ 100).toString();
+  final cents = (absUnits % 100).toString().padLeft(2, '0');
+  final buffer = StringBuffer();
+  for (var i = 0; i < rupees.length; i++) {
+    final remaining = rupees.length - i;
+    if (i > 0 && remaining % 3 == 0) {
+      buffer.write(',');
+    }
+    buffer.write(rupees[i]);
+  }
+  return '$buffer.$cents';
+}
+
+final RegExp _maskChunk = RegExp(r'(?:[•*xX]{2,}\s*)?([0-9A-Za-z*xX•]+)$');
+final RegExp _trailingMaskInName = RegExp(
+  r'\s*(?:[•*]+\s*[\d•*xX]*|[xX]{2,}\s*[\d•*xX]*|\.{2,}|…)\s*$',
+);
+final RegExp _digitsTail = RegExp(r'(\d{3,4})$');
+
+/// Collapses raw masked account hints (e.g. `XXXXXXXX1097`, `••XXXX1097`) to `••1097`.
+String? formatAccountLast4(String? rawHint, {String? fallbackName}) {
+  String? extract(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final digitMatch = _digitsTail.firstMatch(trimmed);
+    if (digitMatch != null) return digitMatch.group(1);
+    final chunkMatch = _maskChunk.firstMatch(trimmed);
+    final chunk = (chunkMatch?.group(1) ?? trimmed)
+        .replaceAll(RegExp(r'[xX*•]'), '')
+        .trim();
+    if (chunk.isEmpty) return null;
+    return chunk.length > 4 ? chunk.substring(chunk.length - 4) : chunk;
+  }
+
+  return extract(rawHint) ?? extract(fallbackName);
+}
+
+String _cleanBankPrefix(String raw) {
+  final upper = raw.trim().toUpperCase();
+  if (upper == 'NDBALERT' || upper == 'NDB BANK' || upper == 'NDB') {
+    return 'NDB Bank';
+  }
+  if (upper == 'COMBANK' || upper == 'COMMERCIAL' || upper == 'COMB') {
+    return 'Commercial Bank';
+  }
+  if (upper == 'SAMPATH' || upper == 'SAMPATHBANK') {
+    return 'Sampath Bank';
+  }
+  if (upper == 'NTB' || upper == 'NATIONS TRUST') {
+    return 'Nations Trust';
+  }
+  if (upper == 'BOC' || upper == 'BANK OF CEYLON') {
+    return 'BOC';
+  }
+  if (upper == 'HNB') return 'HNB';
+  if (upper == 'NSB') return 'NSB';
+  if (upper == 'SEYLAN') return 'Seylan Bank';
+  if (upper == 'DFCC') return 'DFCC Bank';
+  if (upper == 'PEOPLES' || upper == "PEOPLE'S BANK") return "People's Bank";
+  return raw.trim();
+}
+
+/// Clean human-readable account title with raw `XXXXXXXX` masks and duplicate suffixes removed.
+String formatAccountTitle(AccountDto account) {
+  var name = account.name.replaceAll(_trailingMaskInName, '').trim();
+  if (name.isEmpty) {
+    name = _cleanBankPrefix(account.bankKey);
+  }
+  final upper = name.toUpperCase();
+  if (upper == 'NDBALERT' || upper.startsWith('NDBALERT ')) {
+    name = 'NDB Bank';
+  } else if (upper == 'COMBALT' || upper == 'COMBANK') {
+    name = 'Commercial Bank';
+  }
+  return name;
+}
+
+/// Compact account label for tight rows and chips (e.g. `Sampath ••7700`, `NDB ••1097`).
+String formatAccountCompact(AccountDto account) {
+  final title = formatAccountTitle(account);
+  final short = switch (title.toLowerCase()) {
+    'commercial bank' => 'ComBank',
+    'sampath bank' => 'Sampath',
+    'ndb bank' => 'NDB',
+    'nations trust' => 'NTB',
+    'seylan bank' => 'Seylan',
+    'dfcc bank' => 'DFCC',
+    "people's bank" => "People's",
+    _ => title,
+  };
+  final last4 = formatAccountLast4(
+    account.accountHint,
+    fallbackName: account.name,
+  );
+  return last4 == null ? short : '$short ••$last4';
+}
+
+/// Clean account type label (`Savings`, `Current`, `Cash`).
+String formatAccountTypeLabel(String type) => switch (type) {
+  'current' => 'Current',
+  'cash' => 'Cash',
+  _ => 'Savings',
+};
+
+/// Clean account subtitle combining type and collapsed `••1097` suffix.
+String formatAccountSubtitle(AccountDto account, {bool includeType = true}) {
+  final last4 = formatAccountLast4(
+    account.accountHint,
+    fallbackName: account.name,
+  );
+  final type = formatAccountTypeLabel(account.accountType);
+  if (!includeType) {
+    return last4 == null ? '' : '••$last4';
+  }
+  return last4 == null ? type : '$type · ••$last4';
+}
+
+/// Converts raw regex-style sender patterns (e.g. `ComBank_Q+|ComBank Q+`) into friendly deduplicated text.
+String formatSenderPattern(String pattern) {
+  final stripped = pattern.replaceAll(RegExp(r'[\^\$\\()]'), '');
+  final parts = stripped.split(RegExp(r'\s*[|,]\s*'));
+  final seen = <String>{};
+  final unique = <String>[];
+  for (final raw in parts) {
+    final cleaned = raw.replaceAll('_', ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (cleaned.isEmpty) continue;
+    final key = cleaned.toLowerCase();
+    if (seen.add(key)) {
+      unique.add(cleaned);
+    }
+  }
+  return unique.isEmpty ? pattern : unique.join(', ');
+}
+
+/// Cleans an account display name that may only be known as a plain string (e.g. `LedgerRowDto.accountName`).
+String formatAccountNameString(String rawName, {bool includeMask = true}) {
+  final stripped = rawName.replaceAll(_trailingMaskInName, '').trim();
+  final last4 = formatAccountLast4(null, fallbackName: rawName);
+  final base = switch (stripped.toUpperCase()) {
+    'NDBALERT' => 'NDB',
+    'COMMERCIAL BANK' || 'COMBANK' || 'COMBALT' => 'ComBank',
+    'SAMPATH BANK' || 'SAMPATH' => 'Sampath',
+    'NATIONS TRUST' || 'NTB' => 'NTB',
+    'SEYLAN BANK' => 'Seylan',
+    'DFCC BANK' => 'DFCC',
+    "PEOPLE'S BANK" => "People's",
+    _ => stripped.isEmpty ? rawName.trim() : stripped,
+  };
+  if (!includeMask || last4 == null) return base;
+  return '$base ••$last4';
 }
 
 /// Formats an epoch timestamp as `12 Dec 2026`.

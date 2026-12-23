@@ -8,12 +8,6 @@ import '../../theme/money_text.dart';
 import '../shell/home_shell.dart';
 import '../transactions/tx_editor_sheet.dart';
 
-String _homeAccountTypeLabel(String type) => switch (type) {
-  'current' => 'Current',
-  'cash' => 'Cash',
-  _ => 'Savings',
-};
-
 /// Returns a friendly time-of-day greeting, optionally addressed to [firstName].
 String homeGreeting(int hour, {String? firstName}) {
   final base = hour < 12
@@ -102,7 +96,7 @@ class HomeScreen extends StatelessWidget {
           onRefresh: _onRefresh,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+            padding: const EdgeInsets.fromLTRB(18, 14, 18, 112),
             children: [
               Row(
                 children: [
@@ -126,6 +120,8 @@ class HomeScreen extends StatelessWidget {
                   ),
                   PopupMenuButton<String>(
                     tooltip: 'Quick add',
+                    position: PopupMenuPosition.under,
+                    offset: const Offset(0, 8),
                     onSelected: (value) {
                       if (value == 'tx') {
                         TxEditorSheet.show(context, appState: appState);
@@ -138,18 +134,46 @@ class HomeScreen extends StatelessWidget {
                         }
                       }
                     },
-                    itemBuilder: (_) => const [
+                    itemBuilder: (_) => [
                       PopupMenuItem(
                         value: 'tx',
-                        child: Text('Add transaction'),
+                        height: 50,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            EntityBadge(
+                              visual: BadgeVisual(
+                                icon: Icons.receipt_long_rounded,
+                                color: scheme.primary,
+                              ),
+                              size: 30,
+                            ),
+                            const SizedBox(width: 12),
+                            const Text('Add transaction'),
+                          ],
+                        ),
                       ),
                       PopupMenuItem(
                         value: 'sms',
-                        child: Text('Add bank SMS format'),
+                        height: 50,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            EntityBadge(
+                              visual: BadgeVisual(
+                                icon: Icons.sms_rounded,
+                                color: semantic.positive,
+                              ),
+                              size: 30,
+                            ),
+                            const SizedBox(width: 12),
+                            const Text('Add bank SMS format'),
+                          ],
+                        ),
                       ),
                     ],
                     child: Container(
-                      constraints: const BoxConstraints(minHeight: 48),
+                      constraints: const BoxConstraints(minHeight: 46),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
                         vertical: 10,
@@ -309,10 +333,8 @@ class HomeScreen extends StatelessWidget {
                     alpha: theme.brightness == Brightness.dark ? 0.16 : 0.10,
                   ),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    side: BorderSide(
-                      color: semantic.warning.withValues(alpha: 0.45),
-                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    side: BorderSide.none,
                   ),
                   child: InkWell(
                     onTap: () => _openUnparsed(context),
@@ -382,7 +404,8 @@ class HomeScreen extends StatelessWidget {
                   child: Column(
                     children: [
                       for (var i = 0; i < accounts.length; i++) ...[
-                        if (i > 0) const Divider(indent: 72),
+                        if (i > 0)
+                          const Divider(indent: 72, endIndent: 16),
                         InkWell(
                           onTap: () => _openAccount(context, accounts[i].id),
                           child: Padding(
@@ -400,15 +423,14 @@ class HomeScreen extends StatelessWidget {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        accounts[i].name,
+                                        formatAccountTitle(accounts[i]),
                                         style: theme.textTheme.titleMedium,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        '${_homeAccountTypeLabel(accounts[i].accountType)}'
-                                        '${accounts[i].accountHint != null && accounts[i].accountHint!.isNotEmpty ? ' · ••${accounts[i].accountHint}' : ''}',
+                                        formatAccountSubtitle(accounts[i]),
                                         style: theme.textTheme.bodySmall,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
@@ -477,7 +499,7 @@ class HomeScreen extends StatelessWidget {
                   child: Column(
                     children: [
                       for (var i = 0; i < recent.length; i++) ...[
-                        if (i > 0) const Divider(indent: 72),
+                        if (i > 0) const Divider(indent: 72, endIndent: 16),
                         InkWell(
                           onTap: () => TxEditorSheet.show(
                             context,

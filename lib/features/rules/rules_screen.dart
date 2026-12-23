@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/app_controls.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/entity_badges.dart';
 import '../../theme/formatters.dart';
@@ -145,7 +146,7 @@ class _RulesScreenState extends State<RulesScreen> {
             '${widget.appState.useDynamicColor ? 'Wallpaper' : widget.appState.accentSeed.label}';
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 112),
           children: [
             Row(
               children: [
@@ -274,7 +275,7 @@ class _RulesScreenState extends State<RulesScreen> {
                       color: Color(0xFFD9822B),
                     ),
                     title: 'Appearance',
-                    subtitle: 'Theme, accent color & wallpaper',
+                    subtitle: 'Theme & accent colors',
                     trailingText: appearanceSummary,
                     onTap: () => Navigator.of(context).push<void>(
                       MaterialPageRoute(
@@ -548,30 +549,22 @@ class _UnparsedSmsScreenState extends State<_UnparsedSmsScreen> {
               ),
             )
           : _items.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'No messages waiting for review.',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
+          ? const Padding(
+              padding: EdgeInsets.fromLTRB(18, 12, 18, 28),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: AppEmptyCard(
+                  icon: Icons.mark_chat_read_rounded,
+                  title: 'No messages waiting for review.',
+                  subtitle:
                       'Paste a sample bank SMS anytime to teach a new format.',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
                 ),
               ),
             )
-          : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+          : SafeArea(
+              top: false,
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
               itemCount: _items.length,
               separatorBuilder: (_, _) => const SizedBox(height: 12),
               itemBuilder: (context, index) {
@@ -647,6 +640,7 @@ class _UnparsedSmsScreenState extends State<_UnparsedSmsScreen> {
                   ),
                 );
               },
+            ),
             ),
     );
   }
@@ -748,51 +742,54 @@ class _IgnoredSendersScreenState extends State<_IgnoredSendersScreen> {
               ),
             )
           : _senders.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'No blocked senders.',
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+          ? const Padding(
+              padding: EdgeInsets.fromLTRB(18, 12, 18, 28),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: AppEmptyCard(
+                  icon: Icons.block_rounded,
+                  title: 'No blocked senders.',
+                  subtitle: 'Ignored SMS senders will appear here so you can restore them anytime.',
                 ),
               ),
             )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
-              children: [
-                Card(
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < _senders.length; i++) ...[
-                        if (i > 0) const Divider(indent: 16),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 10,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  _senders[i],
-                                  style: theme.textTheme.titleMedium,
+          : SafeArea(
+              top: false,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+                children: [
+                  Card(
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < _senders.length; i++) ...[
+                          if (i > 0) const Divider(indent: 16, endIndent: 16),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    _senders[i],
+                                    style: theme.textTheme.titleMedium,
+                                  ),
                                 ),
-                              ),
-                              TextButton(
-                                key: Key('unignore_sender_${_senders[i]}'),
-                                onPressed: () => _remove(_senders[i]),
-                                child: const Text('Restore'),
-                              ),
-                            ],
+                                TextButton(
+                                  key: Key('unignore_sender_${_senders[i]}'),
+                                  onPressed: () => _remove(_senders[i]),
+                                  child: const Text('Restore'),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
     );
   }

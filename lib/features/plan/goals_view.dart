@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/app_controls.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/entity_badges.dart';
 import '../../theme/formatters.dart';
@@ -142,7 +143,7 @@ class _GoalsViewState extends State<GoalsView> {
   String? _accountName(int? id) {
     if (id == null) return null;
     for (final a in widget.appState.accounts) {
-      if (a.id == id) return a.name;
+      if (a.id == id) return formatAccountCompact(a);
     }
     return null;
   }
@@ -160,7 +161,7 @@ class _GoalsViewState extends State<GoalsView> {
           onRefresh: _load,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
+            padding: const EdgeInsets.fromLTRB(18, 4, 18, 112),
             children: [
               Row(
                 children: [
@@ -428,20 +429,24 @@ class _ContributeDialogState extends State<_ContributeDialog> {
       title: Text('Add money to ${widget.goal.name}'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const AppFieldLabel('Amount (LKR)'),
           TextField(
             key: const Key('goal_contrib_amount'),
             controller: _amountController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(
-              labelText: 'Amount (LKR)',
-              prefixText: 'Rs. ',
+              hintText: '0.00',
+              prefixIcon: AppCurrencyPrefix(),
+              prefixIconConstraints: BoxConstraints(minWidth: 0, minHeight: 0),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
+          const AppFieldLabel('Note (optional)'),
           TextField(
             controller: _noteController,
-            decoration: const InputDecoration(labelText: 'Note (optional)'),
+            decoration: const InputDecoration(hintText: 'Add a short note'),
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
@@ -571,15 +576,31 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
     final accounts = widget.appState.accounts
         .where((a) => !a.isArchived)
         .toList();
     final linkedId = _linkedAccountId;
-    final accountItems = <DropdownMenuItem<int?>>[
-      const DropdownMenuItem<int?>(value: null, child: Text('None')),
+    final accountOptions = <AppPickerOption<int?>>[
+      AppPickerOption<int?>(
+        value: null,
+        label: 'None',
+        leading: EntityBadge(
+          visual: BadgeVisual(
+            icon: Icons.link_off_rounded,
+            color: scheme.onSurfaceVariant,
+          ),
+          size: 28,
+        ),
+      ),
       for (final acc in accounts)
-        DropdownMenuItem<int?>(value: acc.id, child: Text(acc.name)),
+        AppPickerOption<int?>(
+          value: acc.id,
+          label: formatAccountCompact(acc),
+          subtitle: formatAccountTypeLabel(acc.accountType),
+          leading: AccountBadge(account: acc, size: 28),
+        ),
     ];
     if (linkedId != null && !accounts.any((a) => a.id == linkedId)) {
       AccountDto? archived;
@@ -589,10 +610,13 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
           break;
         }
       }
-      accountItems.add(
-        DropdownMenuItem<int?>(
+      accountOptions.add(
+        AppPickerOption<int?>(
           value: linkedId,
-          child: Text(archived?.name ?? 'Archived account #$linkedId'),
+          label: archived != null
+              ? formatAccountTitle(archived)
+              : 'Archived account #$linkedId',
+          subtitle: archived != null ? formatAccountSubtitle(archived) : null,
         ),
       );
     }
@@ -604,99 +628,114 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    widget.existing == null ? 'Add goal' : 'Edit goal',
-                    style: theme.textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _nameController,
-                    decoration: const InputDecoration(labelText: 'Goal name'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _targetController,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
+            child: ClipRect(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      widget.existing == null ? 'Add goal' : 'Edit goal',
+                      style: theme.textTheme.titleLarge,
                     ),
-                    decoration: const InputDecoration(
-                      labelText: 'Target amount (LKR)',
-                      prefixText: 'Rs. ',
+                    const SizedBox(height: 16),
+                    const AppFieldLabel('Goal name'),
+                    TextField(
+                      controller: _nameController,
+                      decoration: const InputDecoration(
+                        hintText: 'e.g. Emergency fund',
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _currentController,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: const InputDecoration(
-                      labelText: 'Saved so far (LKR)',
-                      prefixText: 'Rs. ',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<int?>(
-                    initialValue: _linkedAccountId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Linked account (optional)',
-                    ),
-                    items: accountItems,
-                    onChanged: (v) => setState(() => _linkedAccountId = v),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _pickTargetDate,
-                          icon: const Icon(
-                            Icons.calendar_today_outlined,
-                            size: 18,
-                          ),
-                          label: Text(
-                            _targetDate == null
-                                ? 'Target date (optional)'
-                                : formatShortDate(
-                                    _targetDate!.millisecondsSinceEpoch,
-                                  ),
-                          ),
+                    const SizedBox(height: 14),
+                    const AppFieldLabel('Target amount (LKR)'),
+                    TextField(
+                      controller: _targetController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        hintText: '0.00',
+                        prefixIcon: AppCurrencyPrefix(),
+                        prefixIconConstraints: BoxConstraints(
+                          minWidth: 0,
+                          minHeight: 0,
                         ),
                       ),
-                      if (_targetDate != null)
-                        IconButton(
-                          tooltip: 'Clear date',
-                          onPressed: () => setState(() => _targetDate = null),
-                          icon: const Icon(Icons.close_rounded, size: 20),
-                        ),
-                    ],
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      _error!,
-                      style: TextStyle(color: theme.colorScheme.error),
                     ),
+                    const SizedBox(height: 14),
+                    const AppFieldLabel('Saved so far (LKR)'),
+                    TextField(
+                      controller: _currentController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: const InputDecoration(
+                        hintText: '0.00',
+                        prefixIcon: AppCurrencyPrefix(),
+                        prefixIconConstraints: BoxConstraints(
+                          minWidth: 0,
+                          minHeight: 0,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    AppPickerField<int?>(
+                      label: 'Linked account (optional)',
+                      sheetTitle: 'Linked account',
+                      value: _linkedAccountId,
+                      options: accountOptions,
+                      onChanged: (v) => setState(() => _linkedAccountId = v),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _pickTargetDate,
+                            icon: const Icon(
+                              Icons.calendar_today_outlined,
+                              size: 18,
+                            ),
+                            label: Text(
+                              _targetDate == null
+                                  ? 'Target date (optional)'
+                                  : formatShortDate(
+                                      _targetDate!.millisecondsSinceEpoch,
+                                    ),
+                            ),
+                          ),
+                        ),
+                        if (_targetDate != null)
+                          IconButton(
+                            tooltip: 'Clear date',
+                            onPressed: () => setState(() => _targetDate = null),
+                            icon: const Icon(Icons.close_rounded, size: 20),
+                          ),
+                      ],
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        _error!,
+                        style: TextStyle(color: scheme.error),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
-          const Divider(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: FilledButton(
-                onPressed: _saving ? null : _save,
-                child: Text(_saving ? 'Saving...' : 'Save'),
+          ColoredBox(
+            color: scheme.surface,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: _saving ? null : _save,
+                  child: Text(_saving ? 'Saving...' : 'Save'),
+                ),
               ),
             ),
           ),

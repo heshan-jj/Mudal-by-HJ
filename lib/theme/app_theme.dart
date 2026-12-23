@@ -126,6 +126,26 @@ const Color _oledDivider = Color(0xFF26231F);
 const Color _oledOnSurface = Color(0xFFF7F5F0);
 const Color _oledOnSurfaceVariant = Color(0xFFB8B1A6);
 
+const BorderRadius kAppMenuRadius = BorderRadius.all(Radius.circular(18));
+
+/// Cohesive popup surface color for `DropdownButtonFormField` menus.
+Color appDropdownColor(BuildContext context) {
+  final theme = Theme.of(context);
+  final scheme = theme.colorScheme;
+  return theme.brightness == Brightness.dark
+      ? scheme.surfaceContainerHigh
+      : scheme.surface;
+}
+
+/// Crisp rounded chevron used on all dropdown selectors.
+Widget appDropdownIcon(BuildContext context) {
+  return Icon(
+    Icons.keyboard_arrow_down_rounded,
+    size: 22,
+    color: Theme.of(context).colorScheme.onSurfaceVariant,
+  );
+}
+
 /// Builds the warm, high-contrast Material 3 theme for Light, Dark, and OLED modes.
 ThemeData buildAppTheme({
   required Brightness brightness,
@@ -285,7 +305,17 @@ ThemeData buildAppTheme({
         ),
       );
 
-  final softBorder = BorderSide(color: divider, width: 1);
+  final menuSurface = isDark ? surfaceHigh : surface;
+  final menuBorder = isDark
+      ? BorderSide(color: divider, width: 0.75)
+      : BorderSide.none;
+  final cardBorder = useOled
+      ? BorderSide(color: divider.withValues(alpha: 0.75), width: 0.75)
+      : BorderSide.none;
+  final switchOffTrack = isDark
+      ? const Color(0xFF3A352F)
+      : const Color(0xFFDDD6CA);
+  final switchOffThumb = isDark ? const Color(0xFFB8B1A6) : Colors.white;
 
   return ThemeData(
     useMaterial3: true,
@@ -294,7 +324,8 @@ ThemeData buildAppTheme({
     colorScheme: scheme,
     extensions: <ThemeExtension<dynamic>>[semantic],
     scaffoldBackgroundColor: scaffold,
-    canvasColor: scaffold,
+    canvasColor: menuSurface,
+    dividerColor: divider,
     textTheme: textTheme,
     primaryTextTheme: textTheme,
     appBarTheme: AppBarTheme(
@@ -314,7 +345,7 @@ ThemeData buildAppTheme({
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
-        side: softBorder,
+        side: cardBorder,
       ),
     ),
     dividerTheme: DividerThemeData(color: divider, thickness: 1, space: 1),
@@ -344,14 +375,112 @@ ThemeData buildAppTheme({
         );
       }),
     ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: menuSurface,
+      surfaceTintColor: Colors.transparent,
+      elevation: isDark ? 4 : 10,
+      shadowColor: Colors.black.withValues(alpha: isDark ? 0.5 : 0.16),
+      menuPadding: const EdgeInsets.symmetric(vertical: 6),
+      shape: RoundedRectangleBorder(
+        borderRadius: kAppMenuRadius,
+        side: menuBorder,
+      ),
+      textStyle: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+      labelTextStyle: WidgetStatePropertyAll(
+        textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+      ),
+    ),
+    menuTheme: MenuThemeData(
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(menuSurface),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        elevation: WidgetStatePropertyAll(isDark ? 0 : 8),
+        shadowColor: WidgetStatePropertyAll(
+          Colors.black.withValues(alpha: 0.14),
+        ),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(vertical: 6),
+        ),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: kAppMenuRadius,
+            side: menuBorder,
+          ),
+        ),
+      ),
+    ),
+    dropdownMenuTheme: DropdownMenuThemeData(
+      textStyle: textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w500),
+      menuStyle: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(menuSurface),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        elevation: WidgetStatePropertyAll(isDark ? 0 : 8),
+        shadowColor: WidgetStatePropertyAll(
+          Colors.black.withValues(alpha: 0.14),
+        ),
+        padding: const WidgetStatePropertyAll(
+          EdgeInsets.symmetric(vertical: 6),
+        ),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(
+            borderRadius: kAppMenuRadius,
+            side: menuBorder,
+          ),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: surfaceHigh,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide.none,
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide.none,
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: scheme.primary, width: 1.6),
+        ),
+      ),
+    ),
     chipTheme: ChipThemeData(
-      backgroundColor: surface,
+      backgroundColor: surfaceHigh,
       selectedColor: scheme.primary.withValues(alpha: isDark ? 0.24 : 0.14),
-      side: softBorder,
+      side: BorderSide.none,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       labelStyle: textTheme.labelMedium?.copyWith(fontSize: 13.5),
       checkmarkColor: scheme.primary,
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return onSurfaceVariant.withValues(alpha: 0.45);
+        }
+        return states.contains(WidgetState.selected)
+            ? scheme.onPrimary
+            : switchOffThumb;
+      }),
+      trackColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return switchOffTrack.withValues(alpha: 0.45);
+        }
+        return states.contains(WidgetState.selected)
+            ? scheme.primary
+            : switchOffTrack;
+      }),
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+      trackOutlineWidth: const WidgetStatePropertyAll(0),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      borderRadius: BorderRadius.circular(999),
+      linearTrackColor: surfaceHigh,
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -364,8 +493,11 @@ ThemeData buildAppTheme({
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
+        elevation: 0,
         minimumSize: const Size(0, 50),
-        side: softBorder,
+        backgroundColor: surfaceHigh,
+        foregroundColor: onSurface,
+        side: BorderSide.none,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         textStyle: textTheme.labelLarge,
@@ -388,10 +520,23 @@ ThemeData buildAppTheme({
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
         minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
+        elevation: const WidgetStatePropertyAll(0),
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
-        side: WidgetStatePropertyAll(softBorder),
+        side: const WidgetStatePropertyAll(BorderSide.none),
+        backgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return scheme.primary.withValues(alpha: isDark ? 0.24 : 0.14);
+          }
+          return surfaceHigh;
+        }),
+        foregroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return scheme.primary;
+          }
+          return onSurfaceVariant;
+        }),
         textStyle: WidgetStatePropertyAll(
           textTheme.labelLarge?.copyWith(fontSize: 14),
         ),
@@ -405,21 +550,31 @@ ThemeData buildAppTheme({
       hintStyle: textTheme.bodyMedium?.copyWith(color: onSurfaceVariant),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: softBorder,
+        borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: softBorder,
+        borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: scheme.primary, width: 1.8),
+        borderSide: BorderSide(color: scheme.primary, width: 1.6),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.error, width: 1.2),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.error, width: 1.6),
       ),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: surface,
       surfaceTintColor: Colors.transparent,
-      dragHandleColor: divider,
+      clipBehavior: Clip.antiAlias,
+      dragHandleColor: onSurfaceVariant.withValues(alpha: 0.35),
+      dragHandleSize: const Size(38, 4),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -427,10 +582,21 @@ ThemeData buildAppTheme({
     dialogTheme: DialogThemeData(
       backgroundColor: surface,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: useOled
+            ? BorderSide(color: divider, width: 0.75)
+            : BorderSide.none,
+      ),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
+      elevation: 0,
+      backgroundColor: isDark ? surfaceHigh : _lightOnSurface,
+      contentTextStyle: textTheme.bodyMedium?.copyWith(
+        color: isDark ? _darkOnSurface : Colors.white,
+        fontWeight: FontWeight.w500,
+      ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
     listTileTheme: ListTileThemeData(

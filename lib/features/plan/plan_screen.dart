@@ -47,7 +47,6 @@ class _PlanScreenState extends State<PlanScreen> {
                 decoration: BoxDecoration(
                   color: scheme.surfaceContainerHigh,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: theme.dividerColor),
                 ),
                 child: Row(
                   children: [
@@ -95,25 +94,23 @@ class _PlanTabButton extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
+    final isDark = theme.brightness == Brightness.dark;
+
     return Semantics(
       button: true,
       selected: selected,
       child: Material(
         color: selected ? scheme.surface : Colors.transparent,
         borderRadius: BorderRadius.circular(12),
+        elevation: selected && !isDark ? 1 : 0,
+        shadowColor: Colors.black.withValues(alpha: 0.06),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 48),
+            constraints: const BoxConstraints(minHeight: 46),
             alignment: Alignment.center,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-            decoration: selected
-                ? BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: theme.dividerColor),
-                  )
-                : null,
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(

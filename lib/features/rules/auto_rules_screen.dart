@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/app_controls.dart';
 import '../../theme/entity_badges.dart';
 import 'sms_builder_screen.dart';
 
@@ -131,26 +132,28 @@ class _AutoRulesScreenState extends State<AutoRulesScreen> {
               ),
             )
           : _rules.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  'No auto-sort rules yet. Add one to organize places automatically.',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+          ? const Padding(
+              padding: EdgeInsets.fromLTRB(18, 12, 18, 28),
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: AppEmptyCard(
+                  icon: Icons.auto_awesome_rounded,
+                  title: 'No auto-sort rules yet.',
+                  subtitle:
+                      'Add a rule to categorize and tag recurring places automatically.',
                 ),
               ),
             )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
+          : SafeArea(
+              top: false,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
               children: [
                 Card(
                   child: Column(
                     children: [
                       for (var i = 0; i < _rules.length; i++) ...[
-                        if (i > 0) const Divider(indent: 72),
+                        if (i > 0) const Divider(indent: 72, endIndent: 16),
                         Builder(
                           builder: (context) {
                             final rule = _rules[i];
@@ -223,6 +226,7 @@ class _AutoRulesScreenState extends State<AutoRulesScreen> {
                   ),
                 ),
               ],
+            ),
             ),
     );
   }
@@ -395,152 +399,170 @@ class _RuleEditorSheetState extends State<_RuleEditorSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    widget.existing == null ? 'Add rule' : 'Edit rule',
-                    style: theme.textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    key: const Key('rule_name_field'),
-                    controller: _nameController,
-                    decoration: const InputDecoration(labelText: 'Rule name'),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: _matchField,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Look in'),
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'merchant',
-                        child: Text('Place / merchant'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'raw_sms',
-                        child: Text('Full SMS text'),
-                      ),
-                      DropdownMenuItem(
-                        value: 'sender',
-                        child: Text('Sender name'),
-                      ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) setState(() => _matchField = value);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    key: const Key('rule_pattern_field'),
-                    controller: _patternController,
-                    decoration: const InputDecoration(
-                      labelText: 'Contains text',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String?>(
-                    initialValue: _directionFilter,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Type'),
-                    items: const [
-                      DropdownMenuItem(value: null, child: Text('Any type')),
-                      DropdownMenuItem(
-                        value: 'expense',
-                        child: Text('Expense'),
-                      ),
-                      DropdownMenuItem(value: 'income', child: Text('Income')),
-                      DropdownMenuItem(
-                        value: 'transfer',
-                        child: Text('Transfer'),
-                      ),
-                    ],
-                    onChanged: (value) =>
-                        setState(() => _directionFilter = value),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<int?>(
-                    initialValue: _categoryId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Set category',
-                    ),
-                    items: [
-                      const DropdownMenuItem(
-                        value: null,
-                        child: Text('Unchanged'),
-                      ),
-                      for (final cat in categories)
-                        DropdownMenuItem(value: cat.id, child: Text(cat.name)),
-                      if (_categoryId != null && !hasCategory)
-                        DropdownMenuItem(
-                          value: _categoryId,
-                          child: Text('Category #$_categoryId'),
-                        ),
-                    ],
-                    onChanged: (value) => setState(() => _categoryId = value),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _merchantController,
-                    decoration: const InputDecoration(
-                      labelText: 'Rename place (optional)',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _labelsController,
-                    decoration: const InputDecoration(
-                      labelText: 'Add tags (comma-separated)',
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _priorityController,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Priority'),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Enabled'),
-                    value: _isEnabled,
-                    onChanged: (v) => setState(() => _isEnabled = v),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 8),
+            child: ClipRect(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                     Text(
-                      _error!,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.error,
+                      widget.existing == null ? 'Add rule' : 'Edit rule',
+                      style: theme.textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 16),
+                    const AppFieldLabel('Rule name'),
+                    TextField(
+                      key: const Key('rule_name_field'),
+                      controller: _nameController,
+                      decoration: const InputDecoration(
+                        hintText: 'e.g. Keells groceries',
                       ),
                     ),
+                    const SizedBox(height: 14),
+                    AppPickerField<String>(
+                      label: 'Look in',
+                      sheetTitle: 'Match field',
+                      value: _matchField,
+                      options: const [
+                        AppPickerOption(
+                          value: 'merchant',
+                          label: 'Place / merchant',
+                        ),
+                        AppPickerOption(
+                          value: 'raw_sms',
+                          label: 'Full SMS text',
+                        ),
+                        AppPickerOption(
+                          value: 'sender',
+                          label: 'Sender name',
+                        ),
+                      ],
+                      onChanged: (value) => setState(() => _matchField = value),
+                    ),
+                    const SizedBox(height: 14),
+                    const AppFieldLabel('Contains text'),
+                    TextField(
+                      key: const Key('rule_pattern_field'),
+                      controller: _patternController,
+                      decoration: const InputDecoration(
+                        hintText: 'e.g. KEELLS',
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    AppPickerField<String?>(
+                      label: 'Type',
+                      sheetTitle: 'Transaction type',
+                      value: _directionFilter,
+                      options: const [
+                        AppPickerOption(value: null, label: 'Any type'),
+                        AppPickerOption(value: 'expense', label: 'Expense'),
+                        AppPickerOption(value: 'income', label: 'Income'),
+                        AppPickerOption(value: 'transfer', label: 'Transfer'),
+                      ],
+                      onChanged: (value) =>
+                          setState(() => _directionFilter = value),
+                    ),
+                    const SizedBox(height: 14),
+                    AppPickerField<int?>(
+                      label: 'Set category',
+                      sheetTitle: 'Set category',
+                      value: _categoryId,
+                      options: [
+                        AppPickerOption<int?>(
+                          value: null,
+                          label: 'Unchanged',
+                          leading: EntityBadge(
+                            visual: BadgeVisual(
+                              icon: Icons.label_outline_rounded,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                            size: 28,
+                          ),
+                        ),
+                        for (final cat in categories)
+                          AppPickerOption<int?>(
+                            value: cat.id,
+                            label: cat.name,
+                            leading: CategoryBadge(category: cat, size: 28),
+                          ),
+                        if (_categoryId != null && !hasCategory)
+                          AppPickerOption<int?>(
+                            value: _categoryId,
+                            label: 'Category #$_categoryId',
+                          ),
+                      ],
+                      onChanged: (value) => setState(() => _categoryId = value),
+                    ),
+                    const SizedBox(height: 14),
+                    const AppFieldLabel('Rename place (optional)'),
+                    TextField(
+                      controller: _merchantController,
+                      decoration: const InputDecoration(
+                        hintText: 'e.g. Keells Super',
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const AppFieldLabel('Add tags (comma-separated)'),
+                    TextField(
+                      controller: _labelsController,
+                      decoration: const InputDecoration(
+                        hintText: 'e.g. household, monthly',
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    const AppFieldLabel('Priority'),
+                    TextField(
+                      controller: _priorityController,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(hintText: '50'),
+                    ),
+                    const SizedBox(height: 6),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Enabled'),
+                      value: _isEnabled,
+                      onChanged: (v) => setState(() => _isEnabled = v),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _error!,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.error,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
-          const Divider(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-            child: Row(
-              children: [
-                if (widget.existing != null)
-                  TextButton(
-                    onPressed: _saving ? null : _delete,
-                    style: TextButton.styleFrom(foregroundColor: scheme.error),
-                    child: const Text('Delete'),
+          ColoredBox(
+            color: scheme.surface,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+              child: Row(
+                children: [
+                  if (widget.existing != null) ...[
+                    TextButton(
+                      onPressed: _saving ? null : _delete,
+                      style: TextButton.styleFrom(
+                        foregroundColor: scheme.error,
+                      ),
+                      child: const Text('Delete'),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: FilledButton(
+                      key: const Key('rule_save_button'),
+                      onPressed: _saving ? null : _save,
+                      child: Text(_saving ? 'Saving...' : 'Save'),
+                    ),
                   ),
-                const Spacer(),
-                FilledButton(
-                  key: const Key('rule_save_button'),
-                  onPressed: _saving ? null : _save,
-                  child: Text(_saving ? 'Saving...' : 'Save'),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],

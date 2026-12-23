@@ -1160,4 +1160,21 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  test('formatAccountTitle strips embedded masked digits cleanly', () {
+    const ntb = AccountDto(
+      id: 99,
+      bankKey: 'NTB',
+      name: 'Nations Trust ••123456******1234',
+      accountHint: '123456******1234',
+      accountType: 'savings',
+      balanceMinor: 1234573,
+      colorHex: '#7D66F0',
+      isArchived: false,
+    );
+    expect(formatAccountTitle(ntb), 'Nations Trust');
+    expect(formatAccountSubtitle(ntb), 'Savings · ••1234');
+    expect(formatAccountCompact(ntb), 'NTB ••1234');
+    expect(formatSenderPattern('ComBank_Q+|ComBank Q+'), 'ComBank Q+');
+  });
 }

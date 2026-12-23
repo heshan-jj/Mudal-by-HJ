@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
 import '../../theme/entity_badges.dart';
+import '../../theme/formatters.dart';
 import 'sms_builder_screen.dart';
 
 /// Lists built-in and user-created bank SMS reading formats.
@@ -138,69 +139,74 @@ class _SmsFormatsScreenState extends State<SmsFormatsScreen> {
                 ),
               ),
             )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 8),
-                  child: Text(
-                    'Your formats',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                if (userTemplates.isEmpty)
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Text(
-                        'No custom formats yet. Tap New format or teach from Messages to review.',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
+          : SafeArea(
+              top: false,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 8),
+                    child: Text(
+                      'Your formats',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
                       ),
                     ),
-                  )
-                else
+                  ),
+                  if (userTemplates.isEmpty)
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(18),
+                        child: Text(
+                          'No custom formats yet. Tap New format or teach from Messages to review.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    Card(
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < userTemplates.length; i++) ...[
+                            if (i > 0)
+                              const Divider(indent: 72, endIndent: 16),
+                            _TemplateRow(
+                              template: userTemplates[i],
+                              onToggle: (v) => _toggle(userTemplates[i], v),
+                              onDelete: () => _confirmDelete(userTemplates[i]),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 22),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 8),
+                    child: Text(
+                      'Built-in formats',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
                   Card(
                     child: Column(
                       children: [
-                        for (var i = 0; i < userTemplates.length; i++) ...[
-                          if (i > 0) const Divider(indent: 72),
+                        for (var i = 0; i < builtinTemplates.length; i++) ...[
+                          if (i > 0)
+                            const Divider(indent: 72, endIndent: 16),
                           _TemplateRow(
-                            template: userTemplates[i],
-                            onToggle: (v) => _toggle(userTemplates[i], v),
-                            onDelete: () => _confirmDelete(userTemplates[i]),
+                            template: builtinTemplates[i],
+                            onToggle: (v) => _toggle(builtinTemplates[i], v),
                           ),
                         ],
                       ],
                     ),
                   ),
-                const SizedBox(height: 22),
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 8),
-                  child: Text(
-                    'Built-in formats',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                Card(
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < builtinTemplates.length; i++) ...[
-                        if (i > 0) const Divider(indent: 72),
-                        _TemplateRow(
-                          template: builtinTemplates[i],
-                          onToggle: (v) => _toggle(builtinTemplates[i], v),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
     );
   }
@@ -241,12 +247,12 @@ class _TemplateRow extends StatelessWidget {
                 Text(
                   template.name,
                   style: theme.textTheme.titleMedium,
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${template.senderPattern} · '
+                  '${formatSenderPattern(template.senderPattern)} · '
                   '${directionLabel(template.direction)}'
                   '${template.regexOverride != null ? ' · custom pattern' : ''}',
                   style: theme.textTheme.bodySmall,
