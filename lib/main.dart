@@ -39,6 +39,9 @@ class _MoneyyyyAppState extends State<MoneyyyyApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.appState.onboardingDone) {
+      widget.appState.drainQueuedSmsAndIngest();
+    }
   }
 
   @override
@@ -49,7 +52,7 @@ class _MoneyyyyAppState extends State<MoneyyyyApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.resumed && widget.appState.onboardingDone) {
       widget.appState.drainQueuedSmsAndIngest();
     }
   }

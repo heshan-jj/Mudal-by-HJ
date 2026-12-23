@@ -105,19 +105,24 @@ class RustMoneyRepository implements MoneyRepository {
 
   static List<api.RawSmsDto> _mapRawSms(List<Map<String, dynamic>> rows) {
     final result = <api.RawSmsDto>[];
-    for (final row in rows) {
+    for (var i = 0; i < rows.length; i++) {
+      final row = rows[i];
       final sender = row['sender'];
       final body = row['body'];
       final receivedAtMs = row['receivedAtMs'];
-      if (sender is String && body is String && receivedAtMs is num) {
-        result.add(
-          api.RawSmsDto(
-            sender: sender,
-            body: body,
-            receivedAtMs: receivedAtMs.toInt(),
-          ),
+      if (sender is! String || body is! String || receivedAtMs is! int) {
+        throw FormatException(
+          'Malformed SMS row at index $i: expected String sender, String body, '
+          'and int receivedAtMs, got keys ${row.keys.toList()}',
         );
       }
+      result.add(
+        api.RawSmsDto(
+          sender: sender,
+          body: body,
+          receivedAtMs: receivedAtMs,
+        ),
+      );
     }
     return result;
   }
@@ -323,6 +328,7 @@ class AppState extends ChangeNotifier {
   bool _loading = false;
   String? _lastError;
   bool _disposed = false;
+  Future<api.IngestReportDto?>? _inFlightIngest;
 
   AppThemeMode get themeMode => _themeMode;
   AccentSeed get accentSeed => _accentSeed;
@@ -429,32 +435,37 @@ class AppState extends ChangeNotifier {
     await _persistSetting(_keyOnboardingDone, true);
   }
 
-  Future<api.IngestReportDto?> scanInboxAndIngest({int sinceMs = 0}) async {
-    _lastError = null;
-    try {
-      final messages = await repository.readInboxSms(sinceMs: sinceMs);
-      if (messages.isEmpty) {
-        return const api.IngestReportDto(
-          parsed: 0,
-          queuedUnparsed: 0,
-          ignored: 0,
-          duplicates: 0,
-        );
-      }
-      final report = await repository.ingestSmsBatch(messages);
-      await refreshAll();
-      return report;
-    } catch (e) {
-      _lastError = e.toString();
-      _safeNotify();
-      return null;
-    }
+  Future<api.IngestReportDto?> scanInboxAndIngest({int sinceMs = 0}) {
+    return _runIngest(() => repository.readInboxSms(sinceMs: sinceMs));
   }
 
-  Future<api.IngestReportDto?> drainQueuedSmsAndIngest() async {
+  Future<api.IngestReportDto?> drainQueuedSmsAndIngest() {
+    return _runIngest(repository.drainQueuedSms);
+  }
+
+  Future<api.IngestReportDto?> _runIngest(
+    Future<List<api.RawSmsDto>> Function() fetchMessages,
+  ) {
+    final existing = _inFlightIngest;
+    if (existing != null) {
+      return existing;
+    }
+    final future = _performIngest(fetchMessages);
+    _inFlightIngest = future;
+    future.whenComplete(() {
+      if (identical(_inFlightIngest, future)) {
+        _inFlightIngest = null;
+      }
+    });
+    return future;
+  }
+
+  Future<api.IngestReportDto?> _performIngest(
+    Future<List<api.RawSmsDto>> Function() fetchMessages,
+  ) async {
     _lastError = null;
     try {
-      final messages = await repository.drainQueuedSms();
+      final messages = await fetchMessages();
       if (messages.isEmpty) {
         return const api.IngestReportDto(
           parsed: 0,

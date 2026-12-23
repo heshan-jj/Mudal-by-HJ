@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:moneyyyy/features/onboarding/onboarding_screen.dart';
 import 'package:moneyyyy/features/shell/home_shell.dart';
 import 'package:moneyyyy/main.dart';
+import 'package:moneyyyy/platform/android_bridge.dart';
 import 'package:moneyyyy/src/rust/api.dart';
 import 'package:moneyyyy/state/app_state.dart';
 import 'package:moneyyyy/theme/app_theme.dart';
@@ -358,6 +361,88 @@ void main() {
       expect(drainReport?.parsed, 1);
       expect(repo.ingestedBatches.length, 2);
     });
+
+    test('single-flight guard prevents concurrent ingest overlap', () async {
+      final gate = Completer<List<RawSmsDto>>();
+      var drainCalls = 0;
+      var readCalls = 0;
+      final repo = _GatedIngestRepository(
+        onDrain: () {
+          drainCalls++;
+          return gate.future;
+        },
+        onRead: () {
+          readCalls++;
+          return gate.future;
+        },
+      );
+      final state = AppState(repository: repo);
+
+      final first = state.drainQueuedSmsAndIngest();
+      final second = state.scanInboxAndIngest();
+      expect(identical(first, second), isTrue);
+      expect(drainCalls, 1);
+      expect(readCalls, 0);
+
+      gate.complete(const [
+        RawSmsDto(sender: 'COMBANK', body: 'Paid Rs. 100.00', receivedAtMs: 1),
+      ]);
+      final results = await Future.wait([first, second]);
+      expect(results[0]?.parsed, 1);
+      expect(results[1]?.parsed, 1);
+      expect(repo.ingestedBatches.length, 1);
+
+      // Guard releases after completion so a later scan runs normally.
+      await state.scanInboxAndIngest();
+      expect(readCalls, 1);
+    });
+  });
+
+  group('RustMoneyRepository SMS mapping', () {
+    const channel = AndroidBridge.defaultChannel;
+
+    tearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    test('maps valid bridge rows and throws FormatException on malformed row', () async {
+      var malformed = false;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'drainQueuedSms') {
+          if (!malformed) {
+            return <Map<String, dynamic>>[
+              {
+                'sender': 'COMBANK',
+                'body': 'Debited Rs. 500.00',
+                'receivedAtMs': 1743465600000,
+              },
+            ];
+          }
+          return <Map<String, dynamic>>[
+            {
+              'sender': 'COMBANK',
+              'body': 'Debited Rs. 500.00',
+              'date': 1743465600000, // wrong key
+            },
+          ];
+        }
+        return null;
+      });
+
+      final repo = RustMoneyRepository();
+      final valid = await repo.drainQueuedSms();
+      expect(valid.single.sender, 'COMBANK');
+      expect(valid.single.body, 'Debited Rs. 500.00');
+      expect(valid.single.receivedAtMs, 1743465600000);
+
+      malformed = true;
+      await expectLater(
+        repo.drainQueuedSms(),
+        throwsA(isA<FormatException>()),
+      );
+    });
   });
 
   group('HomeShell', () {
@@ -397,6 +482,13 @@ void main() {
       );
 
       expect(find.byType(NavigationDestination), findsNWidgets(4));
+      final navBarBox = tester.widget<DecoratedBox>(
+        find.ancestor(
+          of: find.byType(NavigationBar),
+          matching: find.byType(DecoratedBox),
+        ).first,
+      );
+      expect(navBarBox.position, DecorationPosition.foreground);
       expect(find.text('Home'), findsOneWidget);
       expect(find.text('Txns'), findsOneWidget);
       expect(find.text('Plan'), findsOneWidget);
@@ -482,5 +574,76 @@ void main() {
         expect(find.byType(HomeShell), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'drains queued SMS on cold start and resume only when onboarding is done',
+      (WidgetTester tester) async {
+        final onboardingRepo = FakeMoneyRepository(
+          initialSettings: {'onboarding_done': 'false'},
+          queuedMessages: const [
+            RawSmsDto(
+              sender: 'HNB',
+              body: 'Paid Rs. 250.00',
+              receivedAtMs: 1000,
+            ),
+          ],
+        );
+        final onboardingState = AppState(repository: onboardingRepo);
+        await onboardingState.loadInitial();
+
+        await tester.pumpWidget(MoneyyyyApp(appState: onboardingState));
+        await tester.pumpAndSettle();
+        expect(onboardingRepo.ingestedBatches, isEmpty);
+
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pumpAndSettle();
+        expect(onboardingRepo.ingestedBatches, isEmpty);
+
+        final readyRepo = FakeMoneyRepository(
+          initialSettings: {'onboarding_done': 'true'},
+          queuedMessages: const [
+            RawSmsDto(
+              sender: 'HNB',
+              body: 'Paid Rs. 300.00',
+              receivedAtMs: 2000,
+            ),
+          ],
+        );
+        final readyState = AppState(repository: readyRepo);
+        await readyState.loadInitial();
+
+        await tester.pumpWidget(
+          MoneyyyyApp(key: UniqueKey(), appState: readyState),
+        );
+        await tester.pumpAndSettle();
+        expect(readyRepo.ingestedBatches.length, 1);
+        expect(readyRepo.ingestedBatches.single.single.receivedAtMs, 2000);
+
+        readyRepo.queuedMessages = const [
+          RawSmsDto(
+            sender: 'COMBANK',
+            body: 'Paid Rs. 400.00',
+            receivedAtMs: 3000,
+          ),
+        ];
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pumpAndSettle();
+        expect(readyRepo.ingestedBatches.length, 2);
+        expect(readyRepo.ingestedBatches.last.single.receivedAtMs, 3000);
+      },
+    );
   });
+}
+
+class _GatedIngestRepository extends FakeMoneyRepository {
+  _GatedIngestRepository({required this.onDrain, required this.onRead});
+
+  final Future<List<RawSmsDto>> Function() onDrain;
+  final Future<List<RawSmsDto>> Function() onRead;
+
+  @override
+  Future<List<RawSmsDto>> drainQueuedSms() => onDrain();
+
+  @override
+  Future<List<RawSmsDto>> readInboxSms({int sinceMs = 0}) => onRead();
 }

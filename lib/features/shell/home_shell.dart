@@ -114,6 +114,7 @@ class HomeShellState extends State<HomeShell> {
         ),
       ),
       bottomNavigationBar: DecoratedBox(
+        position: DecorationPosition.foreground,
         decoration: BoxDecoration(
           border: Border(
             top: BorderSide(color: Theme.of(context).dividerColor, width: 1),
