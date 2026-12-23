@@ -1,28 +1,88 @@
-# Mudal by HJ
+<p align="center">
+  <img src="docs/media/banner.png" alt="Mudal by HJ — Private offline Sri Lankan bank SMS expense tracker" width="100%"/>
+</p>
 
-An offline-first, privacy-first Sri Lankan bank SMS expense tracker built with **Flutter** (warm Material 3) and a **Rust** core (`flutter_rust_bridge` v2 + `sqlite3mc` encrypted SQLite).
+<p align="center">
+  <a href="#how-it-works">How It Works</a> •
+  <a href="#supported-banks">Supported Banks</a> •
+  <a href="#privacy--architecture">Privacy &amp; Architecture</a> •
+  <a href="#build--test">Build &amp; Test</a> •
+  <a href="https://github.com/heshan-jj/Mudal-by-HJ/releases">Releases</a>
+</p>
 
-## Highlights
+<p align="center">
+  <strong>Mudal</strong> turns Sri Lankan bank SMS alerts into a clean, encrypted on-device ledger.<br/>
+  Zero internet permission. Zero cloud sync. Zero sign-up.
+</p>
 
-- **100% Offline & Encrypted:** Zero `INTERNET` permission in release builds, `android:allowBackup="false"`, Android 12+ device-transfer exclusion, `FLAG_SECURE` recents protection, Android Keystore AES-GCM key wrapping, and `sqlite3mc` encrypted SQLite.
-- **User-Owned SMS Format Builder:** Auto-Guess & Confirm (+ Tap to Fix) lets you teach the app any bank SMS format without writing regex, then imports matching past SMS.
-- **Multi-Bank Accounts & Smart Organization:** Integer-cent `LKR` accounting, merchant normalization, auto-sort rules, internal transfer pairing/unlinking, auto-detected subscriptions, budgets, goals, and RFC 4180 CSV export.
-- **Warm, Readable Material 3 UI:** Calm card-based layouts, large high-contrast bundled Google Sans (`SIL OFL 1.1`) with tabular numerals, 48dp+ tap targets, and plain everyday labels (`Home`, `Activity`, `Plan`, `Settings`).
-- **Logos & Icons on Every Row:** Transactions, accounts, subscriptions, and goals show recognizable badges. 34 bundled offline logos cover Sri Lankan and global merchants (Keells, Cargills, PickMe, Dialog, SLT, CEB, Netflix, Spotify, Uber and more). Banks use monograms, and everything else falls back to tinted icons.
-- **Personal Greeting:** Optional name at onboarding, then Home greets you with "Good morning/afternoon/evening, <first name>".
-- **Light, Dark & OLED:** 5 preset accent colors plus optional Android wallpaper Dynamic Color.
+---
 
-## Architecture
+## How It Works
 
-- `rust/` (`moneyyyy_core`) — Encrypted SQLite (`sqlite3mc`), SMS filter, declarative template engine, Auto-Guess compiler, classification/transfers, subscription detection, budgets/goals, and CSV export.
-- `android/app/src/main/kotlin/` — Thin OS bridge for `READ_SMS`, `RECEIVE_SMS` (encrypted staging queue), Android Keystore, SAF CSV export, and `FLAG_SECURE`.
-- `lib/` — Thin Flutter UI over generated `flutter_rust_bridge` bindings (`lib/src/rust/`). Theme tokens live in `lib/theme/app_theme.dart`; merchant logos, bank monograms, and category badges in `lib/theme/entity_badges.dart`.
-- `assets/logos/` — Bundled merchant logo PNGs (34 files).
+<p align="center">
+  <table>
+    <tr>
+      <td align="center" width="33%">
+        <img src="docs/media/screen_sms_formats.png" alt="1. Capture Bank SMS" width="235"/><br/><br/>
+        <strong>1. Capture</strong><br/>
+        <sub>Parses bank alerts locally.<br/>Teach any new format with zero regex.</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="docs/media/screen_activity.png" alt="2. Organize Activity" width="235"/><br/><br/>
+        <strong>2. Organize</strong><br/>
+        <sub>Auto-categorized LKR ledger with<br/>34 offline Sri Lankan &amp; global logos.</sub>
+      </td>
+      <td align="center" width="33%">
+        <img src="docs/media/screen_home.png" alt="3. Understand Home" width="235"/><br/><br/>
+        <strong>3. Understand</strong><br/>
+        <sub>Live multi-bank balances, monthly<br/>totals, budgets, goals &amp; subscriptions.</sub>
+      </td>
+    </tr>
+  </table>
+</p>
 
-## Build & Test
+---
+
+## What's Inside
+
+<p align="center">
+  <img src="docs/media/feature_grid.png" alt="Mudal Features — Zero-Regex SMS Builder, Smart Rules, Budgets &amp; Goals, Warm Material 3 UI" width="100%"/>
+</p>
+
+---
+
+## Supported Banks
+
+Built-in templates work out of the box for common Sri Lankan bank alerts, and any unrecognized alert is queued in **Messages to review** for one-tap visual mapping:
+
+| Bank | Senders | Covered Alerts |
+| :--- | :--- | :--- |
+| **Sampath Bank** | `SAMPATHTXN`, `SAMPCCTXN` | POS, ATM, eCom, transfers, credit card auth, credits |
+| **Commercial Bank** | `COMBANK`, `COMB`, `ComBank_Q+` | Debit card, ATM, JustPay, Q+ merchant &amp; transfers |
+| **NDB Bank** | `NDBALERT` | POS purchases, CEFTS inward/outward transfers |
+| **Nations Trust Bank** | `NTB`, `NationsSMS` | Card approvals &amp; account debits |
+| **NSB** | `NSB` | ATM/POS debits &amp; CEFT credits |
+| **HNB &amp; BOC** | `HNB`, `HNBANK`, `BOC` | ATM withdrawals &amp; transfers |
+
+---
+
+## Privacy &amp; Architecture
+
+<p align="center">
+  <img src="docs/media/architecture.png" alt="Mudal Offline Architecture" width="100%"/>
+</p>
+
+- **Zero Network Surface:** No `INTERNET` permission in release builds, `android:allowBackup="false"`, Android 12+ device-transfer exclusion, and `FLAG_SECURE` recents protection.
+- **Hardware-Backed Vault:** Database key is wrapped by Android Keystore AES-GCM and stored inside an encrypted `sqlite3mc` SQLite database.
+- **Rust Core (`rust/`):** Integer-cent LKR accounting, noise/OTP/promo filtering, declarative SMS template engine, Auto-Guess span compiler, transfer pairing, subscription detection, and RFC 4180 CSV export.
+- **Flutter Material 3 (`lib/`):** Warm Light, Dark, and true-black OLED themes with Google Sans tabular numerals, 5 accent presets, and Android Dynamic Color.
+
+---
+
+## Build &amp; Test
 
 ```powershell
-# Run Rust core tests (no emulator required)
+# Run Rust core tests
 cargo test --manifest-path rust/Cargo.toml
 
 # Run Flutter widget & bridge tests
@@ -31,14 +91,15 @@ flutter test
 # Build Android Rust libraries (.so)
 powershell -ExecutionPolicy Bypass -File scripts/build-rust-android.ps1 -Targets arm64-v8a
 
-# Build release APK (add android/key.properties for a permanent release signing key)
-flutter build apk --release --target-platform android-arm64
+# Build split-per-ABI release APKs (~20-25 MB for arm64-v8a)
+flutter build apk --release --split-per-abi
 ```
 
-## Font Attribution
+> **Note:** Add `android/key.properties` before distributing public builds; without it, Gradle falls back to the debug keystore.
 
-Includes Google Sans (`assets/fonts/GoogleSans.ttf`) under the SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
+---
 
-## Logo Attribution
+## Attribution
 
-Merchant logos in `assets/logos/` are trademarks of their respective owners, bundled only to help identify transactions inside the app. Banks use monograms. Not affiliated with or endorsed by any bank or merchant. Trademarks belong to their owners. Logos will be removed on the owner's request.
+- **Font:** Includes Google Sans (`assets/fonts/GoogleSans.ttf`) under the SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).
+- **Logos:** Merchant logos in `assets/logos/` are trademarks of their respective owners, bundled strictly offline to help identify transactions inside the app. Banks use monograms. Not affiliated with or endorsed by any bank or merchant; logos will be removed on the owner's request.
