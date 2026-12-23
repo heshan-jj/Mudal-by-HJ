@@ -222,7 +222,7 @@ class FakeMoneyRepository implements MoneyRepository {
 void main() {
   group('buildAppTheme', () {
     test(
-      'uses exact Editorial M3 surface colors for Light, Dark, and OLED',
+      'uses warm Material 3 surface colors, semantic colors, and readable type scale for Light, Dark, and OLED',
       () {
         final light = buildAppTheme(
           brightness: Brightness.light,
@@ -240,22 +240,37 @@ void main() {
           accent: AccentSeed.cobalt,
         );
 
-        expect(light.scaffoldBackgroundColor, const Color(0xFFFAFAF8));
+        expect(light.scaffoldBackgroundColor, const Color(0xFFF7F5F0));
         expect(light.colorScheme.surface, const Color(0xFFFFFFFF));
-        expect(light.dividerTheme.color, const Color(0xFFE4E4E7));
+        expect(light.dividerTheme.color, const Color(0xFFE6E0D6));
+        expect(
+          light.extension<AppSemanticColors>()?.positive,
+          const Color(0xFF1E7E58),
+        );
 
-        expect(dark.scaffoldBackgroundColor, const Color(0xFF121316));
-        expect(dark.colorScheme.surface, const Color(0xFF1A1C21));
-        expect(dark.dividerTheme.color, const Color(0xFF282B33));
+        expect(dark.scaffoldBackgroundColor, const Color(0xFF141311));
+        expect(dark.colorScheme.surface, const Color(0xFF1E1C19));
+        expect(dark.dividerTheme.color, const Color(0xFF332F2A));
+        expect(
+          dark.extension<AppSemanticColors>()?.positive,
+          const Color(0xFF5CD6A3),
+        );
 
-        expect(oled.scaffoldBackgroundColor, const Color(0xFF0A0A0B));
-        expect(oled.colorScheme.surface, const Color(0xFF121215));
-        expect(oled.dividerTheme.color, const Color(0xFF1E1E24));
+        expect(oled.scaffoldBackgroundColor, const Color(0xFF000000));
+        expect(oled.colorScheme.surface, const Color(0xFF11100E));
+        expect(oled.dividerTheme.color, const Color(0xFF26231F));
+        expect(
+          oled.extension<AppSemanticColors>()?.positive,
+          const Color(0xFF5CD6A3),
+        );
 
         expect(light.useMaterial3, isTrue);
         expect(light.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
         expect(dark.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
         expect(oled.textTheme.bodyMedium?.fontFamily, 'GoogleSans');
+        expect(light.textTheme.bodySmall?.fontSize, greaterThanOrEqualTo(13));
+        expect(light.textTheme.labelSmall?.fontSize, greaterThanOrEqualTo(13));
+        expect(light.textTheme.titleMedium?.fontSize, greaterThanOrEqualTo(16));
       },
     );
 
@@ -320,6 +335,7 @@ void main() {
             'accent_seed': '"emerald"',
             'use_dynamic_color': 'true',
             'onboarding_done': 'false',
+            'user_name': '"Kasun Perera"',
           },
         );
         final state = AppState(repository: repo);
@@ -329,18 +345,23 @@ void main() {
         expect(state.accentSeed, AccentSeed.emerald);
         expect(state.useDynamicColor, isTrue);
         expect(state.onboardingDone, isFalse);
+        expect(state.userName, 'Kasun Perera');
+        expect(state.firstName, 'Kasun');
         expect(state.homeSummary?.netBalanceMinor, 2500000);
 
         await state.setThemeMode(AppThemeMode.light);
         await state.setAccentSeed(AccentSeed.rose);
         await state.setUseDynamicColor(false);
+        await state.setUserName('  Nimali Silva  ');
         state.toggleBalanceMask();
         await state.completeOnboarding();
 
         expect(repo.settings['theme_mode'], '"light"');
         expect(repo.settings['accent_seed'], '"rose"');
         expect(repo.settings['use_dynamic_color'], 'false');
+        expect(repo.settings['user_name'], '"Nimali Silva"');
         expect(repo.settings['onboarding_done'], 'true');
+        expect(state.firstName, 'Nimali');
         expect(state.balanceMasked, isTrue);
         expect(state.onboardingDone, isTrue);
       },
@@ -534,12 +555,12 @@ void main() {
       );
       expect(navBarBox.position, DecorationPosition.foreground);
       expect(find.text('Home'), findsOneWidget);
-      expect(find.text('Txns'), findsOneWidget);
+      expect(find.text('Activity'), findsOneWidget);
       expect(find.text('Plan'), findsOneWidget);
-      expect(find.text('Rules'), findsOneWidget);
+      expect(find.text('Settings'), findsOneWidget);
       expect(find.text('Home Body'), findsOneWidget);
 
-      await tester.tap(find.text('Txns'));
+      await tester.tap(find.text('Activity'));
       await tester.pumpAndSettle();
       expect(find.text('Txns Body'), findsOneWidget);
 
@@ -547,7 +568,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Plan Body'), findsOneWidget);
 
-      await tester.tap(find.text('Rules'));
+      await tester.tap(find.text('Settings'));
       await tester.pumpAndSettle();
       expect(find.text('Rules Body'), findsOneWidget);
 
@@ -584,6 +605,14 @@ void main() {
 
         expect(find.byType(OnboardingScreen), findsOneWidget);
         expect(find.byType(HomeShell), findsNothing);
+        expect(find.textContaining('READ_SMS'), findsNothing);
+        expect(find.text('Match phone wallpaper'), findsOneWidget);
+
+        await tester.enterText(
+          find.byKey(const Key('onboarding_name_field')),
+          'Heshan Jayasuriya',
+        );
+        await tester.pumpAndSettle();
 
         await tester.tap(find.text('OLED'));
         await tester.pumpAndSettle();
@@ -600,6 +629,8 @@ void main() {
           200,
           scrollable: find.byType(Scrollable).first,
         );
+        await tester.ensureVisible(find.text('Scan SMS inbox'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Scan SMS inbox'));
         await tester.pumpAndSettle();
         expect(repo.requestPermissionCalls, 1);
@@ -610,12 +641,17 @@ void main() {
           200,
           scrollable: find.byType(Scrollable).first,
         );
+        await tester.ensureVisible(find.text('Get started'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Get started'));
         await tester.pumpAndSettle();
 
         expect(state.onboardingDone, isTrue);
+        expect(state.firstName, 'Heshan');
+        expect(repo.settings['user_name'], '"Heshan Jayasuriya"');
         expect(repo.settings['onboarding_done'], 'true');
         expect(find.byType(HomeShell), findsOneWidget);
+        expect(find.textContaining(', Heshan'), findsOneWidget);
       },
     );
 

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/entity_badges.dart';
 import '../../theme/formatters.dart';
 import '../../theme/money_text.dart';
 
@@ -112,7 +113,7 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
     }
     final merchant = _merchantController.text.trim();
     if (merchant.isEmpty) {
-      setState(() => _error = 'Merchant name is required.');
+      setState(() => _error = 'Enter a place or merchant name.');
       return;
     }
     final accountId = _accountId;
@@ -121,7 +122,7 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
       return;
     }
     if (_saveMerchantRule && _categoryId == null) {
-      setState(() => _error = 'Select a category to save a merchant rule.');
+      setState(() => _error = 'Pick a category to save an auto-sort rule.');
       return;
     }
 
@@ -185,7 +186,7 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
         title: const Text('Delete transaction?'),
         content: Text(
           'Remove "${existing.merchant}" (${formatLkr(existing.amountMinor)}) '
-          'from your ledger?',
+          'from your activity?',
         ),
         actions: [
           TextButton(
@@ -236,34 +237,57 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
         existing != null && accounts.any((a) => a.id == existing.accountId);
     final accountItems = <DropdownMenuItem<int>>[
       for (final a in accounts)
-        DropdownMenuItem(value: a.id, child: Text(a.name)),
+        DropdownMenuItem(
+          value: a.id,
+          child: Row(
+            children: [
+              AccountBadge(account: a, size: 26),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(a.name, overflow: TextOverflow.ellipsis),
+              ),
+            ],
+          ),
+        ),
       if (existing != null && !hasExistingAccount)
         DropdownMenuItem(
           value: existing.accountId,
-          child: Text(existing.accountName),
+          child: Text(existing.accountName, overflow: TextOverflow.ellipsis),
         ),
     ];
 
     final merchantLabel = _merchantController.text.trim().isEmpty
-        ? 'this merchant'
+        ? 'this place'
         : _merchantController.text.trim();
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
           Text(
             _isEditing ? 'Edit transaction' : 'Add transaction',
             style: theme.textTheme.titleLarge,
           ),
           const SizedBox(height: 16),
           if (_isTransfer)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(14),
+              ),
               child: Text(
-                'Transfer · Unlink the pair in Transactions to change direction.',
+                'Transfer · Unlink the pair in Activity to change type.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
@@ -293,6 +317,7 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
             key: const Key('tx_amount_field'),
             controller: _amountController,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            style: theme.textTheme.titleLarge,
             decoration: const InputDecoration(
               labelText: 'Amount (LKR)',
               prefixText: 'Rs. ',
@@ -303,11 +328,12 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
             key: const Key('tx_merchant_field'),
             controller: _merchantController,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: 'Merchant'),
+            decoration: const InputDecoration(labelText: 'Place or merchant'),
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<int>(
             initialValue: _accountId,
+            isExpanded: true,
             decoration: const InputDecoration(labelText: 'Account'),
             items: accountItems,
             onChanged: (value) => setState(() => _accountId = value),
@@ -315,6 +341,7 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
           const SizedBox(height: 12),
           DropdownButtonFormField<int?>(
             initialValue: _categoryId,
+            isExpanded: true,
             decoration: const InputDecoration(labelText: 'Category'),
             items: [
               const DropdownMenuItem<int?>(
@@ -322,7 +349,29 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
                 child: Text('Uncategorized'),
               ),
               for (final cat in widget.appState.categories)
-                DropdownMenuItem<int?>(value: cat.id, child: Text(cat.name)),
+                DropdownMenuItem<int?>(
+                  value: cat.id,
+                  child: Row(
+                    children: [
+                      CategoryBadge(category: cat, size: 26),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(cat.name, overflow: TextOverflow.ellipsis),
+                      ),
+                    ],
+                  ),
+                ),
+              if (_categoryId != null &&
+                  !widget.appState.categories.any((c) => c.id == _categoryId))
+                DropdownMenuItem<int?>(
+                  value: _categoryId,
+                  child: Text(
+                    existing?.categoryName.isNotEmpty == true
+                        ? existing!.categoryName
+                        : 'Category #$_categoryId',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
             ],
             onChanged: (value) => setState(() {
               _categoryId = value;
@@ -349,11 +398,11 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
             const SizedBox(height: 8),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: Text('Always categorize "$merchantLabel" like this'),
+              title: Text('Always sort "$merchantLabel" this way'),
               subtitle: Text(
                 _categoryId == null
                     ? 'Choose a category above to enable'
-                    : 'Saves a merchant rule for future SMS',
+                    : 'Saves a rule so future bank SMS are sorted automatically',
               ),
               value: _saveMerchantRule,
               onChanged: _categoryId == null
@@ -374,24 +423,31 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
               style: theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
             ),
           ],
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              if (_isEditing) ...[
-                TextButton(
-                  onPressed: _saving ? null : _confirmDelete,
-                  style: TextButton.styleFrom(foregroundColor: scheme.error),
-                  child: const Text('Delete'),
-                ),
-                const Spacer(),
-              ] else
-                const Spacer(),
-              FilledButton(
-                key: const Key('tx_save_button'),
-                onPressed: _saving ? null : _save,
-                child: Text(_saving ? 'Saving...' : 'Save'),
+                ],
               ),
-            ],
+            ),
+          ),
+          const Divider(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            child: Row(
+              children: [
+                if (_isEditing) ...[
+                  TextButton(
+                    onPressed: _saving ? null : _confirmDelete,
+                    style: TextButton.styleFrom(foregroundColor: scheme.error),
+                    child: const Text('Delete'),
+                  ),
+                  const Spacer(),
+                ] else
+                  const Spacer(),
+                FilledButton(
+                  key: const Key('tx_save_button'),
+                  onPressed: _saving ? null : _save,
+                  child: Text(_saving ? 'Saving...' : 'Save'),
+                ),
+              ],
+            ),
           ),
         ],
       ),

@@ -2,9 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/entity_badges.dart';
 import 'sms_builder_screen.dart';
 
-/// Lists built-in and user-created SMS parsing templates.
+/// Lists built-in and user-created bank SMS reading formats.
 class SmsFormatsScreen extends StatefulWidget {
   const SmsFormatsScreen({super.key, required this.appState});
 
@@ -90,8 +91,9 @@ class _SmsFormatsScreenState extends State<SmsFormatsScreen> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(SnackBar(content: Text('Delete failed: $e')));
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text('Delete failed: $e')));
     }
   }
 
@@ -114,12 +116,12 @@ class _SmsFormatsScreenState extends State<SmsFormatsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('SMS Formats'),
+        title: const Text('Bank SMS formats'),
         actions: [
           TextButton.icon(
             onPressed: _newFormat,
-            icon: const Icon(Icons.add_rounded, size: 18),
-            label: const Text('New Format'),
+            icon: const Icon(Icons.add_rounded, size: 20),
+            label: const Text('New format'),
           ),
         ],
       ),
@@ -138,53 +140,67 @@ class _SmsFormatsScreenState extends State<SmsFormatsScreen> {
               ),
             )
           : ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
               children: [
-                Text(
-                  'YOUR FORMATS',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    letterSpacing: 1.2,
-                    color: scheme.onSurfaceVariant,
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 8),
+                  child: Text(
+                    'Your formats',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 8),
                 if (userTemplates.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text(
-                      'No custom formats yet. Tap New Format or teach from Unparsed SMS.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(18),
+                      child: Text(
+                        'No custom formats yet. Tap New format or teach from Messages to review.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   )
                 else
-                  for (var i = 0; i < userTemplates.length; i++) ...[
-                    if (i > 0) const Divider(),
-                    _TemplateRow(
-                      template: userTemplates[i],
-                      onToggle: (v) => _toggle(userTemplates[i], v),
-                      onDelete: () => _confirmDelete(userTemplates[i]),
+                  Card(
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < userTemplates.length; i++) ...[
+                          if (i > 0) const Divider(indent: 72),
+                          _TemplateRow(
+                            template: userTemplates[i],
+                            onToggle: (v) => _toggle(userTemplates[i], v),
+                            onDelete: () => _confirmDelete(userTemplates[i]),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                const SizedBox(height: 24),
-                const Divider(),
-                const SizedBox(height: 16),
-                Text(
-                  'BUILT-IN',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    letterSpacing: 1.2,
-                    color: scheme.onSurfaceVariant,
+                  ),
+                const SizedBox(height: 22),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 8),
+                  child: Text(
+                    'Built-in formats',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 8),
-                for (var i = 0; i < builtinTemplates.length; i++) ...[
-                  if (i > 0) const Divider(),
-                  _TemplateRow(
-                    template: builtinTemplates[i],
-                    onToggle: (v) => _toggle(builtinTemplates[i], v),
+                Card(
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < builtinTemplates.length; i++) ...[
+                        if (i > 0) const Divider(indent: 72),
+                        _TemplateRow(
+                          template: builtinTemplates[i],
+                          onToggle: (v) => _toggle(builtinTemplates[i], v),
+                        ),
+                      ],
+                    ],
                   ),
-                ],
+                ),
               ],
             ),
     );
@@ -208,22 +224,35 @@ class _TemplateRow extends StatelessWidget {
     final scheme = theme.colorScheme;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
+          EntityBadge(
+            visual: resolveBankSenderBadge(
+              template.senderPattern,
+              fallbackColor: scheme.primary,
+            ),
+            size: 40,
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(template.name, style: theme.textTheme.titleMedium),
+                Text(
+                  template.name,
+                  style: theme.textTheme.titleMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 const SizedBox(height: 2),
                 Text(
                   '${template.senderPattern} · '
                   '${directionLabel(template.direction)}'
-                  '${template.regexOverride != null ? ' · regex' : ''}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
+                  '${template.regexOverride != null ? ' · custom pattern' : ''}',
+                  style: theme.textTheme.bodySmall,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),

@@ -6,7 +6,7 @@ import '../plan/plan_screen.dart';
 import '../rules/rules_screen.dart';
 import '../transactions/txns_screen.dart';
 
-/// Four-tab Editorial Material 3 shell (`Home`, `Txns`, `Plan`, `Rules`).
+/// Four-tab warm Material 3 shell (`Home`, `Activity`, `Plan`, `Settings`).
 class HomeShell extends StatefulWidget {
   const HomeShell({
     super.key,
@@ -139,17 +139,17 @@ class HomeShellState extends State<HomeShell> {
             NavigationDestination(
               icon: Icon(Icons.receipt_long_outlined),
               selectedIcon: Icon(Icons.receipt_long_rounded),
-              label: 'Txns',
+              label: 'Activity',
             ),
             NavigationDestination(
-              icon: Icon(Icons.track_changes_outlined),
-              selectedIcon: Icon(Icons.track_changes_rounded),
+              icon: Icon(Icons.pie_chart_outline_rounded),
+              selectedIcon: Icon(Icons.pie_chart_rounded),
               label: 'Plan',
             ),
             NavigationDestination(
-              icon: Icon(Icons.tune_outlined),
-              selectedIcon: Icon(Icons.tune_rounded),
-              label: 'Rules',
+              icon: Icon(Icons.settings_outlined),
+              selectedIcon: Icon(Icons.settings_rounded),
+              label: 'Settings',
             ),
           ],
         ),

@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/entity_badges.dart';
 import '../../theme/formatters.dart';
 import 'accounts_screen.dart';
 import 'appearance_screen.dart';
@@ -11,7 +13,7 @@ import 'auto_rules_screen.dart';
 import 'sms_builder_screen.dart';
 import 'sms_formats_screen.dart';
 
-/// Hub for Unparsed SMS, SMS Formats, Auto-Rules, Bank Accounts, and Appearance.
+/// Settings hub for bank SMS, auto-sorting, accounts, and appearance.
 class RulesScreen extends StatefulWidget {
   const RulesScreen({
     super.key,
@@ -116,8 +118,9 @@ class _RulesScreenState extends State<RulesScreen> {
   }
 
   Future<void> _pushAndRefresh(Widget screen) async {
-    await Navigator.of(context)
-        .push<void>(MaterialPageRoute(builder: (_) => screen));
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => screen));
     await _loadCounts();
   }
 
@@ -128,6 +131,7 @@ class _RulesScreenState extends State<RulesScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final semantic = AppSemanticColors.of(context);
 
     return ListenableBuilder(
       listenable: widget.appState,
@@ -139,15 +143,15 @@ class _RulesScreenState extends State<RulesScreen> {
             .length;
         final appearanceSummary =
             '${widget.appState.themeMode.label} · '
-            '${widget.appState.useDynamicColor ? 'Dynamic' : widget.appState.accentSeed.label}';
+            '${widget.appState.useDynamicColor ? 'Wallpaper' : widget.appState.accentSeed.label}';
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
           children: [
             Row(
               children: [
                 Expanded(
-                  child: Text('Rules', style: theme.textTheme.titleLarge),
+                  child: Text('Settings', style: theme.textTheme.headlineMedium),
                 ),
                 TextButton.icon(
                   onPressed: () async {
@@ -159,81 +163,143 @@ class _RulesScreenState extends State<RulesScreen> {
                       await _loadCounts();
                     }
                   },
-                  icon: const Icon(Icons.add_rounded, size: 18),
+                  icon: const Icon(Icons.add_rounded, size: 20),
                   label: const Text('Paste SMS'),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            const Divider(),
-            _RulesNavRow(
-              icon: Icons.sms_outlined,
-              title: 'Unparsed SMS',
-              subtitle: unparsedCount > 0
-                  ? 'Review & teach bank alerts'
-                  : 'Queue is clear',
-              trailingBadge: unparsedCount > 0 ? '$unparsedCount' : null,
-              highlightBadge: unparsedCount > 0,
-              onTap: _openUnparsed,
-            ),
-            const Divider(),
-            _RulesNavRow(
-              icon: Icons.pattern_rounded,
-              title: 'SMS Formats',
-              subtitle: 'Built-in & custom alert parsers',
-              trailingText: '$_templateCount',
-              onTap: () =>
-                  _pushAndRefresh(SmsFormatsScreen(appState: widget.appState)),
-            ),
-            const Divider(),
-            _RulesNavRow(
-              icon: Icons.rule_rounded,
-              title: 'Auto-Rules',
-              subtitle: 'Merchant categories, renames & labels',
-              trailingText: '$_ruleCount',
-              onTap: () =>
-                  _pushAndRefresh(AutoRulesScreen(appState: widget.appState)),
-            ),
-            const Divider(),
-            _RulesNavRow(
-              icon: Icons.account_balance_outlined,
-              title: 'Bank Accounts',
-              subtitle: 'Savings, current, cash & merges',
-              trailingText: '$activeAccountCount',
-              onTap: () =>
-                  _pushAndRefresh(AccountsScreen(appState: widget.appState)),
-            ),
-            const Divider(),
-            _RulesNavRow(
-              icon: Icons.block_outlined,
-              title: 'Ignored Senders',
-              subtitle: 'Blocked SMS senders you can restore',
-              trailingText: _ignoredSenderCount > 0
-                  ? '$_ignoredSenderCount'
-                  : null,
-              onTap: () => _pushAndRefresh(
-                _IgnoredSendersScreen(appState: widget.appState),
-              ),
-            ),
-            const Divider(),
-            _RulesNavRow(
-              icon: Icons.palette_outlined,
-              title: 'Appearance',
-              subtitle: 'Theme, accents & wallpaper colors',
-              trailingText: appearanceSummary,
-              onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => AppearanceScreen(appState: widget.appState),
+            const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 8),
+              child: Text(
+                'Bank SMS & sorting',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
                 ),
               ),
             ),
-            const Divider(),
-            const SizedBox(height: 20),
-            Text(
-              'Strictly on-device · encrypted local SQLite · no internet permission',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
+            Card(
+              child: Column(
+                children: [
+                  _SettingsNavRow(
+                    badge: BadgeVisual(
+                      icon: Icons.mark_chat_unread_rounded,
+                      color: unparsedCount > 0
+                          ? semantic.warning
+                          : scheme.primary,
+                    ),
+                    title: 'Messages to review',
+                    subtitle: unparsedCount > 0
+                        ? 'Teach new bank SMS alerts'
+                        : 'All caught up',
+                    trailingBadge: unparsedCount > 0 ? '$unparsedCount' : null,
+                    highlightBadge: unparsedCount > 0,
+                    onTap: _openUnparsed,
+                  ),
+                  const Divider(indent: 72),
+                  _SettingsNavRow(
+                    badge: BadgeVisual(
+                      icon: Icons.sms_rounded,
+                      color: scheme.primary,
+                    ),
+                    title: 'Bank SMS formats',
+                    subtitle: 'Built-in & custom message readers',
+                    trailingText: '$_templateCount',
+                    onTap: () => _pushAndRefresh(
+                      SmsFormatsScreen(appState: widget.appState),
+                    ),
+                  ),
+                  const Divider(indent: 72),
+                  _SettingsNavRow(
+                    badge: const BadgeVisual(
+                      icon: Icons.auto_awesome_rounded,
+                      color: Color(0xFF7D66F0),
+                    ),
+                    title: 'Auto-sort rules',
+                    subtitle: 'Categories, clean names & tags',
+                    trailingText: '$_ruleCount',
+                    onTap: () => _pushAndRefresh(
+                      AutoRulesScreen(appState: widget.appState),
+                    ),
+                  ),
+                  const Divider(indent: 72),
+                  _SettingsNavRow(
+                    badge: const BadgeVisual(
+                      icon: Icons.block_rounded,
+                      color: Color(0xFF6D675E),
+                    ),
+                    title: 'Blocked senders',
+                    subtitle: 'Ignored SMS senders you can restore',
+                    trailingText: _ignoredSenderCount > 0
+                        ? '$_ignoredSenderCount'
+                        : null,
+                    onTap: () => _pushAndRefresh(
+                      _IgnoredSendersScreen(appState: widget.appState),
+                    ),
+                  ),
+                ],
               ),
+            ),
+            const SizedBox(height: 22),
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 8),
+              child: Text(
+                'Accounts & look',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            Card(
+              child: Column(
+                children: [
+                  _SettingsNavRow(
+                    badge: BadgeVisual(
+                      icon: Icons.account_balance_rounded,
+                      color: semantic.positive,
+                    ),
+                    title: 'Bank accounts',
+                    subtitle: 'Savings, current, cash & merges',
+                    trailingText: '$activeAccountCount',
+                    onTap: () => _pushAndRefresh(
+                      AccountsScreen(appState: widget.appState),
+                    ),
+                  ),
+                  const Divider(indent: 72),
+                  _SettingsNavRow(
+                    badge: const BadgeVisual(
+                      icon: Icons.palette_rounded,
+                      color: Color(0xFFD9822B),
+                    ),
+                    title: 'Appearance',
+                    subtitle: 'Theme, accent color & wallpaper',
+                    trailingText: appearanceSummary,
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            AppearanceScreen(appState: widget.appState),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Icon(
+                  Icons.lock_outline_rounded,
+                  size: 16,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Private & offline · Your data stays encrypted on this device.',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              ],
             ),
           ],
         );
@@ -242,9 +308,9 @@ class _RulesScreenState extends State<RulesScreen> {
   }
 }
 
-class _RulesNavRow extends StatelessWidget {
-  const _RulesNavRow({
-    required this.icon,
+class _SettingsNavRow extends StatelessWidget {
+  const _SettingsNavRow({
+    required this.badge,
     required this.title,
     required this.subtitle,
     this.trailingText,
@@ -253,7 +319,7 @@ class _RulesNavRow extends StatelessWidget {
     required this.onTap,
   });
 
-  final IconData icon;
+  final BadgeVisual badge;
   final String title;
   final String subtitle;
   final String? trailingText;
@@ -265,36 +331,43 @@ class _RulesNavRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final semantic = AppSemanticColors.of(context);
 
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         child: Row(
           children: [
-            Icon(icon, size: 22, color: scheme.onSurfaceVariant),
+            EntityBadge(visual: badge, size: 42),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: theme.textTheme.titleMedium),
+                  Text(
+                    title,
+                    style: theme.textTheme.titleMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    style: theme.textTheme.bodySmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
             ),
+            const SizedBox(width: 8),
             if (trailingBadge != null)
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: highlightBadge
-                      ? scheme.primary.withValues(alpha: 0.16)
+                      ? semantic.warning.withValues(alpha: 0.18)
                       : scheme.surfaceContainerHigh,
                   borderRadius: BorderRadius.circular(999),
                 ),
@@ -302,20 +375,26 @@ class _RulesNavRow extends StatelessWidget {
                   trailingBadge!,
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: highlightBadge
-                        ? scheme.primary
+                        ? semantic.warning
                         : scheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               )
             else if (trailingText != null)
-              Text(
-                trailingText!,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 112),
+                child: Text(
+                  trailingText!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 4),
             Icon(
               Icons.chevron_right_rounded,
               size: 20,
@@ -380,7 +459,7 @@ class _UnparsedSmsScreenState extends State<_UnparsedSmsScreen> {
           title: Text('Ignore sender "${item.sender}"?'),
           content: Text(
             'Future SMS from "${item.sender}" will be skipped automatically. '
-            'You can restore this sender anytime in Rules → Ignored Senders.',
+            'You can restore this sender anytime in Settings → Blocked senders.',
           ),
           actions: [
             TextButton(
@@ -390,7 +469,7 @@ class _UnparsedSmsScreenState extends State<_UnparsedSmsScreen> {
             FilledButton(
               key: const Key('confirm_ignore_sender'),
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Ignore Sender'),
+              child: const Text('Block sender'),
             ),
           ],
         ),
@@ -406,8 +485,9 @@ class _UnparsedSmsScreenState extends State<_UnparsedSmsScreen> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(SnackBar(content: Text('Action failed: $e')));
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text('Action failed: $e')));
     }
   }
 
@@ -440,12 +520,12 @@ class _UnparsedSmsScreenState extends State<_UnparsedSmsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Unparsed SMS'),
+        title: const Text('Messages to review'),
         actions: [
           TextButton.icon(
             onPressed: _pasteSample,
-            icon: const Icon(Icons.add_rounded, size: 18),
-            label: const Text('Paste sample SMS'),
+            icon: const Icon(Icons.add_rounded, size: 20),
+            label: const Text('Paste SMS'),
           ),
         ],
       ),
@@ -471,12 +551,12 @@ class _UnparsedSmsScreenState extends State<_UnparsedSmsScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'No pending unparsed SMS.',
+                      'No messages waiting for review.',
                       style: theme.textTheme.titleMedium,
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Paste a sample bank SMS to teach a new format anytime.',
+                      'Paste a sample bank SMS anytime to teach a new format.',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: scheme.onSurfaceVariant,
@@ -487,73 +567,78 @@ class _UnparsedSmsScreenState extends State<_UnparsedSmsScreen> {
               ),
             )
           : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
               itemCount: _items.length,
-              separatorBuilder: (_, _) => const Divider(),
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
               itemBuilder: (context, index) {
                 final item = _items[index];
-                return InkWell(
-                  onTap: () => _teach(item),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                item.sender,
-                                style: theme.textTheme.titleMedium,
+                return Card(
+                  child: InkWell(
+                    onTap: () => _teach(item),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              EntityBadge(
+                                visual: resolveBankSenderBadge(
+                                  item.sender,
+                                  fallbackColor: scheme.primary,
+                                ),
+                                size: 40,
                               ),
-                            ),
-                            Text(
-                              formatRelativeTime(item.receivedAtMs),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  item.sender,
+                                  style: theme.textTheme.titleMedium,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          item.body,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onSurfaceVariant,
+                              Text(
+                                formatRelativeTime(item.receivedAtMs),
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            TextButton(
-                              key: Key('ignore_unparsed_${item.id}'),
-                              onPressed: () =>
-                                  _ignore(item, ignoreSender: false),
-                              child: const Text('Ignore'),
+                          const SizedBox(height: 10),
+                          Text(
+                            item.body,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
                             ),
-                            TextButton(
-                              key: Key('ignore_sender_${item.id}'),
-                              onPressed: () =>
-                                  _ignore(item, ignoreSender: true),
-                              child: const Text('Ignore Sender'),
-                            ),
-                            const Spacer(),
-                            Text(
-                              'Teach',
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                color: scheme.primary,
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 4,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            alignment: WrapAlignment.spaceBetween,
+                            children: [
+                              TextButton(
+                                key: Key('ignore_unparsed_${item.id}'),
+                                onPressed: () =>
+                                    _ignore(item, ignoreSender: false),
+                                child: const Text('Ignore'),
                               ),
-                            ),
-                            Icon(
-                              Icons.chevron_right_rounded,
-                              size: 18,
-                              color: scheme.primary,
-                            ),
-                          ],
-                        ),
-                      ],
+                              TextButton(
+                                key: Key('ignore_sender_${item.id}'),
+                                onPressed: () =>
+                                    _ignore(item, ignoreSender: true),
+                                child: const Text('Block sender'),
+                              ),
+                              FilledButton.tonalIcon(
+                                onPressed: () => _teach(item),
+                                icon: const Icon(Icons.auto_fix_high, size: 18),
+                                label: const Text('Teach'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -643,7 +728,7 @@ class _IgnoredSendersScreenState extends State<_IgnoredSendersScreen> {
     final scheme = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Ignored Senders')),
+      appBar: AppBar(title: const Text('Blocked senders')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
@@ -663,35 +748,47 @@ class _IgnoredSendersScreenState extends State<_IgnoredSendersScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Text(
-                  'No ignored senders.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
+                  'No blocked senders.',
+                  style: theme.textTheme.bodyLarge?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
               ),
             )
-          : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-              itemCount: _senders.length,
-              separatorBuilder: (_, _) => const Divider(),
-              itemBuilder: (context, index) {
-                final sender = _senders[index];
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 28),
+              children: [
+                Card(
+                  child: Column(
                     children: [
-                      Expanded(
-                        child: Text(sender, style: theme.textTheme.titleMedium),
-                      ),
-                      TextButton(
-                        key: Key('unignore_sender_$sender'),
-                        onPressed: () => _remove(sender),
-                        child: const Text('Un-ignore'),
-                      ),
+                      for (var i = 0; i < _senders.length; i++) ...[
+                        if (i > 0) const Divider(indent: 16),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _senders[i],
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                              ),
+                              TextButton(
+                                key: Key('unignore_sender_${_senders[i]}'),
+                                onPressed: () => _remove(_senders[i]),
+                                child: const Text('Restore'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
-                );
-              },
+                ),
+              ],
             ),
     );
   }

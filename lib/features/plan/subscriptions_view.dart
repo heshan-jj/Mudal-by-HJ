@@ -2,10 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/entity_badges.dart';
 import '../../theme/formatters.dart';
 import '../../theme/money_text.dart';
 
-/// Recurring subscriptions tracker with auto-detected candidates and in-app renewal cues.
+/// Recurring subscriptions tracker with merchant icon badges and friendly renewal cues.
 class SubscriptionsView extends StatefulWidget {
   const SubscriptionsView({super.key, required this.appState});
 
@@ -93,15 +94,16 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
         SnackBar(
           content: Text(
             count == 0
-                ? 'No new recurring payments detected'
-                : 'Detected $count recurring candidate${count == 1 ? '' : 's'}',
+                ? 'No new recurring payments found'
+                : 'Found $count recurring payment${count == 1 ? '' : 's'}',
           ),
         ),
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Detection failed: $e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Detection failed: $e')));
     } finally {
       if (mounted) setState(() => _refreshing = false);
     }
@@ -156,41 +158,59 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
           onRefresh: _load,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Monthly equivalent',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: scheme.onSurfaceVariant,
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Monthly total',
+                              style: theme.textTheme.bodySmall,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        MoneyText(
-                          monthlyTotalMinor,
-                          masked: masked,
-                          style: theme.textTheme.headlineMedium,
-                        ),
-                      ],
-                    ),
+                          IconButton(
+                            tooltip: 'Refresh detection',
+                            onPressed: _refreshing ? null : _refreshDetection,
+                            icon: const Icon(Icons.refresh_rounded),
+                          ),
+                        ],
+                      ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: MoneyText(
+                                monthlyTotalMinor,
+                                masked: masked,
+                                style: theme.textTheme.headlineMedium,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          FilledButton.tonalIcon(
+                            style: FilledButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
+                              ),
+                            ),
+                            onPressed: () => _openEditor(),
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            label: const Text('Add'),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                  IconButton(
-                    tooltip: 'Refresh detection',
-                    onPressed: _refreshing ? null : _refreshDetection,
-                    icon: const Icon(Icons.refresh_rounded),
-                  ),
-                  TextButton.icon(
-                    onPressed: () => _openEditor(),
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Add'),
-                  ),
-                ],
+                ),
               ),
               if (_loading)
                 const Padding(
@@ -204,15 +224,19 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
                 )
               else ...[
                 if (candidates.isNotEmpty) ...[
-                  const SizedBox(height: 20),
-                  const Divider(),
-                  const SizedBox(height: 14),
-                  Text('Auto-detected', style: theme.textTheme.titleMedium),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 22),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 10),
+                    child: Text(
+                      'Found automatically',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
                   for (var i = 0; i < candidates.length; i++) ...[
-                    if (i > 0) const Divider(),
-                    _CandidateRow(
+                    if (i > 0) const SizedBox(height: 10),
+                    _CandidateCard(
                       sub: candidates[i],
+                      categories: widget.appState.categories,
                       masked: masked,
                       onTrack: () => _setStatus(candidates[i].id, 'active'),
                       onDismiss: () =>
@@ -220,34 +244,45 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
                     ),
                   ],
                 ],
-                const SizedBox(height: 20),
-                const Divider(),
-                const SizedBox(height: 14),
-                Text('Tracked', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 6),
+                const SizedBox(height: 22),
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 10),
+                  child: Text('Tracked', style: theme.textTheme.titleMedium),
+                ),
                 if (tracked.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Text(
-                      'No tracked subscriptions yet.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(
+                        'No tracked subscriptions yet.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   )
                 else
-                  for (var i = 0; i < tracked.length; i++) ...[
-                    if (i > 0) const Divider(),
-                    _TrackedSubRow(
-                      sub: tracked[i],
-                      masked: masked,
-                      onTogglePause: () => _setStatus(
-                        tracked[i].id,
-                        tracked[i].status == 'paused' ? 'active' : 'paused',
-                      ),
-                      onEdit: () => _openEditor(tracked[i]),
+                  Card(
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < tracked.length; i++) ...[
+                          if (i > 0) const Divider(indent: 72),
+                          _TrackedSubRow(
+                            sub: tracked[i],
+                            categories: widget.appState.categories,
+                            masked: masked,
+                            onTogglePause: () => _setStatus(
+                              tracked[i].id,
+                              tracked[i].status == 'paused'
+                                  ? 'active'
+                                  : 'paused',
+                            ),
+                            onEdit: () => _openEditor(tracked[i]),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
+                  ),
               ],
             ],
           ),
@@ -257,15 +292,17 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
   }
 }
 
-class _CandidateRow extends StatelessWidget {
-  const _CandidateRow({
+class _CandidateCard extends StatelessWidget {
+  const _CandidateCard({
     required this.sub,
+    required this.categories,
     required this.masked,
     required this.onTrack,
     required this.onDismiss,
   });
 
   final SubscriptionDto sub;
+  final List<CategoryDto> categories;
   final bool masked;
   final VoidCallback onTrack;
   final VoidCallback onDismiss;
@@ -273,49 +310,67 @@ class _CandidateRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(sub.displayName, style: theme.textTheme.titleMedium),
-                    Text(
-                      _cadenceLabel(sub.cadence),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                SubscriptionBadge(sub: sub, categories: categories),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        sub.displayName,
+                        style: theme.textTheme.titleMedium,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                  ],
+                      Text(
+                        _cadenceLabel(sub.cadence),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
                 ),
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 150),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: MoneyText(
+                      sub.amountMinor,
+                      masked: masked,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  TextButton(onPressed: onDismiss, child: const Text('Dismiss')),
+                  FilledButton.tonal(
+                    onPressed: onTrack,
+                    child: const Text('Track'),
+                  ),
+                ],
               ),
-              MoneyText(
-                sub.amountMinor,
-                masked: masked,
-                style: theme.textTheme.titleMedium,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              TextButton(onPressed: onDismiss, child: const Text('Dismiss')),
-              const SizedBox(width: 8),
-              FilledButton.tonal(
-                onPressed: onTrack,
-                child: const Text('Track'),
-              ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -324,12 +379,14 @@ class _CandidateRow extends StatelessWidget {
 class _TrackedSubRow extends StatelessWidget {
   const _TrackedSubRow({
     required this.sub,
+    required this.categories,
     required this.masked,
     required this.onTogglePause,
     required this.onEdit,
   });
 
   final SubscriptionDto sub;
+  final List<CategoryDto> categories;
   final bool masked;
   final VoidCallback onTogglePause;
   final VoidCallback onEdit;
@@ -342,52 +399,83 @@ class _TrackedSubRow extends StatelessWidget {
     final renewalText = paused ? 'Paused' : _renewalLabel(sub.nextDueAtMs);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Column(
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  sub.displayName,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: paused ? scheme.onSurfaceVariant : scheme.onSurface,
+          Row(
+            children: [
+              Opacity(
+                opacity: paused ? 0.55 : 1.0,
+                child: SubscriptionBadge(sub: sub, categories: categories),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      sub.displayName,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: paused
+                            ? scheme.onSurfaceVariant
+                            : scheme.onSurface,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      renewalText == null
+                          ? _cadenceLabel(sub.cadence)
+                          : '${_cadenceLabel(sub.cadence)} · $renewalText',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: renewalText == 'Overdue'
+                            ? scheme.error
+                            : scheme.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: MoneyText(
+                    sub.amountMinor,
+                    masked: masked,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: paused
+                          ? scheme.onSurfaceVariant
+                          : scheme.onSurface,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  renewalText == null
-                      ? _cadenceLabel(sub.cadence)
-                      : '${_cadenceLabel(sub.cadence)} · $renewalText',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: renewalText == 'Overdue'
-                        ? scheme.error
-                        : scheme.onSurfaceVariant,
-                  ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              IconButton(
+                tooltip: paused ? 'Resume' : 'Pause',
+                icon: Icon(
+                  paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                  size: 20,
                 ),
-              ],
-            ),
-          ),
-          MoneyText(
-            sub.amountMinor,
-            masked: masked,
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: paused ? scheme.onSurfaceVariant : scheme.onSurface,
-            ),
-          ),
-          IconButton(
-            tooltip: paused ? 'Resume' : 'Pause',
-            icon: Icon(
-              paused ? Icons.play_arrow_outlined : Icons.pause_outlined,
-              size: 18,
-            ),
-            onPressed: onTogglePause,
-          ),
-          IconButton(
-            tooltip: 'Edit subscription',
-            icon: const Icon(Icons.edit_outlined, size: 18),
-            onPressed: onEdit,
+                onPressed: onTogglePause,
+              ),
+              IconButton(
+                tooltip: 'Edit subscription',
+                icon: const Icon(Icons.edit_outlined, size: 20),
+                onPressed: onEdit,
+              ),
+            ],
           ),
         ],
       ),
@@ -558,90 +646,131 @@ class _SubscriptionEditorSheetState extends State<_SubscriptionEditorSheet> {
       );
     }
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            widget.existing == null ? 'Add subscription' : 'Edit subscription',
-            style: theme.textTheme.titleLarge,
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _nameController,
-            decoration: const InputDecoration(labelText: 'Service / merchant'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _amountController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'Amount (LKR)',
-              prefixText: 'Rs. ',
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    widget.existing == null
+                        ? 'Add subscription'
+                        : 'Edit subscription',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _nameController,
+                    decoration: const InputDecoration(
+                      labelText: 'Service or merchant',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _amountController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Amount (LKR)',
+                      prefixText: 'Rs. ',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: _cadence,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Repeats'),
+                    items: const [
+                      DropdownMenuItem(value: 'weekly', child: Text('Weekly')),
+                      DropdownMenuItem(
+                        value: 'monthly',
+                        child: Text('Monthly'),
+                      ),
+                      DropdownMenuItem(
+                        value: 'quarterly',
+                        child: Text('Quarterly'),
+                      ),
+                      DropdownMenuItem(value: 'yearly', child: Text('Yearly')),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) setState(() => _cadence = v);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<int?>(
+                    initialValue: _accountId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Account (optional)',
+                    ),
+                    items: accountItems,
+                    onChanged: (v) => setState(() => _accountId = v),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<int?>(
+                    initialValue: _categoryId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Category (optional)',
+                    ),
+                    items: categoryItems,
+                    onChanged: (v) => setState(() => _categoryId = v),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _pickNextDue,
+                          icon: const Icon(
+                            Icons.calendar_today_outlined,
+                            size: 18,
+                          ),
+                          label: Text(
+                            _nextDue == null
+                                ? 'Next due date (optional)'
+                                : formatShortDate(
+                                    _nextDue!.millisecondsSinceEpoch,
+                                  ),
+                          ),
+                        ),
+                      ),
+                      if (_nextDue != null)
+                        IconButton(
+                          tooltip: 'Clear date',
+                          onPressed: () => setState(() => _nextDue = null),
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                        ),
+                    ],
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      _error!,
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            initialValue: _cadence,
-            decoration: const InputDecoration(labelText: 'Cadence'),
-            items: const [
-              DropdownMenuItem(value: 'weekly', child: Text('Weekly')),
-              DropdownMenuItem(value: 'monthly', child: Text('Monthly')),
-              DropdownMenuItem(value: 'quarterly', child: Text('Quarterly')),
-              DropdownMenuItem(value: 'yearly', child: Text('Yearly')),
-            ],
-            onChanged: (v) {
-              if (v != null) setState(() => _cadence = v);
-            },
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<int?>(
-            initialValue: _accountId,
-            decoration: const InputDecoration(labelText: 'Account (optional)'),
-            items: accountItems,
-            onChanged: (v) => setState(() => _accountId = v),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<int?>(
-            initialValue: _categoryId,
-            decoration: const InputDecoration(labelText: 'Category (optional)'),
-            items: categoryItems,
-            onChanged: (v) => setState(() => _categoryId = v),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _pickNextDue,
-                  icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                  label: Text(
-                    _nextDue == null
-                        ? 'Next due date (optional)'
-                        : formatShortDate(_nextDue!.millisecondsSinceEpoch),
-                  ),
-                ),
+          const Divider(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton(
+                onPressed: _saving ? null : _save,
+                child: Text(_saving ? 'Saving...' : 'Save'),
               ),
-              if (_nextDue != null)
-                IconButton(
-                  tooltip: 'Clear date',
-                  onPressed: () => setState(() => _nextDue = null),
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                ),
-            ],
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 10),
-            Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
-          ],
-          const SizedBox(height: 16),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton(
-              onPressed: _saving ? null : _save,
-              child: Text(_saving ? 'Saving...' : 'Save'),
             ),
           ),
         ],

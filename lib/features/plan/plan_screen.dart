@@ -5,9 +5,16 @@ import 'budgets_view.dart';
 import 'goals_view.dart';
 import 'subscriptions_view.dart';
 
-enum _PlanSection { budgets, goals, subscriptions }
+enum _PlanSection {
+  budgets('Budgets'),
+  goals('Goals'),
+  subscriptions('Subscriptions');
 
-/// Planning hub with segmented switching for Budgets, Goals, and Subscriptions.
+  const _PlanSection(this.label);
+  final String label;
+}
+
+/// Planning hub with warm pill switching for Budgets, Goals, and Subscriptions.
 class PlanScreen extends StatefulWidget {
   const PlanScreen({super.key, required this.appState});
 
@@ -23,44 +30,41 @@ class _PlanScreenState extends State<PlanScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Plan', style: theme.textTheme.titleLarge),
+              Text('Plan', style: theme.textTheme.headlineMedium),
               const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<_PlanSection>(
-                  segments: const [
-                    ButtonSegment(
-                      value: _PlanSection.budgets,
-                      label: Text('Budgets'),
-                    ),
-                    ButtonSegment(
-                      value: _PlanSection.goals,
-                      label: Text('Goals'),
-                    ),
-                    ButtonSegment(
-                      value: _PlanSection.subscriptions,
-                      label: Text('Subscriptions'),
-                    ),
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: theme.dividerColor),
+                ),
+                child: Row(
+                  children: [
+                    for (final tab in _PlanSection.values)
+                      Expanded(
+                        child: _PlanTabButton(
+                          label: tab.label,
+                          selected: _section == tab,
+                          onTap: () => setState(() => _section = tab),
+                        ),
+                      ),
                   ],
-                  selected: {_section},
-                  onSelectionChanged: (selection) {
-                    setState(() => _section = selection.first);
-                  },
                 ),
               ),
             ],
           ),
         ),
-        const Divider(),
         Expanded(
           child: switch (_section) {
             _PlanSection.budgets => BudgetsView(appState: widget.appState),
@@ -71,6 +75,60 @@ class _PlanScreenState extends State<PlanScreen> {
           },
         ),
       ],
+    );
+  }
+}
+
+class _PlanTabButton extends StatelessWidget {
+  const _PlanTabButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? scheme.surface : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            decoration: selected
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: theme.dividerColor),
+                  )
+                : null,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontSize: 14,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

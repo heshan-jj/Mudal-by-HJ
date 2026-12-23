@@ -3,8 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/entity_badges.dart';
 
-/// First-run setup screen covering offline SMS tracking and live appearance picks.
+/// First-run setup screen covering private on-device SMS tracking and live theme picks.
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key, required this.appState});
 
@@ -15,10 +16,31 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
+  late final TextEditingController _nameController;
   bool _scanning = false;
   bool? _permissionGranted;
   IngestReportDto? _lastReport;
   String? _scanError;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.appState.userName);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _finishOnboarding() async {
+    final entered = _nameController.text.trim();
+    if (entered.isNotEmpty) {
+      await widget.appState.setUserName(entered);
+    }
+    await widget.appState.completeOnboarding();
+  }
 
   Future<void> _requestAndScan() async {
     setState(() {
@@ -55,6 +77,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final semantic = AppSemanticColors.of(context);
 
     return ListenableBuilder(
       listenable: widget.appState,
@@ -63,151 +86,253 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         return Scaffold(
           body: SafeArea(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+              padding: const EdgeInsets.fromLTRB(20, 28, 20, 28),
               children: [
-                Text(
-                  'MONEYYYY',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    letterSpacing: 1.8,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.primary,
-                  ),
+                Row(
+                  children: [
+                    EntityBadge(
+                      visual: BadgeVisual(
+                        icon: Icons.account_balance_wallet_rounded,
+                        color: scheme.primary,
+                      ),
+                      size: 52,
+                    ),
+                    const SizedBox(width: 14),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'MUDAL',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            letterSpacing: 1.6,
+                            fontWeight: FontWeight.w700,
+                            color: scheme.primary,
+                          ),
+                        ),
+                        Text(
+                          'Private money tracker',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 20),
                 Text(
-                  'Your LKR ledger, strictly on-device.',
+                  'Track your spending, privately on your phone.',
                   style: theme.textTheme.headlineMedium,
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Text(
-                  'Parses bank SMS alerts locally inside an encrypted database. '
-                  'No internet permission, no cloud sync, and no account required.',
+                  'Reads your bank SMS alerts locally inside an encrypted '
+                  'on-device vault. No internet access, no cloud sync, and no '
+                  'sign-up.',
                   style: theme.textTheme.bodyLarge?.copyWith(
                     color: scheme.onSurfaceVariant,
-                    height: 1.45,
                   ),
                 ),
-                const SizedBox(height: 28),
-                const Divider(),
                 const SizedBox(height: 24),
-                Text('Appearance', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final mode in AppThemeMode.values)
-                      ChoiceChip(
-                        label: Text(mode.label),
-                        selected: state.themeMode == mode,
-                        onSelected: (_) => state.setThemeMode(mode),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 18),
-                Text('Accent', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final seed in AccentSeed.values)
-                      ChoiceChip(
-                        avatar: CircleAvatar(
-                          backgroundColor: seed.seedColor,
-                          radius: 8,
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'What should we call you?',
+                          style: theme.textTheme.titleMedium,
                         ),
-                        label: Text(seed.label),
-                        selected: state.accentSeed == seed,
-                        onSelected: (_) => state.setAccentSeed(seed),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Use wallpaper colors'),
-                  subtitle: const Text(
-                    'Follow Android dynamic color when available',
+                        const SizedBox(height: 4),
+                        Text(
+                          'Optional · used for your Home greeting only.',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          key: const Key('onboarding_name_field'),
+                          controller: _nameController,
+                          textCapitalization: TextCapitalization.words,
+                          textInputAction: TextInputAction.done,
+                          decoration: const InputDecoration(
+                            labelText: 'Your name (optional)',
+                            hintText: 'e.g. Heshan',
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  value: state.useDynamicColor,
-                  onChanged: state.setUseDynamicColor,
                 ),
                 const SizedBox(height: 16),
-                const Divider(),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Look & feel', style: theme.textTheme.titleMedium),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Pick a theme and accent you enjoy reading.',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 14),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final mode in AppThemeMode.values)
+                              ChoiceChip(
+                                label: Text(mode.label),
+                                selected: state.themeMode == mode,
+                                onSelected: (_) => state.setThemeMode(mode),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        Text('Accent color', style: theme.textTheme.titleSmall),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final seed in AccentSeed.values)
+                              ChoiceChip(
+                                avatar: CircleAvatar(
+                                  backgroundColor: seed.seedColor,
+                                  radius: 9,
+                                ),
+                                label: Text(seed.label),
+                                selected: state.accentSeed == seed,
+                                onSelected: (_) => state.setAccentSeed(seed),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        const Divider(),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Match phone wallpaper'),
+                          subtitle: const Text(
+                            'Use Android dynamic colors when available',
+                          ),
+                          value: state.useDynamicColor,
+                          onChanged: state.setUseDynamicColor,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            EntityBadge(
+                              visual: BadgeVisual(
+                                icon: Icons.sms_rounded,
+                                color: scheme.primary,
+                              ),
+                              size: 40,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'Automatic bank SMS',
+                                style: theme.textTheme.titleMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Allow SMS access to import past bank alerts and log '
+                          'new spending automatically. You can also skip and '
+                          'add transactions yourself.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: _scanning ? null : _requestAndScan,
+                            icon: _scanning
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.sms_outlined, size: 20),
+                            label: Text(
+                              _scanning
+                                  ? 'Scanning inbox...'
+                                  : 'Scan SMS inbox',
+                            ),
+                          ),
+                        ),
+                        if (_permissionGranted == false) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            'SMS access was skipped. You can still continue and '
+                            'add transactions manually.',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: scheme.error,
+                            ),
+                          ),
+                        ],
+                        if (_lastReport != null) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: semantic.positive.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              '${_lastReport!.parsed} parsed · '
+                              '${_lastReport!.queuedUnparsed} to review · '
+                              '${_lastReport!.ignored} ignored · '
+                              '${_lastReport!.duplicates} duplicates',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: semantic.positive,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (_scanError != null || state.lastError != null) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            _scanError ?? state.lastError!,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: scheme.error,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 24),
-                Text('SMS tracking', style: theme.textTheme.titleMedium),
-                const SizedBox(height: 8),
-                Text(
-                  'Allow READ_SMS and RECEIVE_SMS to import past bank alerts '
-                  'and capture new ones automatically. You can also skip and '
-                  'record entries manually.',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                    height: 1.45,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: _scanning ? null : _requestAndScan,
-                  icon: _scanning
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.sms_outlined, size: 18),
-                  label: Text(
-                    _scanning ? 'Scanning inbox...' : 'Scan SMS inbox',
-                  ),
-                ),
-                if (_permissionGranted == false) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    'SMS permission denied. You can still continue and add transactions manually.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.error,
-                    ),
-                  ),
-                ],
-                if (_lastReport != null) ...[
-                  const SizedBox(height: 12),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Text(
-                        '${_lastReport!.parsed} parsed · '
-                        '${_lastReport!.queuedUnparsed} unparsed · '
-                        '${_lastReport!.ignored} ignored · '
-                        '${_lastReport!.duplicates} duplicates',
-                        style: theme.textTheme.bodyMedium,
-                      ),
-                    ),
-                  ),
-                ],
-                if (_scanError != null || state.lastError != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    _scanError ?? state.lastError!,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.error,
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 28),
-                const Divider(),
-                const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
-                    onPressed: state.completeOnboarding,
+                    onPressed: _finishOnboarding,
                     child: const Text('Get started'),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 Center(
                   child: TextButton(
-                    onPressed: state.completeOnboarding,
+                    onPressed: _finishOnboarding,
                     child: const Text('Skip for now'),
                   ),
                 ),

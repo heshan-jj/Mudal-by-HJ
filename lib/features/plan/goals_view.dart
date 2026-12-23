@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/app_theme.dart';
+import '../../theme/entity_badges.dart';
 import '../../theme/formatters.dart';
 import '../../theme/money_text.dart';
 
-/// Savings goals list with progress, contributions, and CRUD sheets.
+/// Savings goals list with warm cards, goal icon badges, and easy contributions.
 class GoalsView extends StatefulWidget {
   const GoalsView({super.key, required this.appState});
 
@@ -132,8 +134,9 @@ class _GoalsViewState extends State<GoalsView> {
       await _load();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Could not delete goal: $e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not delete goal: $e')));
     }
   }
 
@@ -158,20 +161,23 @@ class _GoalsViewState extends State<GoalsView> {
           onRefresh: _load,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+            padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
             children: [
               Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      'Savings goals',
-                      style: theme.textTheme.titleMedium,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: Text(
+                        'Savings goals',
+                        style: theme.textTheme.titleMedium,
+                      ),
                     ),
                   ),
                   TextButton.icon(
                     onPressed: () => _openEditor(),
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Add Goal'),
+                    icon: const Icon(Icons.add_rounded, size: 20),
+                    label: const Text('Add goal'),
                   ),
                 ],
               ),
@@ -184,19 +190,21 @@ class _GoalsViewState extends State<GoalsView> {
               else if (_error != null)
                 Text(_error!, style: TextStyle(color: scheme.error))
               else if (_goals.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 24),
-                  child: Text(
-                    'No goals yet. Track an emergency fund or upcoming purchase.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Text(
+                      'No goals yet. Track an emergency fund or upcoming purchase.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 )
               else
                 for (var i = 0; i < _goals.length; i++) ...[
-                  if (i > 0) const Divider(),
-                  _GoalRow(
+                  if (i > 0) const SizedBox(height: 12),
+                  _GoalCard(
                     goal: _goals[i],
                     masked: masked,
                     linkedAccountName: _accountName(_goals[i].linkedAccountId),
@@ -213,8 +221,8 @@ class _GoalsViewState extends State<GoalsView> {
   }
 }
 
-class _GoalRow extends StatelessWidget {
-  const _GoalRow({
+class _GoalCard extends StatelessWidget {
+  const _GoalCard({
     required this.goal,
     required this.masked,
     this.linkedAccountName,
@@ -234,107 +242,130 @@ class _GoalRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final semantic = AppSemanticColors.of(context);
     final progress = (goal.percent / 100.0).clamp(0.0, 1.0);
-    final pctLabel = goal.isCompleted
-        ? 'Completed'
-        : '${goal.percent.round()}%';
+    final pctLabel = goal.isCompleted ? 'Done' : '${goal.percent.round()}%';
+    final accentColor = goal.isCompleted ? semantic.positive : scheme.primary;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(goal.name, style: theme.textTheme.titleMedium),
-                    if (linkedAccountName != null)
-                      Text(
-                        'Linked to $linkedAccountName',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              Text(
-                pctLabel,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: scheme.primary,
-                ),
-              ),
-              IconButton(
-                tooltip: 'Edit goal',
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                onPressed: onEdit,
-              ),
-              IconButton(
-                tooltip: 'Delete goal',
-                icon: const Icon(Icons.delete_outline, size: 18),
-                onPressed: onDelete,
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 6,
-              color: scheme.primary,
-              backgroundColor: scheme.surfaceContainerHigh,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              MoneyText(
-                goal.currentMinor,
-                masked: masked,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              Text(
-                ' of ',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              MoneyText(
-                goal.targetMinor,
-                masked: masked,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              if (goal.requiredMonthlyMinor != null)
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                GoalBadge(goal: goal, size: 42),
+                const SizedBox(width: 12),
                 Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        goal.name,
+                        style: theme.textTheme.titleMedium,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (linkedAccountName != null)
+                        Text(
+                          'Linked to $linkedAccountName',
+                          style: theme.textTheme.bodySmall,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accentColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                   child: Text(
-                    'Save ${formatLkr(goal.requiredMonthlyMinor!, masked: masked)} / mo',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
+                    pctLabel,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: accentColor,
                     ),
                   ),
-                )
-              else
-                const Spacer(),
-              TextButton(
-                onPressed: onContribute,
-                child: const Text('+ Contribute'),
+                ),
+                IconButton(
+                  tooltip: 'Edit goal',
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  onPressed: onEdit,
+                ),
+                IconButton(
+                  tooltip: 'Delete goal',
+                  icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                  onPressed: onDelete,
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 8,
+                color: accentColor,
+                backgroundColor: scheme.surfaceContainerHigh,
               ),
-            ],
-          ),
-        ],
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 4,
+              runSpacing: 2,
+              children: [
+                MoneyText(
+                  goal.currentMinor,
+                  masked: masked,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  ' of ',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                MoneyText(
+                  goal.targetMinor,
+                  masked: masked,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                if (goal.requiredMonthlyMinor != null)
+                  Expanded(
+                    child: Text(
+                      'Save ${formatLkr(goal.requiredMonthlyMinor!, masked: masked)} / mo',
+                      style: theme.textTheme.bodySmall,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  )
+                else
+                  const Spacer(),
+                const SizedBox(width: 8),
+                FilledButton.tonalIcon(
+                  onPressed: onContribute,
+                  icon: const Icon(Icons.add_rounded, size: 18),
+                  label: const Text('Add money'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -395,7 +426,7 @@ class _ContributeDialogState extends State<_ContributeDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text('Contribute to ${widget.goal.name}'),
+      title: Text('Add money to ${widget.goal.name}'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -408,7 +439,7 @@ class _ContributeDialogState extends State<_ContributeDialog> {
               prefixText: 'Rs. ',
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           TextField(
             controller: _noteController,
             decoration: const InputDecoration(labelText: 'Note (optional)'),
@@ -567,80 +598,107 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
       );
     }
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            widget.existing == null ? 'Add goal' : 'Edit goal',
-            style: theme.textTheme.titleLarge,
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _nameController,
-            decoration: const InputDecoration(labelText: 'Goal name'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _targetController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'Target (LKR)',
-              prefixText: 'Rs. ',
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _currentController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'Current saved (LKR)',
-              prefixText: 'Rs. ',
-            ),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<int?>(
-            initialValue: _linkedAccountId,
-            decoration: const InputDecoration(
-              labelText: 'Linked bank account (optional)',
-            ),
-            items: accountItems,
-            onChanged: (v) => setState(() => _linkedAccountId = v),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _pickTargetDate,
-                  icon: const Icon(Icons.calendar_today_outlined, size: 18),
-                  label: Text(
-                    _targetDate == null
-                        ? 'Target date (optional)'
-                        : formatShortDate(_targetDate!.millisecondsSinceEpoch),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    widget.existing == null ? 'Add goal' : 'Edit goal',
+                    style: theme.textTheme.titleLarge,
                   ),
-                ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _nameController,
+                    decoration: const InputDecoration(labelText: 'Goal name'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _targetController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Target amount (LKR)',
+                      prefixText: 'Rs. ',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _currentController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Saved so far (LKR)',
+                      prefixText: 'Rs. ',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<int?>(
+                    initialValue: _linkedAccountId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Linked account (optional)',
+                    ),
+                    items: accountItems,
+                    onChanged: (v) => setState(() => _linkedAccountId = v),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _pickTargetDate,
+                          icon: const Icon(
+                            Icons.calendar_today_outlined,
+                            size: 18,
+                          ),
+                          label: Text(
+                            _targetDate == null
+                                ? 'Target date (optional)'
+                                : formatShortDate(
+                                    _targetDate!.millisecondsSinceEpoch,
+                                  ),
+                          ),
+                        ),
+                      ),
+                      if (_targetDate != null)
+                        IconButton(
+                          tooltip: 'Clear date',
+                          onPressed: () => setState(() => _targetDate = null),
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                        ),
+                    ],
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      _error!,
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
+                  ],
+                ],
               ),
-              if (_targetDate != null)
-                IconButton(
-                  tooltip: 'Clear date',
-                  onPressed: () => setState(() => _targetDate = null),
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                ),
-            ],
+            ),
           ),
-          if (_error != null) ...[
-            const SizedBox(height: 10),
-            Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
-          ],
-          const SizedBox(height: 16),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton(
-              onPressed: _saving ? null : _save,
-              child: Text(_saving ? 'Saving...' : 'Save'),
+          const Divider(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton(
+                onPressed: _saving ? null : _save,
+                child: Text(_saving ? 'Saving...' : 'Save'),
+              ),
             ),
           ),
         ],

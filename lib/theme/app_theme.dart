@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Supported appearance modes. OLED uses near-black surfaces inside dark mode.
+/// Supported appearance modes. OLED uses true black canvas inside dark mode.
 enum AppThemeMode {
   system('System'),
   light('Light'),
@@ -21,13 +21,13 @@ enum AppThemeMode {
   }
 }
 
-/// Curated editorial signal accents.
+/// Curated warm-friendly signal accents.
 enum AccentSeed {
-  cobalt('Cobalt', Color(0xFF5EA0FF)),
-  emerald('Emerald', Color(0xFF2EA078)),
-  amber('Amber', Color(0xFFE08A2E)),
-  rose('Rose', Color(0xFFDF5B74)),
-  violet('Violet', Color(0xFF8B72FF));
+  cobalt('Cobalt', Color(0xFF4B8AF0)),
+  emerald('Emerald', Color(0xFF28966E)),
+  amber('Amber', Color(0xFFD9822B)),
+  rose('Rose', Color(0xFFD6546E)),
+  violet('Violet', Color(0xFF7D66F0));
 
   const AccentSeed(this.label, this.seedColor);
 
@@ -44,24 +44,88 @@ enum AccentSeed {
   }
 }
 
+/// Semantic colors that stay consistent across accents and dynamic wallpaper themes.
+@immutable
+class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
+  const AppSemanticColors({
+    required this.positive,
+    required this.warning,
+    required this.neutralBadge,
+  });
+
+  static const AppSemanticColors light = AppSemanticColors(
+    positive: Color(0xFF1E7E58),
+    warning: Color(0xFFC86D14),
+    neutralBadge: Color(0xFF526071),
+  );
+
+  static const AppSemanticColors dark = AppSemanticColors(
+    positive: Color(0xFF5CD6A3),
+    warning: Color(0xFFF4AE5B),
+    neutralBadge: Color(0xFF9AA7B8),
+  );
+
+  final Color positive;
+  final Color warning;
+  final Color neutralBadge;
+
+  static AppSemanticColors of(BuildContext context) {
+    final ext = Theme.of(context).extension<AppSemanticColors>();
+    if (ext != null) return ext;
+    return Theme.of(context).brightness == Brightness.dark ? dark : light;
+  }
+
+  @override
+  AppSemanticColors copyWith({
+    Color? positive,
+    Color? warning,
+    Color? neutralBadge,
+  }) {
+    return AppSemanticColors(
+      positive: positive ?? this.positive,
+      warning: warning ?? this.warning,
+      neutralBadge: neutralBadge ?? this.neutralBadge,
+    );
+  }
+
+  @override
+  AppSemanticColors lerp(covariant AppSemanticColors? other, double t) {
+    if (other == null) return this;
+    return AppSemanticColors(
+      positive: Color.lerp(positive, other.positive, t) ?? positive,
+      warning: Color.lerp(warning, other.warning, t) ?? warning,
+      neutralBadge: Color.lerp(neutralBadge, other.neutralBadge, t) ?? neutralBadge,
+    );
+  }
+}
+
 const String kAppFontFamily = 'GoogleSans';
 
-const Color _lightScaffold = Color(0xFFFAFAF8);
+// Warm alabaster Light surfaces
+const Color _lightScaffold = Color(0xFFF7F5F0);
 const Color _lightSurface = Color(0xFFFFFFFF);
-const Color _lightSurfaceHigh = Color(0xFFF3F3F0);
-const Color _lightDivider = Color(0xFFE4E4E7);
+const Color _lightSurfaceHigh = Color(0xFFEFECE5);
+const Color _lightDivider = Color(0xFFE6E0D6);
+const Color _lightOnSurface = Color(0xFF1A1816);
+const Color _lightOnSurfaceVariant = Color(0xFF5C564E);
 
-const Color _darkScaffold = Color(0xFF121316);
-const Color _darkSurface = Color(0xFF1A1C21);
-const Color _darkSurfaceHigh = Color(0xFF22252C);
-const Color _darkDivider = Color(0xFF282B33);
+// Warm charcoal Dark surfaces
+const Color _darkScaffold = Color(0xFF141311);
+const Color _darkSurface = Color(0xFF1E1C19);
+const Color _darkSurfaceHigh = Color(0xFF292622);
+const Color _darkDivider = Color(0xFF332F2A);
+const Color _darkOnSurface = Color(0xFFF5F2EC);
+const Color _darkOnSurfaceVariant = Color(0xFFB8B1A6);
 
-const Color _oledScaffold = Color(0xFF0A0A0B);
-const Color _oledSurface = Color(0xFF121215);
-const Color _oledSurfaceHigh = Color(0xFF19191E);
-const Color _oledDivider = Color(0xFF1E1E24);
+// True-black OLED surfaces with warm lifted cards
+const Color _oledScaffold = Color(0xFF000000);
+const Color _oledSurface = Color(0xFF11100E);
+const Color _oledSurfaceHigh = Color(0xFF1C1A17);
+const Color _oledDivider = Color(0xFF26231F);
+const Color _oledOnSurface = Color(0xFFF7F5F0);
+const Color _oledOnSurfaceVariant = Color(0xFFB8B1A6);
 
-/// Builds the Editorial Material 3 theme for the requested surface polarity.
+/// Builds the warm, high-contrast Material 3 theme for Light, Dark, and OLED modes.
 ThemeData buildAppTheme({
   required Brightness brightness,
   required bool oled,
@@ -91,6 +155,16 @@ ThemeData buildAppTheme({
     (true, false) => _darkDivider,
     (true, true) => _oledDivider,
   };
+  final onSurface = switch ((isDark, useOled)) {
+    (false, _) => _lightOnSurface,
+    (true, false) => _darkOnSurface,
+    (true, true) => _oledOnSurface,
+  };
+  final onSurfaceVariant = switch ((isDark, useOled)) {
+    (false, _) => _lightOnSurfaceVariant,
+    (true, false) => _darkOnSurfaceVariant,
+    (true, true) => _oledOnSurfaceVariant,
+  };
 
   final baseScheme =
       (dynamicScheme != null && dynamicScheme.brightness == brightness)
@@ -102,6 +176,8 @@ ThemeData buildAppTheme({
 
   final scheme = baseScheme.copyWith(
     surface: surface,
+    onSurface: onSurface,
+    onSurfaceVariant: onSurfaceVariant,
     surfaceContainerLowest: scaffold,
     surfaceContainerLow: surface,
     surfaceContainer: surface,
@@ -110,66 +186,119 @@ ThemeData buildAppTheme({
     outlineVariant: divider,
   );
 
+  final semantic = isDark ? AppSemanticColors.dark : AppSemanticColors.light;
+
   final typography = isDark
       ? Typography.material2021().white
       : Typography.material2021().black;
   final textTheme = typography
       .apply(
         fontFamily: kAppFontFamily,
-        bodyColor: scheme.onSurface,
-        displayColor: scheme.onSurface,
+        bodyColor: onSurface,
+        displayColor: onSurface,
       )
       .copyWith(
         displayLarge: typography.displayLarge?.copyWith(
           fontFamily: kAppFontFamily,
-          fontWeight: FontWeight.w600,
+          fontSize: 38,
+          fontWeight: FontWeight.w700,
           letterSpacing: -1.0,
-          color: scheme.onSurface,
+          height: 1.15,
+          color: onSurface,
         ),
         displayMedium: typography.displayMedium?.copyWith(
           fontFamily: kAppFontFamily,
-          fontWeight: FontWeight.w600,
-          letterSpacing: -0.6,
-          color: scheme.onSurface,
+          fontSize: 32,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.8,
+          height: 1.15,
+          color: onSurface,
         ),
         headlineMedium: typography.headlineMedium?.copyWith(
           fontFamily: kAppFontFamily,
-          fontWeight: FontWeight.w600,
+          fontSize: 24,
+          fontWeight: FontWeight.w700,
           letterSpacing: -0.4,
-          color: scheme.onSurface,
+          height: 1.2,
+          color: onSurface,
         ),
         titleLarge: typography.titleLarge?.copyWith(
           fontFamily: kAppFontFamily,
+          fontSize: 21,
           fontWeight: FontWeight.w600,
           letterSpacing: -0.2,
-          color: scheme.onSurface,
+          color: onSurface,
         ),
         titleMedium: typography.titleMedium?.copyWith(
           fontFamily: kAppFontFamily,
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          height: 1.3,
+          color: onSurface,
+        ),
+        titleSmall: typography.titleSmall?.copyWith(
+          fontFamily: kAppFontFamily,
+          fontSize: 14.5,
+          fontWeight: FontWeight.w600,
+          color: onSurface,
+        ),
+        bodyLarge: typography.bodyLarge?.copyWith(
+          fontFamily: kAppFontFamily,
+          fontSize: 15.5,
+          fontWeight: FontWeight.w400,
+          height: 1.45,
+          color: onSurface,
+        ),
+        bodyMedium: typography.bodyMedium?.copyWith(
+          fontFamily: kAppFontFamily,
+          fontSize: 14.5,
+          fontWeight: FontWeight.w400,
+          height: 1.4,
+          color: onSurface,
+        ),
+        bodySmall: typography.bodySmall?.copyWith(
+          fontFamily: kAppFontFamily,
+          fontSize: 13,
           fontWeight: FontWeight.w500,
-          color: scheme.onSurface,
+          height: 1.35,
+          color: onSurfaceVariant,
         ),
         labelLarge: typography.labelLarge?.copyWith(
           fontFamily: kAppFontFamily,
+          fontSize: 15,
           fontWeight: FontWeight.w600,
-          color: scheme.onSurface,
+          color: onSurface,
+        ),
+        labelMedium: typography.labelMedium?.copyWith(
+          fontFamily: kAppFontFamily,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: onSurface,
+        ),
+        labelSmall: typography.labelSmall?.copyWith(
+          fontFamily: kAppFontFamily,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.4,
+          color: onSurfaceVariant,
         ),
       );
 
-  final hairlineSide = BorderSide(color: divider, width: 1);
+  final softBorder = BorderSide(color: divider, width: 1);
 
   return ThemeData(
     useMaterial3: true,
     brightness: brightness,
     fontFamily: kAppFontFamily,
     colorScheme: scheme,
+    extensions: <ThemeExtension<dynamic>>[semantic],
     scaffoldBackgroundColor: scaffold,
     canvasColor: scaffold,
     textTheme: textTheme,
     primaryTextTheme: textTheme,
     appBarTheme: AppBarTheme(
       backgroundColor: scaffold,
-      foregroundColor: scheme.onSurface,
+      foregroundColor: onSurface,
       elevation: 0,
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
@@ -181,82 +310,134 @@ ThemeData buildAppTheme({
       elevation: 0,
       margin: EdgeInsets.zero,
       surfaceTintColor: Colors.transparent,
+      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: hairlineSide,
+        borderRadius: BorderRadius.circular(20),
+        side: softBorder,
       ),
     ),
     dividerTheme: DividerThemeData(color: divider, thickness: 1, space: 1),
     navigationBarTheme: NavigationBarThemeData(
+      height: 74,
       backgroundColor: surface,
       elevation: 0,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: scheme.primary.withValues(alpha: isDark ? 0.2 : 0.14),
+      indicatorColor: scheme.primary.withValues(alpha: isDark ? 0.24 : 0.15),
+      indicatorShape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return TextStyle(
           fontFamily: kAppFontFamily,
-          fontSize: 12,
-          fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-          color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
+          fontSize: 13,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          color: selected ? onSurface : onSurfaceVariant,
         );
       }),
       iconTheme: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return IconThemeData(
-          size: 22,
-          color: selected ? scheme.primary : scheme.onSurfaceVariant,
+          size: 24,
+          color: selected ? scheme.primary : onSurfaceVariant,
         );
       }),
     ),
     chipTheme: ChipThemeData(
       backgroundColor: surface,
-      selectedColor: scheme.primary.withValues(alpha: isDark ? 0.22 : 0.14),
-      side: hairlineSide,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-      labelStyle: textTheme.labelLarge?.copyWith(fontSize: 13),
+      selectedColor: scheme.primary.withValues(alpha: isDark ? 0.24 : 0.14),
+      side: softBorder,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      labelStyle: textTheme.labelMedium?.copyWith(fontSize: 13.5),
       checkmarkColor: scheme.primary,
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         elevation: 0,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        textStyle: textTheme.labelLarge?.copyWith(fontSize: 15),
+        minimumSize: const Size(0, 50),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        textStyle: textTheme.labelLarge,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        side: hairlineSide,
+        minimumSize: const Size(0, 50),
+        side: softBorder,
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        textStyle: textTheme.labelLarge,
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        textStyle: textTheme.labelLarge?.copyWith(fontSize: 15),
+        textStyle: textTheme.labelLarge?.copyWith(fontSize: 14.5),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        ),
+        side: WidgetStatePropertyAll(softBorder),
+        textStyle: WidgetStatePropertyAll(
+          textTheme.labelLarge?.copyWith(fontSize: 14),
+        ),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: surface,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      fillColor: surfaceHigh,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+      labelStyle: textTheme.bodyMedium?.copyWith(color: onSurfaceVariant),
+      hintStyle: textTheme.bodyMedium?.copyWith(color: onSurfaceVariant),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: hairlineSide,
+        borderRadius: BorderRadius.circular(14),
+        borderSide: softBorder,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: hairlineSide,
+        borderRadius: BorderRadius.circular(14),
+        borderSide: softBorder,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: scheme.primary, width: 1.5),
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: scheme.primary, width: 1.8),
       ),
     ),
-    listTileTheme: ListTileThemeData(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      iconColor: scheme.onSurfaceVariant,
-      titleTextStyle: textTheme.titleMedium,
-      subtitleTextStyle: textTheme.bodyMedium?.copyWith(
-        color: scheme.onSurfaceVariant,
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: surface,
+      surfaceTintColor: Colors.transparent,
+      dragHandleColor: divider,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    listTileTheme: ListTileThemeData(
+      minVerticalPadding: 10,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      iconColor: onSurfaceVariant,
+      titleTextStyle: textTheme.titleMedium,
+      subtitleTextStyle: textTheme.bodySmall,
     ),
   );
 }

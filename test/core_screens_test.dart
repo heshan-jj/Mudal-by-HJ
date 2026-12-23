@@ -10,6 +10,7 @@ import 'package:moneyyyy/features/transactions/txns_screen.dart';
 import 'package:moneyyyy/src/rust/api.dart';
 import 'package:moneyyyy/state/app_state.dart';
 import 'package:moneyyyy/theme/app_theme.dart';
+import 'package:moneyyyy/theme/entity_badges.dart';
 import 'package:moneyyyy/theme/formatters.dart';
 
 class _CoreFakeRepository implements MoneyRepository {
@@ -449,12 +450,18 @@ class _CoreFakeRepository implements MoneyRepository {
   Future<void> setSetting(String key, String valueJson) async {}
 }
 
-Widget _wrap(Widget child) {
+Widget _wrap(Widget child, {double textScale = 1.0}) {
   return MaterialApp(
     theme: buildAppTheme(
       brightness: Brightness.dark,
       oled: false,
       accent: AccentSeed.cobalt,
+    ),
+    builder: (context, appChild) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(
+        textScaler: TextScaler.linear(textScale),
+      ),
+      child: appChild!,
     ),
     home: Scaffold(body: child),
   );
@@ -492,17 +499,36 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('unparsed bank SMS'), findsNothing);
+    expect(find.textContaining('bank SMS to review'), findsNothing);
+    expect(find.textContaining('summary'), findsNothing);
+    expect(homeGreeting(8), 'Good morning');
+    expect(homeGreeting(14), 'Good afternoon');
+    expect(homeGreeting(20), 'Good evening');
+    expect(homeGreeting(9, firstName: 'Heshan Perera'), 'Good morning, Heshan');
+    expect(homeGreeting(20, firstName: '   '), 'Good evening');
+    expect(
+      find.text(homeGreeting(DateTime.now().hour)),
+      findsOneWidget,
+    );
+
+    await state.setUserName('Heshan Perera');
+    await tester.pumpAndSettle();
+    expect(
+      find.text(homeGreeting(DateTime.now().hour, firstName: 'Heshan')),
+      findsOneWidget,
+    );
     expect(
       find.textContaining('Spent Rs. 42,150.00 of Rs. 65,000.00 budget'),
       findsOneWidget,
     );
+    expect(find.byType(AccountBadge), findsNWidgets(2));
+    expect(find.byType(TransactionBadge), findsNWidgets(2));
 
     repo.homeSummary = _CoreFakeRepository._defaultSummary(pendingUnparsed: 2);
     await state.refreshAll();
     await tester.pumpAndSettle();
 
-    final banner = find.textContaining('2 unparsed bank SMS');
+    final banner = find.textContaining('2 bank SMS to review');
     expect(banner, findsOneWidget);
     await tester.tap(banner);
     expect(unparsedTapped, 1);
@@ -548,15 +574,16 @@ void main() {
 
     expect(find.text('Keells Super'), findsOneWidget);
     expect(find.text('Transfer to HNB'), findsOneWidget);
+    expect(find.byType(TransactionBadge), findsNWidgets(2));
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Expense'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Spent'));
     await tester.pumpAndSettle();
 
     expect(find.text('Keells Super'), findsOneWidget);
     expect(find.text('Transfer to HNB'), findsNothing);
     expect(repo.queriedFilters.last.direction, 'expense');
 
-    await tester.tap(find.text('Export CSV'));
+    await tester.tap(find.text('Export'));
     await tester.pumpAndSettle();
 
     expect(repo.exportedFilters.length, 1);
@@ -621,8 +648,8 @@ void main() {
       await tester.tap(find.text('Open Edit'));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.textContaining('Always categorize'));
-      await tester.tap(find.textContaining('Always categorize'));
+      await tester.ensureVisible(find.textContaining('Always sort'));
+      await tester.tap(find.textContaining('Always sort'));
       await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.byKey(const Key('tx_save_button')));
@@ -653,8 +680,9 @@ void main() {
       await tester.tap(find.text('Goals'));
       await tester.pumpAndSettle();
       expect(find.text('Emergency Fund'), findsOneWidget);
+      expect(find.byType(GoalBadge), findsOneWidget);
 
-      await tester.tap(find.text('+ Contribute'));
+      await tester.tap(find.text('Add money'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('goal_contrib_amount')),
@@ -670,9 +698,10 @@ void main() {
       // Switch to Subscriptions and track candidate
       await tester.tap(find.text('Subscriptions'));
       await tester.pumpAndSettle();
-      expect(find.text('Auto-detected'), findsOneWidget);
+      expect(find.text('Found automatically'), findsOneWidget);
       expect(find.text('Spotify'), findsOneWidget);
       expect(find.text('Netflix'), findsOneWidget);
+      expect(find.byType(SubscriptionBadge), findsNWidgets(2));
       expect(find.textContaining('Renews in 4 days'), findsOneWidget);
 
       await tester.tap(find.text('Track'));
@@ -985,10 +1014,148 @@ void main() {
       _wrap(TxnsScreen(key: UniqueKey(), appState: state)),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Export CSV'));
+    await tester.tap(find.text('Export'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Share'));
     await tester.pumpAndSettle();
     expect(find.textContaining('CSV share failed'), findsOneWidget);
   });
+
+  testWidgets(
+    'tx_editor_handles_missing_category_id_without_dropdown_assertion',
+    (tester) async {
+      const missingCatTx = LedgerRowDto(
+        id: 301,
+        accountId: 1,
+        accountName: 'ComBank Savings',
+        direction: 'expense',
+        amountMinor: 125000,
+        merchant: 'Old Merchant',
+        categoryId: 999,
+        categoryName: 'Legacy Category',
+        labels: [],
+        occurredAtMs: 1743465600000,
+        source: 'sms',
+        isExcluded: false,
+      );
+      final repo = _CoreFakeRepository(transactions: [missingCatTx]);
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      await tester.pumpWidget(
+        _wrap(
+          Builder(
+            builder: (context) => ElevatedButton(
+              onPressed: () => TxEditorSheet.show(
+                context,
+                appState: state,
+                existing: missingCatTx,
+              ),
+              child: const Text('Open Missing Cat'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open Missing Cat'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Legacy Category'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'home_and_activity_render_without_overflow_on_narrow_screen_and_large_text',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const longAccounts = <AccountDto>[
+        AccountDto(
+          id: 1,
+          bankKey: 'COMBANK',
+          name: 'Commercial Bank Primary Savings Account',
+          accountHint: '4821',
+          accountType: 'savings',
+          balanceMinor: 1250000000,
+          colorHex: '#2563EB',
+          isArchived: false,
+        ),
+        AccountDto(
+          id: 2,
+          bankKey: 'CASH',
+          name: 'Cash',
+          accountType: 'cash',
+          balanceMinor: 15000000,
+          isArchived: false,
+        ),
+      ];
+      final longTxns = <LedgerRowDto>[
+        LedgerRowDto(
+          id: 500,
+          accountId: 1,
+          accountName: 'Commercial Bank Primary Savings Account',
+          direction: 'expense',
+          amountMinor: 125000050,
+          merchant: 'Very Long Colombo Supermarket & Cafe Branch 03',
+          categoryId: 10,
+          categoryName: 'Groceries',
+          labels: const [],
+          occurredAtMs: DateTime.now()
+              .subtract(const Duration(hours: 1))
+              .millisecondsSinceEpoch,
+          source: 'sms',
+          isExcluded: false,
+        ),
+        LedgerRowDto(
+          id: 501,
+          accountId: 2,
+          accountName: 'Cash',
+          direction: 'expense',
+          amountMinor: 15000000,
+          merchant: 'KFC',
+          categoryId: 11,
+          categoryName: 'Dining',
+          labels: const [],
+          occurredAtMs: DateTime.now()
+              .subtract(const Duration(hours: 2))
+              .millisecondsSinceEpoch,
+          source: 'sms',
+          isExcluded: false,
+        ),
+      ];
+      final repo = _CoreFakeRepository(
+        accounts: longAccounts,
+        transactions: longTxns,
+        homeSummary: HomeSummaryDto(
+          netBalanceMinor: 1265000000,
+          monthSpentMinor: 140000050,
+          monthIncomeMinor: 185000000,
+          monthBudgetLimitMinor: 200000000,
+          pendingUnparsedCount: 2,
+          accounts: longAccounts,
+          recentTransactions: longTxns,
+        ),
+      );
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      await tester.pumpWidget(_wrap(HomeScreen(appState: state), textScale: 1.3));
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(_wrap(TxnsScreen(appState: state), textScale: 1.3));
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(_wrap(PlanScreen(appState: state), textScale: 1.3));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Goals'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Subscriptions'));
+      await tester.pumpAndSettle();
+    },
+  );
 }

@@ -2,15 +2,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../src/rust/api.dart';
 import '../../state/app_state.dart';
+import '../../theme/entity_badges.dart';
 import '../../theme/formatters.dart';
 import '../../theme/money_text.dart';
 
 const List<String> _accountPaletteHex = [
-  '#5EA0FF',
-  '#2EA078',
-  '#E08A2E',
-  '#DF5B74',
-  '#8B72FF',
+  '#4B8AF0',
+  '#28966E',
+  '#D9822B',
+  '#D6546E',
+  '#7D66F0',
   '#64748B',
 ];
 
@@ -103,6 +104,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
               DropdownButtonFormField<int>(
                 key: const Key('merge_target_dropdown'),
                 initialValue: selectedTargetId,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Target account'),
                 items: [
                   for (final target in targets)
@@ -141,12 +143,14 @@ class _AccountsScreenState extends State<AccountsScreen> {
       await widget.appState.refreshAll();
       await _load();
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(SnackBar(content: Text('Merged "${source.name}"')));
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text('Merged "${source.name}"')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(SnackBar(content: Text('Merge failed: $e')));
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text('Merge failed: $e')));
     }
   }
 
@@ -159,11 +163,11 @@ class _AccountsScreenState extends State<AccountsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Bank Accounts'),
+        title: const Text('Bank accounts'),
         actions: [
           TextButton.icon(
             onPressed: () => _openEditor(),
-            icon: const Icon(Icons.add_rounded, size: 18),
+            icon: const Icon(Icons.add_rounded, size: 20),
             label: const Text('Add'),
           ),
         ],
@@ -183,50 +187,63 @@ class _AccountsScreenState extends State<AccountsScreen> {
               ),
             )
           : ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+              padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
               children: [
                 if (active.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24),
-                    child: Text(
-                      'No bank or cash accounts yet.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(
+                        'No bank or cash accounts yet.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   )
                 else
-                  for (var i = 0; i < active.length; i++) ...[
-                    if (i > 0) const Divider(),
-                    _AccountRow(
-                      account: active[i],
-                      canMerge: active.length >= 2,
-                      onTap: () => _openEditor(active[i]),
-                      onMerge: () => _openMerge(active[i]),
-                    ),
-                  ],
-                if (archived.isNotEmpty) ...[
-                  const SizedBox(height: 24),
-                  const Divider(),
-                  const SizedBox(height: 16),
-                  Text(
-                    'ARCHIVED',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      letterSpacing: 1.2,
-                      color: scheme.onSurfaceVariant,
+                  Card(
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < active.length; i++) ...[
+                          if (i > 0) const Divider(indent: 72),
+                          _AccountRow(
+                            account: active[i],
+                            canMerge: active.length >= 2,
+                            onTap: () => _openEditor(active[i]),
+                            onMerge: () => _openMerge(active[i]),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  for (var i = 0; i < archived.length; i++) ...[
-                    if (i > 0) const Divider(),
-                    _AccountRow(
-                      account: archived[i],
-                      canMerge: false,
-                      onTap: archived[i].mergedIntoId != null
-                          ? null
-                          : () => _openEditor(archived[i]),
+                if (archived.isNotEmpty) ...[
+                  const SizedBox(height: 22),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 8),
+                    child: Text(
+                      'Archived',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
                     ),
-                  ],
+                  ),
+                  Card(
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < archived.length; i++) ...[
+                          if (i > 0) const Divider(indent: 72),
+                          _AccountRow(
+                            account: archived[i],
+                            canMerge: false,
+                            onTap: archived[i].mergedIntoId != null
+                                ? null
+                                : () => _openEditor(archived[i]),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ],
               ],
             ),
@@ -257,16 +274,12 @@ class _AccountRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         child: Row(
           children: [
-            Container(
-              width: 10,
-              height: 10,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: parseHexColor(account.colorHex, scheme.primary),
-              ),
+            Opacity(
+              opacity: account.isArchived ? 0.55 : 1.0,
+              child: AccountBadge(account: account),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -279,6 +292,8 @@ class _AccountRow extends StatelessWidget {
                         child: Text(
                           account.name,
                           style: theme.textTheme.titleMedium,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       if (isMerged) ...[
@@ -305,25 +320,33 @@ class _AccountRow extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     '${_accountTypeLabel(account.accountType)}'
-                    '${hint != null && hint.isNotEmpty ? ' · ••$hint' : ''}'
-                    ' · ${account.bankKey}',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    '${hint != null && hint.isNotEmpty ? ' · ••$hint' : ''}',
+                    style: theme.textTheme.bodySmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
             ),
-            MoneyText(account.balanceMinor, style: theme.textTheme.titleMedium),
-            if (canMerge && onMerge != null) ...[
-              const SizedBox(width: 4),
+            const SizedBox(width: 8),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: canMerge ? 115 : 150),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: MoneyText(
+                  account.balanceMinor,
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+            ),
+            if (canMerge && onMerge != null)
               IconButton(
                 key: Key('merge_account_${account.id}'),
                 tooltip: 'Merge account',
                 icon: const Icon(Icons.merge_type_rounded, size: 20),
                 onPressed: onMerge,
               ),
-            ],
           ],
         ),
       ),
@@ -428,105 +451,130 @@ class _AccountEditorSheetState extends State<_AccountEditorSheet> {
     final scheme = theme.colorScheme;
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + bottomInset),
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            widget.existing == null ? 'Add account' : 'Edit account',
-            style: theme.textTheme.titleLarge,
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _nameController,
-            decoration: const InputDecoration(labelText: 'Account name'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _bankKeyController,
-            textCapitalization: TextCapitalization.characters,
-            decoration: const InputDecoration(
-              labelText: 'Bank key',
-              hintText: 'e.g. COMBANK, HNB, CASH',
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _hintController,
-            decoration: const InputDecoration(
-              labelText: 'Account digits hint (optional)',
-              hintText: 'e.g. 4821',
-            ),
-          ),
-          const SizedBox(height: 12),
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'savings', label: Text('Savings')),
-              ButtonSegment(value: 'current', label: Text('Current')),
-              ButtonSegment(value: 'cash', label: Text('Cash')),
-            ],
-            selected: {_accountType},
-            onSelectionChanged: (selection) =>
-                setState(() => _accountType = selection.first),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _balanceController,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'Balance (LKR)',
-              prefixText: 'Rs. ',
-            ),
-          ),
-          const SizedBox(height: 14),
-          Wrap(
-            spacing: 10,
-            children: [
-              for (final hex in _accountPaletteHex)
-                InkWell(
-                  borderRadius: BorderRadius.circular(999),
-                  onTap: () => setState(() => _colorHex = hex),
-                  child: Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: parseHexColor(hex, scheme.primary),
-                      border: Border.all(
-                        color: _colorHex == hex
-                            ? scheme.onSurface
-                            : Colors.transparent,
-                        width: 2,
-                      ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    widget.existing == null ? 'Add account' : 'Edit account',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _nameController,
+                    decoration: const InputDecoration(
+                      labelText: 'Account name',
                     ),
                   ),
-                ),
-            ],
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _bankKeyController,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: const InputDecoration(
+                      labelText: 'Bank name',
+                      hintText: 'e.g. COMBANK, HNB, SAMPATH, CASH',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _hintController,
+                    decoration: const InputDecoration(
+                      labelText: 'Last 4 digits (optional)',
+                      hintText: 'e.g. 4821',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 'savings', label: Text('Savings')),
+                      ButtonSegment(value: 'current', label: Text('Current')),
+                      ButtonSegment(value: 'cash', label: Text('Cash')),
+                    ],
+                    selected: {_accountType},
+                    onSelectionChanged: (selection) =>
+                        setState(() => _accountType = selection.first),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _balanceController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Balance (LKR)',
+                      prefixText: 'Rs. ',
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: [
+                      for (final hex in _accountPaletteHex)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () => setState(() => _colorHex = hex),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: parseHexColor(hex, scheme.primary),
+                                border: Border.all(
+                                  color: _colorHex == hex
+                                      ? scheme.onSurface
+                                      : Colors.transparent,
+                                  width: 2.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (widget.existing != null) ...[
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Archived'),
+                      value: _isArchived,
+                      onChanged: (v) => setState(() => _isArchived = v),
+                    ),
+                  ],
+                  if (_error != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _error!,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: scheme.error,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
-          if (widget.existing != null) ...[
-            const SizedBox(height: 8),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Archived'),
-              value: _isArchived,
-              onChanged: (v) => setState(() => _isArchived = v),
-            ),
-          ],
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _error!,
-              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
-            ),
-          ],
-          const SizedBox(height: 16),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton(
-              onPressed: _saving ? null : _save,
-              child: Text(_saving ? 'Saving...' : 'Save'),
+          const Divider(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton(
+                onPressed: _saving ? null : _save,
+                child: Text(_saving ? 'Saving...' : 'Save'),
+              ),
             ),
           ),
         ],
