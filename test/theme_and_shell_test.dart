@@ -218,6 +218,35 @@ class FakeMoneyRepository implements MoneyRepository {
   Future<void> setSetting(String key, String valueJson) async {
     settings[key] = valueJson;
   }
+
+  @override
+  Future<IngestReportDto?> drainQueuedSms() async => null;
+
+  @override
+  Future<bool> hasNotificationPermission() async => false;
+
+  @override
+  Future<bool> requestNotificationPermission() async => false;
+
+  @override
+  Future<void> openNotificationSettings() async {}
+
+  @override
+  Future<String?> consumePendingTab() async => null;
+
+  @override
+  void setPlatformEventHandlers({
+    VoidCallback? onTransactionsIngested,
+    ValueChanged<String>? onOpenTabRequested,
+  }) {}
+
+  @override
+  Future<WidgetSnapshotDto> getWidgetSnapshot(int nowMs) async =>
+      const WidgetSnapshotDto(
+        todaySpentMinor: 0,
+        todayDateSlst: '2026-12-24',
+        goals: [],
+      );
 }
 
 void main() {
@@ -721,111 +750,6 @@ void main() {
   });
 
   group('Android home-screen widget snapshot helpers', () {
-    test('slstDayBounds rolls over at UTC+05:30 midnight', () {
-      // 2026-12-23 18:35 UTC == 2026-12-24 00:05 SLST.
-      final utcAfterSlstMidnight = DateTime.utc(2026, 12, 23, 18, 35);
-      final bounds = slstDayBounds(utcAfterSlstMidnight);
-      expect(bounds.slstDate, '2026-12-24');
-      expect(
-        bounds.startMs,
-        DateTime.utc(2026, 12, 23, 18, 30).millisecondsSinceEpoch,
-      );
-      expect(
-        bounds.endMs,
-        DateTime.utc(2026, 12, 24, 18, 29, 59, 999).millisecondsSinceEpoch,
-      );
-    });
-
-    test('buildWidgetSnapshotPayload sums expenses and picks top 3 goals', () {
-      final payload = buildWidgetSnapshotPayload(
-        slstDate: '2026-12-24',
-        expenses: const [
-          LedgerRowDto(
-            id: 1,
-            accountId: 1,
-            accountName: 'Sampath',
-            direction: 'expense',
-            amountMinor: 120000,
-            merchant: 'Keells',
-            categoryName: 'Groceries',
-            labels: [],
-            occurredAtMs: 1000,
-            source: 'sms',
-            isExcluded: false,
-          ),
-          LedgerRowDto(
-            id: 2,
-            accountId: 1,
-            accountName: 'Sampath',
-            direction: 'expense',
-            amountMinor: 50000,
-            merchant: 'Excluded',
-            categoryName: 'Other',
-            labels: [],
-            occurredAtMs: 2000,
-            source: 'manual',
-            isExcluded: true,
-          ),
-          LedgerRowDto(
-            id: 3,
-            accountId: 1,
-            accountName: 'Sampath',
-            direction: 'income',
-            amountMinor: 90000,
-            merchant: 'Refund',
-            categoryName: 'Income',
-            labels: [],
-            occurredAtMs: 3000,
-            source: 'manual',
-            isExcluded: false,
-          ),
-        ],
-        goals: const [
-          GoalProgressDto(
-            goalId: 1,
-            name: 'Done Goal',
-            targetMinor: 100000,
-            currentMinor: 100000,
-            percent: 100,
-            isCompleted: true,
-          ),
-          GoalProgressDto(
-            goalId: 2,
-            name: 'Laptop',
-            targetMinor: 25000000,
-            currentMinor: 8000000,
-            percent: 32,
-            isCompleted: false,
-          ),
-          GoalProgressDto(
-            goalId: 3,
-            name: 'Emergency',
-            targetMinor: 10000000,
-            currentMinor: 6500000,
-            percent: 65,
-            isCompleted: false,
-          ),
-          GoalProgressDto(
-            goalId: 4,
-            name: 'Trip',
-            targetMinor: 5000000,
-            currentMinor: 1000000,
-            percent: 20,
-            isCompleted: false,
-          ),
-        ],
-      );
-
-      expect(payload.todaySpentMinor, 120000);
-      expect(payload.todayDateSlst, '2026-12-24');
-      expect(payload.goals.length, 3);
-      expect(payload.goals.map((g) => g['name']), [
-        'Emergency',
-        'Laptop',
-        'Trip',
-      ]);
-    });
-
     test('AndroidBridge.updateWidgetSnapshot invokes platform channel', () async {
       MethodCall? recorded;
       const channel = MethodChannel('com.heshanj.moneyyyy/test_widget_bridge');

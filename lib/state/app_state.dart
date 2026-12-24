@@ -14,6 +14,16 @@ abstract class MoneyRepository {
   Future<List<api.RawSmsDto>> readInboxSms({int sinceMs = 0});
   Future<List<api.RawSmsDto>> peekQueuedSms();
   Future<void> ackQueuedSms(int count);
+  Future<api.IngestReportDto?> drainQueuedSms();
+  Future<bool> hasNotificationPermission();
+  Future<bool> requestNotificationPermission();
+  Future<void> openNotificationSettings();
+  Future<String?> consumePendingTab();
+  void setPlatformEventHandlers({
+    VoidCallback? onTransactionsIngested,
+    ValueChanged<String>? onOpenTabRequested,
+  });
+  Future<api.WidgetSnapshotDto> getWidgetSnapshot(int nowMs);
   Future<bool> saveCsvWithPicker(String filename, String content);
   Future<bool> shareCsv(String filename, String content);
 
@@ -107,6 +117,45 @@ class RustMoneyRepository implements MoneyRepository {
 
   @override
   Future<void> ackQueuedSms(int count) => _bridge.ackQueuedSms(count);
+
+  @override
+  Future<api.IngestReportDto?> drainQueuedSms() async {
+    final map = await _bridge.drainQueuedSms();
+    if (map == null) return null;
+    return api.IngestReportDto(
+      parsed: map['parsed'] ?? 0,
+      queuedUnparsed: map['queuedUnparsed'] ?? 0,
+      ignored: map['ignored'] ?? 0,
+      duplicates: map['duplicates'] ?? 0,
+    );
+  }
+
+  @override
+  Future<bool> hasNotificationPermission() =>
+      _bridge.hasNotificationPermission();
+
+  @override
+  Future<bool> requestNotificationPermission() =>
+      _bridge.requestNotificationPermission();
+
+  @override
+  Future<void> openNotificationSettings() => _bridge.openNotificationSettings();
+
+  @override
+  Future<String?> consumePendingTab() => _bridge.consumePendingTab();
+
+  @override
+  void setPlatformEventHandlers({
+    VoidCallback? onTransactionsIngested,
+    ValueChanged<String>? onOpenTabRequested,
+  }) => _bridge.setEventHandlers(
+    onTransactionsIngested: onTransactionsIngested,
+    onOpenTabRequested: onOpenTabRequested,
+  );
+
+  @override
+  Future<api.WidgetSnapshotDto> getWidgetSnapshot(int nowMs) =>
+      api.getWidgetSnapshot(nowMs: nowMs);
 
   static List<api.RawSmsDto> _mapRawSms(List<Map<String, dynamic>> rows) {
     final result = <api.RawSmsDto>[];
@@ -313,6 +362,7 @@ class AppState extends ChangeNotifier {
   static const String _keyAccentSeed = 'accent_seed';
   static const String _keyUseDynamicColor = 'use_dynamic_color';
   static const String _keyOnboardingDone = 'onboarding_done';
+  static const String _keyNotificationsEnabled = 'notifications_enabled';
   static const String _keyUserName = 'user_name';
 
   final MoneyRepository repository;
@@ -321,6 +371,9 @@ class AppState extends ChangeNotifier {
   AccentSeed _accentSeed = AccentSeed.cobalt;
   bool _useDynamicColor = false;
   bool _onboardingDone = false;
+  bool _notificationsEnabled = false;
+  bool _hasNotificationPermission = false;
+  bool _pendingEnableNotifications = false;
   String _userName = '';
   bool _balanceMasked = false;
   api.HomeSummaryDto? _homeSummary;
@@ -330,11 +383,16 @@ class AppState extends ChangeNotifier {
   String? _lastError;
   bool _disposed = false;
   Future<api.IngestReportDto?>? _inFlightIngest;
+  final List<ValueChanged<String>> _tabRequestListeners = [];
 
   AppThemeMode get themeMode => _themeMode;
   AccentSeed get accentSeed => _accentSeed;
   bool get useDynamicColor => _useDynamicColor;
   bool get onboardingDone => _onboardingDone;
+  bool get notificationsEnabled => _notificationsEnabled;
+  bool get hasNotificationPermission => _hasNotificationPermission;
+  bool get effectiveNotificationsEnabled =>
+      _notificationsEnabled && _hasNotificationPermission;
   String get userName => _userName;
   String? get firstName {
     final trimmed = _userName.trim();
@@ -374,12 +432,30 @@ class AppState extends ChangeNotifier {
             if (decoded is bool) {
               _onboardingDone = decoded;
             }
+          case _keyNotificationsEnabled:
+            if (decoded is bool) {
+              _notificationsEnabled = decoded;
+            }
           case _keyUserName:
             if (decoded is String) {
               _userName = decoded.trim();
             }
         }
       }
+      _hasNotificationPermission = await repository.hasNotificationPermission();
+      repository.setPlatformEventHandlers(
+        onTransactionsIngested: () {
+          if (!_disposed && _onboardingDone) {
+            unawaited(refreshAll());
+          }
+        },
+        onOpenTabRequested: (tab) {
+          if (_disposed) return;
+          for (final listener in List<ValueChanged<String>>.of(_tabRequestListeners)) {
+            listener(tab);
+          }
+        },
+      );
       await _loadData();
     } catch (e) {
       _lastError = e.toString();
@@ -422,29 +498,23 @@ class AppState extends ChangeNotifier {
     if (repo is! RustMoneyRepository) return;
     try {
       final refNow = now ?? DateTime.now();
-      final bounds = slstDayBounds(refNow);
-      final results = await Future.wait<dynamic>([
-        repo.queryTransactions(
-          api.LedgerFilterDto(
-            direction: 'expense',
-            fromMs: bounds.startMs,
-            toMs: bounds.endMs,
-            uncategorizedOnly: false,
-          ),
-        ),
-        repo.listGoals(refNow.millisecondsSinceEpoch),
-      ]);
-      final expenses = results[0] as List<api.LedgerRowDto>;
-      final goals = results[1] as List<api.GoalProgressDto>;
-      final payload = buildWidgetSnapshotPayload(
-        expenses: expenses,
-        goals: goals,
-        slstDate: bounds.slstDate,
+      final snapshot = await repo.getWidgetSnapshot(
+        refNow.millisecondsSinceEpoch,
       );
+      final goals = snapshot.goals
+          .map(
+            (g) => <String, dynamic>{
+              'name': g.name,
+              'currentMinor': g.currentMinor,
+              'targetMinor': g.targetMinor,
+              'percent': g.percent,
+            },
+          )
+          .toList(growable: false);
       await repo._bridge.updateWidgetSnapshot(
-        todaySpentMinor: payload.todaySpentMinor,
-        todayDateSlst: payload.todayDateSlst,
-        goals: payload.goals,
+        todaySpentMinor: snapshot.todaySpentMinor,
+        todayDateSlst: snapshot.todayDateSlst,
+        goals: goals,
       );
     } catch (_) {
       // Widget refresh is best-effort and must never disrupt in-app flows.
@@ -491,15 +561,100 @@ class AppState extends ChangeNotifier {
     await _persistSetting(_keyOnboardingDone, true);
   }
 
+  Future<bool> requestNotificationPermission() async {
+    final granted = await repository.requestNotificationPermission();
+    _hasNotificationPermission = granted;
+    _safeNotify();
+    return granted;
+  }
+
+  Future<void> setNotificationsEnabled(bool enabled) async {
+    _notificationsEnabled = enabled;
+    _pendingEnableNotifications = false;
+    _safeNotify();
+    await _persistSetting(_keyNotificationsEnabled, enabled);
+  }
+
+  Future<bool> enableNotificationsFromSettings() async {
+    final granted = await repository.requestNotificationPermission();
+    _hasNotificationPermission = granted;
+    if (granted) {
+      _pendingEnableNotifications = false;
+      _notificationsEnabled = true;
+      _safeNotify();
+      await _persistSetting(_keyNotificationsEnabled, true);
+      return true;
+    }
+    _pendingEnableNotifications = true;
+    _notificationsEnabled = false;
+    _safeNotify();
+    await repository.openNotificationSettings();
+    return false;
+  }
+
+  Future<void> handleAppResumed() async {
+    final granted = await repository.hasNotificationPermission();
+    _hasNotificationPermission = granted;
+    final pending = _pendingEnableNotifications;
+    _pendingEnableNotifications = false;
+    if (pending && granted) {
+      _notificationsEnabled = true;
+      await _persistSetting(_keyNotificationsEnabled, true);
+    }
+    _safeNotify();
+    if (_onboardingDone) {
+      await drainQueuedSmsAndIngest();
+    }
+  }
+
+  Future<String?> consumeInitialTab() => repository.consumePendingTab();
+
+  void addTabRequestListener(ValueChanged<String> listener) {
+    _tabRequestListeners.add(listener);
+  }
+
+  void removeTabRequestListener(ValueChanged<String> listener) {
+    _tabRequestListeners.remove(listener);
+  }
+
   Future<api.IngestReportDto?> scanInboxAndIngest({int sinceMs = 0}) {
     return _runIngest(() => repository.readInboxSms(sinceMs: sinceMs));
   }
 
   Future<api.IngestReportDto?> drainQueuedSmsAndIngest() {
+    if (repository is RustMoneyRepository) {
+      final existing = _inFlightIngest;
+      if (existing != null) {
+        return existing;
+      }
+      final future = _performNativeDrain();
+      _inFlightIngest = future;
+      future.whenComplete(() {
+        if (identical(_inFlightIngest, future)) {
+          _inFlightIngest = null;
+        }
+      });
+      return future;
+    }
     return _runIngest(
       repository.peekQueuedSms,
       onIngested: repository.ackQueuedSms,
     );
+  }
+
+  Future<api.IngestReportDto?> _performNativeDrain() async {
+    _lastError = null;
+    try {
+      final report = await repository.drainQueuedSms();
+      if (report != null && (report.parsed > 0 || report.queuedUnparsed > 0)) {
+        await refreshAll();
+      }
+      return report;
+    } catch (e) {
+      _lastError = e.toString();
+      _safeNotify();
+      return null;
+    }
   }
 
   Future<api.IngestReportDto?> _runIngest(
@@ -574,60 +729,8 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _tabRequestListeners.clear();
+    repository.setPlatformEventHandlers();
     super.dispose();
   }
-}
-
-/// Computes UTC millisecond bounds and `yyyy-MM-dd` date string for SLST (UTC+05:30).
-({int startMs, int endMs, String slstDate}) slstDayBounds(DateTime now) {
-  const slstOffset = Duration(hours: 5, minutes: 30);
-  final slst = now.toUtc().add(slstOffset);
-  final startMs = DateTime.utc(slst.year, slst.month, slst.day)
-      .subtract(slstOffset)
-      .millisecondsSinceEpoch;
-  final endMs = startMs + const Duration(days: 1).inMilliseconds - 1;
-  final mm = slst.month.toString().padLeft(2, '0');
-  final dd = slst.day.toString().padLeft(2, '0');
-  return (startMs: startMs, endMs: endMs, slstDate: '${slst.year}-$mm-$dd');
-}
-
-/// Builds the non-sensitive summary payload sent to Android home-screen widgets.
-({
-  int todaySpentMinor,
-  String todayDateSlst,
-  List<Map<String, dynamic>> goals,
-}) buildWidgetSnapshotPayload({
-  required List<api.LedgerRowDto> expenses,
-  required List<api.GoalProgressDto> goals,
-  required String slstDate,
-}) {
-  var todaySpentMinor = 0;
-  for (final row in expenses) {
-    if (!row.isExcluded && row.direction == 'expense') {
-      todaySpentMinor += row.amountMinor;
-    }
-  }
-  final ordered = List<api.GoalProgressDto>.of(goals)
-    ..sort((a, b) {
-      if (a.isCompleted != b.isCompleted) {
-        return a.isCompleted ? 1 : -1;
-      }
-      return b.percent.compareTo(a.percent);
-    });
-  final topGoals = ordered
-      .take(3)
-      .map(
-        (g) => <String, dynamic>{
-          'name': g.name,
-          'currentMinor': g.currentMinor,
-          'targetMinor': g.targetMinor,
-          'percent': g.percent,
-        },
-      )
-      .toList(growable: false);
-  return (
-    todaySpentMinor: todaySpentMinor,
-    todayDateSlst: slstDate,
-    goals: topGoals,
-  );
 }

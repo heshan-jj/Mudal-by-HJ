@@ -47,6 +47,11 @@ class _CoreFakeRepository implements MoneyRepository {
   int ingestDuplicates = 0;
   int homeSummaryCalls = 0;
 
+  bool notificationPermission = false;
+  bool requestNotificationResult = false;
+  int openNotificationSettingsCalls = 0;
+  final Map<String, String> settings = {};
+
   final List<LedgerFilterDto> queriedFilters = [];
   final List<LedgerFilterDto> exportedFilters = [];
   final List<(String, String)> savedCsvCalls = [];
@@ -217,6 +222,38 @@ class _CoreFakeRepository implements MoneyRepository {
 
   @override
   Future<void> ackQueuedSms(int count) async {}
+
+  @override
+  Future<IngestReportDto?> drainQueuedSms() async => null;
+
+  @override
+  Future<bool> hasNotificationPermission() async => notificationPermission;
+
+  @override
+  Future<bool> requestNotificationPermission() async =>
+      requestNotificationResult;
+
+  @override
+  Future<void> openNotificationSettings() async {
+    openNotificationSettingsCalls++;
+  }
+
+  @override
+  Future<String?> consumePendingTab() async => null;
+
+  @override
+  void setPlatformEventHandlers({
+    VoidCallback? onTransactionsIngested,
+    ValueChanged<String>? onOpenTabRequested,
+  }) {}
+
+  @override
+  Future<WidgetSnapshotDto> getWidgetSnapshot(int nowMs) async =>
+      const WidgetSnapshotDto(
+        todaySpentMinor: 0,
+        todayDateSlst: '2026-12-24',
+        goals: [],
+      );
 
   @override
   Future<bool> saveCsvWithPicker(String filename, String content) async {
@@ -444,10 +481,14 @@ class _CoreFakeRepository implements MoneyRepository {
   }
 
   @override
-  Future<List<SettingEntryDto>> getSettings() async => const [];
+  Future<List<SettingEntryDto>> getSettings() async => settings.entries
+      .map((e) => SettingEntryDto(key: e.key, valueJson: e.value))
+      .toList(growable: false);
 
   @override
-  Future<void> setSetting(String key, String valueJson) async {}
+  Future<void> setSetting(String key, String valueJson) async {
+    settings[key] = valueJson;
+  }
 }
 
 Widget _wrap(Widget child, {double textScale = 1.0}) {
@@ -1176,5 +1217,72 @@ void main() {
     expect(formatAccountSubtitle(ntb), 'Savings · ••1234');
     expect(formatAccountCompact(ntb), 'NTB ••1234');
     expect(formatSenderPattern('ComBank_Q+|ComBank Q+'), 'ComBank Q+');
+  });
+
+  group('AppState notification preferences and resume flow', () {
+    test('defaults notificationsEnabled and effectiveNotificationsEnabled to false', () async {
+      final repo = _CoreFakeRepository()..notificationPermission = true;
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      expect(state.notificationsEnabled, isFalse);
+      expect(state.hasNotificationPermission, isTrue);
+      expect(state.effectiveNotificationsEnabled, isFalse);
+    });
+
+    test('effectiveNotificationsEnabled is false when OS permission is revoked', () async {
+      final repo = _CoreFakeRepository()
+        ..notificationPermission = false
+        ..settings['notifications_enabled'] = 'true';
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      expect(state.notificationsEnabled, isTrue);
+      expect(state.hasNotificationPermission, isFalse);
+      expect(state.effectiveNotificationsEnabled, isFalse);
+    });
+
+    test('enableNotificationsFromSettings opens settings and flips ON on resume when granted', () async {
+      final repo = _CoreFakeRepository()
+        ..notificationPermission = false
+        ..requestNotificationResult = false;
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      final enabled = await state.enableNotificationsFromSettings();
+      expect(enabled, isFalse);
+      expect(repo.openNotificationSettingsCalls, 1);
+      expect(state.notificationsEnabled, isFalse);
+
+      // User enables notification permission in system settings and returns.
+      repo.notificationPermission = true;
+      await state.handleAppResumed();
+
+      expect(state.hasNotificationPermission, isTrue);
+      expect(state.notificationsEnabled, isTrue);
+      expect(state.effectiveNotificationsEnabled, isTrue);
+      expect(repo.settings['notifications_enabled'], 'true');
+    });
+
+    test('handleAppResumed clears pending enable flag if permission stays denied', () async {
+      final repo = _CoreFakeRepository()
+        ..notificationPermission = false
+        ..requestNotificationResult = false;
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      await state.enableNotificationsFromSettings();
+      expect(repo.openNotificationSettingsCalls, 1);
+
+      // First resume: still denied -> flag cleared, stays false.
+      await state.handleAppResumed();
+      expect(state.notificationsEnabled, isFalse);
+
+      // Later resume after user independently grants OS permission -> must NOT auto-enable.
+      repo.notificationPermission = true;
+      await state.handleAppResumed();
+      expect(state.hasNotificationPermission, isTrue);
+      expect(state.notificationsEnabled, isFalse);
+    });
   });
 }

@@ -102,8 +102,8 @@ class _MoneyyyyAppState extends State<MoneyyyyApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && widget.appState.onboardingDone) {
-      widget.appState.drainQueuedSmsAndIngest();
+    if (state == AppLifecycleState.resumed) {
+      widget.appState.handleAppResumed();
     }
   }
 

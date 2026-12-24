@@ -188,6 +188,35 @@ class _RulesFakeRepository implements MoneyRepository {
   Future<void> ackQueuedSms(int count) async {}
 
   @override
+  Future<IngestReportDto?> drainQueuedSms() async => null;
+
+  @override
+  Future<bool> hasNotificationPermission() async => false;
+
+  @override
+  Future<bool> requestNotificationPermission() async => false;
+
+  @override
+  Future<void> openNotificationSettings() async {}
+
+  @override
+  Future<String?> consumePendingTab() async => null;
+
+  @override
+  void setPlatformEventHandlers({
+    VoidCallback? onTransactionsIngested,
+    ValueChanged<String>? onOpenTabRequested,
+  }) {}
+
+  @override
+  Future<WidgetSnapshotDto> getWidgetSnapshot(int nowMs) async =>
+      const WidgetSnapshotDto(
+        todaySpentMinor: 0,
+        todayDateSlst: '2026-12-24',
+        goals: [],
+      );
+
+  @override
   Future<bool> saveCsvWithPicker(String filename, String content) async => true;
 
   @override

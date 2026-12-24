@@ -40,6 +40,29 @@ class HomeShellState extends State<HomeShell> {
   int? get txnsAccountFilter => _txnsAccountFilter;
   bool get rulesOpenUnparsed => _rulesOpenUnparsed;
 
+  @override
+  void initState() {
+    super.initState();
+    widget.appState.addTabRequestListener(_handleTabRequest);
+    widget.appState.consumeInitialTab().then((tab) {
+      if (mounted && tab != null) {
+        _handleTabRequest(tab);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.appState.removeTabRequestListener(_handleTabRequest);
+    super.dispose();
+  }
+
+  void _handleTabRequest(String tab) {
+    if (tab == 'activity') {
+      selectTab(1);
+    }
+  }
+
   void selectTab(int index) {
     if (index < 0 || index > 3 || index == _selectedIndex) return;
     setState(() {
