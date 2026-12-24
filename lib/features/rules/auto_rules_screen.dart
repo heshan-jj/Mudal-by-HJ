@@ -101,6 +101,126 @@ class _AutoRulesScreenState extends State<AutoRulesScreen> {
     }
   }
 
+  Future<void> _reapplyAll() async {
+    try {
+      final preview = await widget.appState.repository.reapplyAllRules(
+        dryRun: true,
+      );
+      if (!mounted) return;
+      if (preview == 0) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('All transactions already match')),
+        );
+        return;
+      }
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(
+            'Update $preview transaction${preview == 1 ? '' : 's'}?',
+          ),
+          content: const Text(
+            'Re-apply all enabled rules and active subscriptions. '
+            'Manual edits, full-SMS matches, and linked transfers stay untouched.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Apply'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      final applied = await widget.appState.repository.reapplyAllRules(
+        dryRun: false,
+      );
+      await widget.appState.refreshAll();
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Updated $applied transaction${applied == 1 ? '' : 's'}',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text('Re-apply failed: $e')));
+    }
+  }
+
+  Future<void> _applySingleRule(RuleDto rule) async {
+    try {
+      final preview = await widget.appState.repository.applyRuleToExisting(
+        rule.id,
+        dryRun: true,
+      );
+      if (!mounted) return;
+      if (preview.updatedCount == 0) {
+        final blocked = preview.blockedByRuleName;
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              blocked != null
+                  ? 'Blocked by higher-priority rule "$blocked"'
+                  : 'No matching transactions to update',
+            ),
+          ),
+        );
+        return;
+      }
+      final count = preview.updatedCount;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Update $count transaction${count == 1 ? '' : 's'}?'),
+          content: Text(
+            'Apply "${rule.name}" to $count matching transaction${count == 1 ? '' : 's'}. '
+            'Manual edits, full-SMS matches, and linked transfers stay untouched.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Apply'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      final applied = await widget.appState.repository.applyRuleToExisting(
+        rule.id,
+        dryRun: false,
+      );
+      await widget.appState.refreshAll();
+      if (!mounted) return;
+      final blocked = applied.blockedByRuleName;
+      final updated = applied.updatedCount;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            blocked != null
+                ? 'Updated $updated transaction${updated == 1 ? '' : 's'} · "$blocked" takes precedence on some rows'
+                : 'Updated $updated transaction${updated == 1 ? '' : 's'}',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)
+          ?.showSnackBar(SnackBar(content: Text('Apply failed: $e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -110,6 +230,11 @@ class _AutoRulesScreenState extends State<AutoRulesScreen> {
       appBar: AppBar(
         title: const Text('Auto-sort rules'),
         actions: [
+          if (_rules.isNotEmpty)
+            TextButton(
+              onPressed: _reapplyAll,
+              child: const Text('Re-apply all'),
+            ),
           TextButton.icon(
             onPressed: () => _openEditor(),
             icon: const Icon(Icons.add_rounded, size: 20),
@@ -211,6 +336,17 @@ class _AutoRulesScreenState extends State<AutoRulesScreen> {
                                         ],
                                       ),
                                     ),
+                                    if (rule.isEnabled &&
+                                        rule.matchField != 'raw_sms')
+                                      IconButton(
+                                        tooltip: 'Apply to existing',
+                                        visualDensity: VisualDensity.compact,
+                                        onPressed: () => _applySingleRule(rule),
+                                        icon: const Icon(
+                                          Icons.play_arrow_rounded,
+                                          size: 22,
+                                        ),
+                                      ),
                                     Switch(
                                       value: rule.isEnabled,
                                       onChanged: (v) => _toggleRule(rule, v),
@@ -440,6 +576,15 @@ class _RuleEditorSheetState extends State<_RuleEditorSheet> {
                       ],
                       onChanged: (value) => setState(() => _matchField = value),
                     ),
+                    if (_matchField == 'raw_sms') ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Matches new incoming SMS only (existing full-SMS matches are protected).',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 14),
                     const AppFieldLabel('Contains text'),
                     TextField(

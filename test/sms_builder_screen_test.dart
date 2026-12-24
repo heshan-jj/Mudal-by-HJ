@@ -171,6 +171,16 @@ class _RulesFakeRepository implements MoneyRepository {
   final List<int> deletedRules = [];
   final List<AccountUpsertDto> upsertedAccounts = [];
   final List<(int, int)> mergeCalls = [];
+  int reapplyAllPreviewResult = 0;
+  int reapplyAllApplyResult = 0;
+  final List<bool> reapplyAllCalls = [];
+  ApplyRuleResultDto applyRulePreviewResult = const ApplyRuleResultDto(
+    updatedCount: 0,
+  );
+  ApplyRuleResultDto applyRuleResult = const ApplyRuleResultDto(
+    updatedCount: 0,
+  );
+  final List<(int, bool)> applyRuleCalls = [];
 
   @override
   Future<bool> hasSmsPermissions() async => true;
@@ -359,10 +369,16 @@ class _RulesFakeRepository implements MoneyRepository {
   Future<ApplyRuleResultDto> applyRuleToExisting(
     int ruleId, {
     required bool dryRun,
-  }) async => const ApplyRuleResultDto(updatedCount: 0);
+  }) async {
+    applyRuleCalls.add((ruleId, dryRun));
+    return dryRun ? applyRulePreviewResult : applyRuleResult;
+  }
 
   @override
-  Future<int> reapplyAllRules({required bool dryRun}) async => 0;
+  Future<int> reapplyAllRules({required bool dryRun}) async {
+    reapplyAllCalls.add(dryRun);
+    return dryRun ? reapplyAllPreviewResult : reapplyAllApplyResult;
+  }
 
   @override
   Future<void> deleteTransaction(int id) async {}
@@ -905,6 +921,91 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  testWidgets('auto_rules_reapply_all_previews_confirms_and_refreshes', (
+    tester,
+  ) async {
+    final repo = _RulesFakeRepository()
+      ..reapplyAllPreviewResult = 4
+      ..reapplyAllApplyResult = 4;
+    final state = AppState(repository: repo);
+    await state.loadInitial();
+
+    await tester.pumpWidget(_wrap(AutoRulesScreen(appState: state)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Re-apply all'));
+    await tester.pumpAndSettle();
+    expect(repo.reapplyAllCalls, [true]);
+    expect(find.textContaining('4'), findsWidgets);
+
+    await tester.tap(find.text('Apply'));
+    await tester.pumpAndSettle();
+    expect(repo.reapplyAllCalls, [true, false]);
+    expect(find.textContaining('Updated 4 transaction'), findsOneWidget);
+
+    ScaffoldMessenger.of(tester.element(find.byType(AutoRulesScreen)))
+        .clearSnackBars();
+    await tester.pumpAndSettle();
+
+    // When dryRun returns 0 -> SnackBar without dialog or write.
+    repo.reapplyAllCalls.clear();
+    repo.reapplyAllPreviewResult = 0;
+    await tester.tap(find.text('Re-apply all'));
+    await tester.pumpAndSettle();
+    expect(repo.reapplyAllCalls, [true]);
+    expect(find.text('All transactions already match'), findsOneWidget);
+  });
+
+  testWidgets(
+    'auto_rules_apply_single_rule_previews_confirms_and_reports_blocking_rule',
+    (tester) async {
+      final repo = _RulesFakeRepository()
+        ..applyRulePreviewResult = const ApplyRuleResultDto(
+          updatedCount: 2,
+          blockedByRuleName: 'Top Rule',
+        )
+        ..applyRuleResult = const ApplyRuleResultDto(
+          updatedCount: 2,
+          blockedByRuleName: 'Top Rule',
+        );
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      await tester.pumpWidget(_wrap(AutoRulesScreen(appState: state)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Apply to existing').first);
+      await tester.pumpAndSettle();
+      expect(repo.applyRuleCalls.single.$2, isTrue);
+      expect(find.textContaining('2'), findsWidgets);
+
+      await tester.tap(find.text('Apply'));
+      await tester.pumpAndSettle();
+      expect(repo.applyRuleCalls.length, 2);
+      expect(repo.applyRuleCalls.last.$2, isFalse);
+      expect(find.textContaining('Top Rule'), findsOneWidget);
+    },
+  );
+
+  testWidgets('rule_editor_shows_raw_sms_forward_only_note', (tester) async {
+    final repo = _RulesFakeRepository();
+    final state = AppState(repository: repo);
+    await state.loadInitial();
+
+    await tester.pumpWidget(_wrap(AutoRulesScreen(appState: state)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add rule'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Place / merchant'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Full SMS text'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('new incoming SMS only'), findsOneWidget);
+  });
 }
 
 class _ThrowingRefreshAppState extends AppState {
