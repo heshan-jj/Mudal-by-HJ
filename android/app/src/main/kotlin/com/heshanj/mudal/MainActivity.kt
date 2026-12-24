@@ -38,13 +38,17 @@ class MainActivity : FlutterActivity() {
     private var pendingSaveResult: MethodChannel.Result? = null
     private var pendingSaveContent: String? = null
     private var pendingTab: String? = null
+    private var tabHandlerReady: Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
-        pendingTab = intent?.getStringExtra(NotificationHelper.EXTRA_OPEN_TAB)
+        if (savedInstanceState == null) {
+            pendingTab = intent?.getStringExtra(NotificationHelper.EXTRA_OPEN_TAB)
+            intent?.removeExtra(NotificationHelper.EXTRA_OPEN_TAB)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -52,8 +56,9 @@ class MainActivity : FlutterActivity() {
         setIntent(intent)
         val tab = intent.getStringExtra(NotificationHelper.EXTRA_OPEN_TAB)
         if (!tab.isNullOrEmpty()) {
+            intent.removeExtra(NotificationHelper.EXTRA_OPEN_TAB)
             val channel = methodChannel
-            if (channel != null) {
+            if (channel != null && tabHandlerReady) {
                 runOnUiThread { channel.invokeMethod("onOpenTabRequested", tab) }
             } else {
                 pendingTab = tab
@@ -63,11 +68,11 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
-        SmsIngestCoordinator.setForeground(true)
+        SmsIngestCoordinator.setForeground(this, true)
     }
 
     override fun onPause() {
-        SmsIngestCoordinator.setForeground(false)
+        SmsIngestCoordinator.setForeground(this, false)
         super.onPause()
     }
 
@@ -76,7 +81,7 @@ class MainActivity : FlutterActivity() {
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL_NAME)
         channel.setMethodCallHandler(::handleMethodCall)
         methodChannel = channel
-        SmsIngestCoordinator.setListener {
+        SmsIngestCoordinator.setListener(this) {
             runOnUiThread {
                 methodChannel?.invokeMethod("onTransactionsIngested", null)
             }
@@ -84,8 +89,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
-        SmsIngestCoordinator.setListener(null)
-        SmsIngestCoordinator.setForeground(false)
+        SmsIngestCoordinator.setListener(this, null)
+        SmsIngestCoordinator.setForeground(this, false)
         methodChannel = null
         ioExecutor.shutdownNow()
         pendingPermissionResult = null
@@ -217,6 +222,7 @@ class MainActivity : FlutterActivity() {
             }
 
             "consumePendingTab" -> {
+                tabHandlerReady = true
                 val tab = pendingTab
                 pendingTab = null
                 result.success(tab)

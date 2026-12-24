@@ -32,24 +32,42 @@ object SmsIngestCoordinator {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     @Volatile
-    private var isForeground: Boolean = false
+    private var foregroundOwner: WeakReference<Any>? = null
+
+    @Volatile
+    private var listenerOwner: WeakReference<Any>? = null
 
     @Volatile
     private var listenerRef: WeakReference<(() -> Unit)>? = null
 
-    fun setForeground(inForeground: Boolean) {
-        isForeground = inForeground
+    private val isForeground: Boolean
+        get() = foregroundOwner?.get() != null
+
+    fun setForeground(owner: Any, inForeground: Boolean) {
+        if (inForeground) {
+            foregroundOwner = WeakReference(owner)
+        } else if (foregroundOwner?.get() === owner) {
+            foregroundOwner = null
+        }
     }
 
-    fun setListener(listener: (() -> Unit)?) {
-        listenerRef = listener?.let { WeakReference(it) }
+    fun setListener(owner: Any, listener: (() -> Unit)?) {
+        if (listener == null) {
+            if (listenerOwner?.get() === owner) {
+                listenerOwner = null
+                listenerRef = null
+            }
+        } else {
+            listenerOwner = WeakReference(owner)
+            listenerRef = WeakReference(listener)
+        }
     }
 
     fun drainFromBroadcast(context: Context, pendingResult: BroadcastReceiver.PendingResult) {
         val appContext = context.applicationContext
         executor.execute {
             try {
-                drain(appContext, allowNotifications = !isForeground)
+                drain(appContext, allowNotifications = !isForeground, notifyUiListener = true)
             } catch (_: Throwable) {
                 // Never crash the process from a background SMS broadcast; SMS stays queued.
             } finally {
@@ -66,7 +84,11 @@ object SmsIngestCoordinator {
         val appContext = context.applicationContext
         executor.execute {
             val result = try {
-                drain(appContext, allowNotifications = allowNotifications)
+                drain(
+                    appContext,
+                    allowNotifications = allowNotifications,
+                    notifyUiListener = false,
+                )
             } catch (_: Throwable) {
                 DrainResult(skipped = true)
             }
@@ -74,7 +96,11 @@ object SmsIngestCoordinator {
         }
     }
 
-    fun drain(context: Context, allowNotifications: Boolean): DrainResult {
+    fun drain(
+        context: Context,
+        allowNotifications: Boolean,
+        notifyUiListener: Boolean = true,
+    ): DrainResult {
         val dbFile = File(context.filesDir, DB_FILENAME)
         if (!dbFile.exists()) {
             return DrainResult(skipped = true)
@@ -166,7 +192,7 @@ object SmsIngestCoordinator {
             NotificationHelper.postTransactionNotifications(context, alerts)
         }
 
-        if (parsed > 0 || queuedUnparsed > 0 || alerts.isNotEmpty()) {
+        if (notifyUiListener && (parsed > 0 || queuedUnparsed > 0 || alerts.isNotEmpty())) {
             val listener = listenerRef?.get()
             if (listener != null) {
                 mainHandler.post { listener() }

@@ -12,6 +12,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import java.util.Locale
 
 data class TxAlert(
     val id: Long,
@@ -60,10 +61,9 @@ object NotificationHelper {
                 return false
             }
         }
-        ensureChannel(context)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val importance = manager.getNotificationChannel(CHANNEL_ID)?.importance
-        return importance != null && importance != NotificationManager.IMPORTANCE_NONE
+        val channel = manager.getNotificationChannel(CHANNEL_ID)
+        return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
     }
 
     fun postTransactionNotifications(context: Context, txs: List<TxAlert>) {
@@ -84,7 +84,11 @@ object NotificationHelper {
                 title = title,
                 body = body,
             )
-            nm.notify(notificationId, notification)
+            try {
+                nm.notify(notificationId, notification)
+            } catch (_: SecurityException) {
+                return
+            }
         }
 
         if (txs.size > 3) {
@@ -94,13 +98,17 @@ object NotificationHelper {
                 title = "${txs.size} new transactions",
                 body = "Tap to view in Activity",
             )
-            nm.notify(SUMMARY_NOTIFICATION_ID, summary)
+            try {
+                nm.notify(SUMMARY_NOTIFICATION_ID, summary)
+            } catch (_: SecurityException) {
+                return
+            }
         }
     }
 
     private fun formatTitle(tx: TxAlert): String {
         val amount = WidgetSnapshotStore.formatLkr(tx.amountMinor)
-        return when (tx.direction.lowercase()) {
+        return when (tx.direction.lowercase(Locale.ROOT)) {
             "expense" -> "-$amount"
             "income" -> "+$amount"
             "transfer" -> "Transfer · $amount"

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../platform/android_bridge.dart';
 import '../src/rust/api.dart' as api;
@@ -564,10 +565,17 @@ class AppState extends ChangeNotifier {
   }
 
   Future<bool> requestNotificationPermission() async {
-    final granted = await repository.requestNotificationPermission();
-    _hasNotificationPermission = granted;
-    _safeNotify();
-    return granted;
+    try {
+      final granted = await repository.requestNotificationPermission();
+      _hasNotificationPermission = granted;
+      _safeNotify();
+      return granted;
+    } on PlatformException catch (e) {
+      if (e.code == 'PERMISSION_BUSY') {
+        return _hasNotificationPermission;
+      }
+      rethrow;
+    }
   }
 
   Future<void> setNotificationsEnabled(bool enabled) async {
@@ -579,7 +587,15 @@ class AppState extends ChangeNotifier {
   }
 
   Future<bool> enableNotificationsFromSettings() async {
-    final granted = await repository.requestNotificationPermission();
+    final bool granted;
+    try {
+      granted = await repository.requestNotificationPermission();
+    } on PlatformException catch (e) {
+      if (e.code == 'PERMISSION_BUSY') {
+        return _hasNotificationPermission && _notificationsEnabled;
+      }
+      rethrow;
+    }
     _hasNotificationPermission = granted;
     if (granted) {
       _pendingEnableNotifications = false;

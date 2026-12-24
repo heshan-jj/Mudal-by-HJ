@@ -35,6 +35,7 @@ pub extern "system" fn Java_com_heshanj_mudal_NativeSmsBridge_ingestSmsBatchJson
             .map_err(|e| CoreError::Parse(format!("failed to serialize result: {e}")))
     });
 
+    let _ = env.exception_clear();
     match env.new_string(&json) {
         Ok(s) => s.into_raw(),
         Err(_) => std::ptr::null_mut(),
