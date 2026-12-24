@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS transactions (
     merchant TEXT NOT NULL,
     raw_merchant TEXT,
     category_id INTEGER REFERENCES categories(id),
+    category_source TEXT NOT NULL DEFAULT 'auto' CHECK (category_source IN ('manual', 'rule', 'raw_sms', 'subscription', 'auto')),
     labels_json TEXT NOT NULL DEFAULT '[]',
     balance_after_minor INTEGER,
     occurred_at INTEGER NOT NULL,

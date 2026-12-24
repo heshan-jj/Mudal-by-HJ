@@ -501,3 +501,28 @@ fn parse_rfc4180(input: &str) -> Vec<Vec<String>> {
     }
     rows
 }
+
+#[test]
+fn query_ledger_uncategorized_only_matches_null_and_uncategorized_category() {
+    let db = open_in_memory_for_test();
+    let acc = insert_account(&db, "COMB Main", 5_000_000);
+    let uncat = category_id(&db, "Uncategorized");
+    let groceries = category_id(&db, "Groceries");
+    let t = utc_ms(2026, 3, 1, 10, 0, 0);
+
+    insert_tx(&db, acc, "expense", 10_000, "NullCat", None, None, "[]", None, t, None, 0);
+    insert_tx(&db, acc, "expense", 20_000, "SeededUncat", None, Some(uncat), "[]", None, t + 1000, None, 0);
+    insert_tx(&db, acc, "expense", 30_000, "Keells", None, Some(groceries), "[]", None, t + 2000, None, 0);
+
+    let rows = query_ledger(
+        &db,
+        &LedgerFilter {
+            uncategorized_only: true,
+            ..LedgerFilter::default()
+        },
+    )
+    .expect("query uncategorized");
+
+    let merchants: Vec<&str> = rows.iter().map(|r| r.merchant.as_str()).collect();
+    assert_eq!(merchants, vec!["SeededUncat", "NullCat"]);
+}

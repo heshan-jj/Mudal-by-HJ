@@ -11,7 +11,7 @@ pub use query::{query_ledger, LedgerFilter, LedgerRow};
 pub use seeds::seed_default_categories;
 
 const SCHEMA_SQL: &str = include_str!("schema.sql");
-const CURRENT_SCHEMA_VERSION: i64 = 1;
+const CURRENT_SCHEMA_VERSION: i64 = 2;
 
 /// Thread-safe handle to the SQLite database connection.
 pub struct Database {
@@ -93,8 +93,42 @@ fn run_migrations(conn: &Connection) -> Result<(), CoreError> {
         let tx = conn
             .unchecked_transaction()
             .map_err(|e| CoreError::Db(e.to_string()))?;
-        tx.execute_batch(SCHEMA_SQL)
-            .map_err(|e| CoreError::Db(e.to_string()))?;
+        if version < 1 {
+            tx.execute_batch(SCHEMA_SQL)
+                .map_err(|e| CoreError::Db(e.to_string()))?;
+        }
+        if version < 2 {
+            // Ensure schema exists even if a partial v1 DB is opened, then add category_source idempotently.
+            let has_col: bool = {
+                let mut stmt = tx
+                    .prepare("PRAGMA table_info(transactions);")
+                    .map_err(|e| CoreError::Db(e.to_string()))?;
+                let cols = stmt
+                    .query_map([], |r| r.get::<_, String>(1))
+                    .map_err(|e| CoreError::Db(e.to_string()))?;
+                let mut found = false;
+                for col in cols {
+                    if col.map_err(|e| CoreError::Db(e.to_string()))? == "category_source" {
+                        found = true;
+                        break;
+                    }
+                }
+                found
+            };
+            if !has_col {
+                tx.execute_batch(
+                    "ALTER TABLE transactions
+                     ADD COLUMN category_source TEXT NOT NULL DEFAULT 'auto'
+                     CHECK (category_source IN ('manual', 'rule', 'raw_sms', 'subscription', 'auto'));
+                     UPDATE transactions
+                     SET category_source = 'manual'
+                     WHERE source = 'manual'
+                       AND category_id IS NOT NULL
+                       AND category_id != (SELECT id FROM categories WHERE name = 'Uncategorized' LIMIT 1);",
+                )
+                .map_err(|e| CoreError::Db(e.to_string()))?;
+            }
+        }
         tx.execute_batch(&format!("PRAGMA user_version = {CURRENT_SCHEMA_VERSION};"))
             .map_err(|e| CoreError::Db(e.to_string()))?;
         tx.commit().map_err(|e| CoreError::Db(e.to_string()))?;

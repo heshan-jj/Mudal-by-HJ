@@ -92,7 +92,7 @@ pub fn query_ledger(db: &Database, filter: &LedgerFilter) -> Result<Vec<LedgerRo
         params.push(Value::Integer(to_ms));
     }
     if filter.uncategorized_only {
-        sql.push_str(" AND t.category_id IS NULL");
+        sql.push_str(" AND (t.category_id IS NULL OR c.name = 'Uncategorized')");
     }
     if let Some(search) = filter.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         let pattern = format!("%{}%", escape_like(&search.to_lowercase()));
