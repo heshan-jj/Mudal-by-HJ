@@ -19,6 +19,7 @@ class AutoRulesScreen extends StatefulWidget {
 class _AutoRulesScreenState extends State<AutoRulesScreen> {
   List<RuleDto> _rules = const [];
   bool _loading = true;
+  bool _busy = false;
   String? _error;
 
   @override
@@ -102,6 +103,8 @@ class _AutoRulesScreenState extends State<AutoRulesScreen> {
   }
 
   Future<void> _reapplyAll() async {
+    if (_busy) return;
+    setState(() => _busy = true);
     try {
       final preview = await widget.appState.repository.reapplyAllRules(
         dryRun: true,
@@ -152,10 +155,14 @@ class _AutoRulesScreenState extends State<AutoRulesScreen> {
       if (!mounted) return;
       ScaffoldMessenger.maybeOf(context)
           ?.showSnackBar(SnackBar(content: Text('Re-apply failed: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _applySingleRule(RuleDto rule) async {
+    if (_busy) return;
+    setState(() => _busy = true);
     try {
       final preview = await widget.appState.repository.applyRuleToExisting(
         rule.id,
@@ -223,6 +230,8 @@ class _AutoRulesScreenState extends State<AutoRulesScreen> {
       if (!mounted) return;
       ScaffoldMessenger.maybeOf(context)
           ?.showSnackBar(SnackBar(content: Text('Apply failed: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -235,15 +244,10 @@ class _AutoRulesScreenState extends State<AutoRulesScreen> {
       appBar: AppBar(
         title: const Text('Auto-sort rules'),
         actions: [
-          if (_rules.isNotEmpty)
-            TextButton(
-              onPressed: _reapplyAll,
-              child: const Text('Re-apply all'),
-            ),
-          TextButton.icon(
-            onPressed: () => _openEditor(),
-            icon: const Icon(Icons.add_rounded, size: 20),
-            label: const Text('Add rule'),
+          IconButton(
+            tooltip: 'Add rule',
+            onPressed: _busy ? null : () => _openEditor(),
+            icon: const Icon(Icons.add_rounded),
           ),
         ],
       ),
@@ -279,6 +283,26 @@ class _AutoRulesScreenState extends State<AutoRulesScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(18, 10, 18, 28),
               children: [
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${_rules.length} rule${_rules.length == 1 ? '' : 's'}',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: _busy ? null : _reapplyAll,
+                        icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
+                        label: const Text('Re-apply all'),
+                      ),
+                    ],
+                  ),
+                ),
                 Card(
                   child: Column(
                     children: [
@@ -298,7 +322,7 @@ class _AutoRulesScreenState extends State<AutoRulesScreen> {
                             ].join(' · ');
 
                             return InkWell(
-                              onTap: () => _openEditor(rule),
+                              onTap: _busy ? null : () => _openEditor(rule),
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 14,
@@ -346,7 +370,9 @@ class _AutoRulesScreenState extends State<AutoRulesScreen> {
                                       IconButton(
                                         tooltip: 'Apply to existing',
                                         visualDensity: VisualDensity.compact,
-                                        onPressed: () => _applySingleRule(rule),
+                                        onPressed: _busy
+                                            ? null
+                                            : () => _applySingleRule(rule),
                                         icon: const Icon(
                                           Icons.play_arrow_rounded,
                                           size: 22,
@@ -354,7 +380,9 @@ class _AutoRulesScreenState extends State<AutoRulesScreen> {
                                       ),
                                     Switch(
                                       value: rule.isEnabled,
-                                      onChanged: (v) => _toggleRule(rule, v),
+                                      onChanged: _busy
+                                          ? null
+                                          : (v) => _toggleRule(rule, v),
                                     ),
                                   ],
                                 ),

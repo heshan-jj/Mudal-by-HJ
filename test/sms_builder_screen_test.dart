@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -174,6 +175,7 @@ class _RulesFakeRepository implements MoneyRepository {
   int reapplyAllPreviewResult = 0;
   int reapplyAllApplyResult = 0;
   final List<bool> reapplyAllCalls = [];
+  Completer<int>? pendingReapplyCompleter;
   ApplyRuleResultDto applyRulePreviewResult = const ApplyRuleResultDto(
     updatedCount: 0,
   );
@@ -181,6 +183,7 @@ class _RulesFakeRepository implements MoneyRepository {
     updatedCount: 0,
   );
   final List<(int, bool)> applyRuleCalls = [];
+  Completer<ApplyRuleResultDto>? pendingApplyRuleCompleter;
   int homeSummaryCalls = 0;
 
   @override
@@ -375,12 +378,18 @@ class _RulesFakeRepository implements MoneyRepository {
     required bool dryRun,
   }) async {
     applyRuleCalls.add((ruleId, dryRun));
+    if (pendingApplyRuleCompleter != null && dryRun) {
+      return pendingApplyRuleCompleter!.future;
+    }
     return dryRun ? applyRulePreviewResult : applyRuleResult;
   }
 
   @override
   Future<int> reapplyAllRules({required bool dryRun}) async {
     reapplyAllCalls.add(dryRun);
+    if (pendingReapplyCompleter != null && dryRun) {
+      return pendingReapplyCompleter!.future;
+    }
     return dryRun ? reapplyAllPreviewResult : reapplyAllApplyResult;
   }
 
@@ -661,7 +670,7 @@ void main() {
     expect(find.byType(AutoRulesScreen), findsOneWidget);
     expect(find.text('Keells Groceries'), findsOneWidget);
 
-    await tester.tap(find.text('Add rule'));
+    await tester.tap(find.byTooltip('Add rule'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('rule_name_field')), 'Uber');
     await tester.enterText(find.byKey(const Key('rule_pattern_field')), 'uber');
@@ -913,6 +922,35 @@ void main() {
       await tester.pumpWidget(narrowWrap(AccountsScreen(appState: state)));
       await tester.pumpAndSettle();
 
+      // Render AutoRulesScreen on a pushed route (with BackButton) at 360dp @ 1.3x
+      // and verify the AppBar title keeps ample horizontal space (no truncation).
+      await tester.pumpWidget(
+        narrowWrap(
+          Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => AutoRulesScreen(appState: state),
+                  ),
+                ),
+                child: const Text('Open Rules'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open Rules'));
+      await tester.pumpAndSettle();
+      final titleBox = tester.renderObject<RenderBox>(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.text('Auto-sort rules'),
+        ),
+      );
+      expect(titleBox.size.width, greaterThanOrEqualTo(220));
+      expect(find.text('Re-apply all'), findsOneWidget);
+
       await tester.pumpWidget(
         narrowWrap(
           SmsBuilderScreen(
@@ -995,6 +1033,46 @@ void main() {
     },
   );
 
+  testWidgets('auto_rules_busy_guard_prevents_double_tap_reapply_and_single_apply', (
+    tester,
+  ) async {
+    final repo = _RulesFakeRepository();
+    final state = AppState(repository: repo);
+    await state.loadInitial();
+
+    await tester.pumpWidget(_wrap(AutoRulesScreen(appState: state)));
+    await tester.pumpAndSettle();
+
+    // Hold first reapplyAll call in flight; second tap & single-rule tap must be ignored.
+    final reapplyCompleter = Completer<int>();
+    repo.pendingReapplyCompleter = reapplyCompleter;
+    await tester.tap(find.text('Re-apply all'));
+    await tester.pump();
+    await tester.tap(find.text('Re-apply all'));
+    await tester.tap(find.byTooltip('Apply to existing').first);
+    await tester.pump();
+    expect(repo.reapplyAllCalls, [true]);
+    expect(repo.applyRuleCalls, isEmpty);
+
+    reapplyCompleter.complete(0);
+    await tester.pumpAndSettle();
+    repo.pendingReapplyCompleter = null;
+
+    // Hold single-rule apply in flight; double tap & reapply tap must be ignored.
+    final applyCompleter = Completer<ApplyRuleResultDto>();
+    repo.pendingApplyRuleCompleter = applyCompleter;
+    await tester.tap(find.byTooltip('Apply to existing').first);
+    await tester.pump();
+    await tester.tap(find.byTooltip('Apply to existing').first);
+    await tester.tap(find.text('Re-apply all'));
+    await tester.pump();
+    expect(repo.applyRuleCalls.length, 1);
+    expect(repo.reapplyAllCalls.length, 1);
+
+    applyCompleter.complete(const ApplyRuleResultDto(updatedCount: 0));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('rule_editor_shows_raw_sms_forward_only_note', (tester) async {
     final repo = _RulesFakeRepository();
     final state = AppState(repository: repo);
@@ -1003,7 +1081,7 @@ void main() {
     await tester.pumpWidget(_wrap(AutoRulesScreen(appState: state)));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Add rule'));
+    await tester.tap(find.byTooltip('Add rule'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Place / merchant'));

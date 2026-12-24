@@ -1423,7 +1423,12 @@ pub fn update_transaction(input: TxUpdateDto) -> Result<TxUpdateResultDto, Strin
                     }
                 };
                 bulk_result = classify::apply_rule_to_existing(&tx, rule_id, Some(input.id), false)?;
-                if bulk_result.blocked_by_rule_name.is_some() {
+                let tx_blocked_by =
+                    classify::blocking_rule_name_for_tx(&tx, rule_id, input.id)?;
+                if bulk_result.blocked_by_rule_name.is_none() {
+                    bulk_result.blocked_by_rule_name = tx_blocked_by.clone();
+                }
+                if tx_blocked_by.is_some() || bulk_result.blocked_by_rule_name.is_some() {
                     // Protect the edited row from being reverted by the higher-priority rule later.
                     tx.execute(
                         "UPDATE transactions SET category_source = 'manual' WHERE id = ?1",

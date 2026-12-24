@@ -124,7 +124,7 @@ fn run_migrations(conn: &Connection) -> Result<(), CoreError> {
                      SET category_source = 'manual'
                      WHERE source = 'manual'
                        AND category_id IS NOT NULL
-                       AND category_id != (SELECT id FROM categories WHERE name = 'Uncategorized' LIMIT 1);",
+                       AND category_id IS NOT (SELECT id FROM categories WHERE name = 'Uncategorized' LIMIT 1);",
                 )
                 .map_err(|e| CoreError::Db(e.to_string()))?;
             }

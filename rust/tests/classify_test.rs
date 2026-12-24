@@ -1547,3 +1547,77 @@ fn reapply_all_rules_matches_template_sender_pattern_as_well_as_bank_key() {
     })
     .unwrap();
 }
+
+#[test]
+fn reapply_all_rules_dry_run_and_apply_counts_never_diverge_via_learned_category() {
+    let db = open_in_memory_for_test();
+    db.with_conn(|conn| {
+        let dining = cat_id(conn, "Dining");
+        let uncat = cat_id(conn, "Uncategorized");
+        let acc = resolve_or_create_account(conn, "COMBANK", Some("1234"), None, 1_000)?;
+
+        // Two Uncategorized rows with the same merchant: only the first matches the amount-scoped rule.
+        let tx_high = insert_tx(
+            conn,
+            acc,
+            Direction::Expense,
+            500_000,
+            "Mystery Bistro",
+            None,
+            Some(uncat),
+            None,
+            1_000,
+            None,
+        );
+        let tx_low = insert_tx(
+            conn,
+            acc,
+            Direction::Expense,
+            100_000,
+            "Mystery Bistro",
+            None,
+            Some(uncat),
+            None,
+            2_000,
+            None,
+        );
+        conn.execute(
+            "UPDATE transactions SET source = 'sms', category_source = 'auto' WHERE id IN (?1, ?2)",
+            params![tx_high, tx_low],
+        )
+        .unwrap();
+
+        conn.execute(
+            "INSERT INTO rules (name, match_field, match_pattern, min_amount_minor, set_category_id, priority, is_enabled)
+             VALUES ('Big Bistro', 'merchant', 'mystery bistro', 400000, ?1, 50, 1)",
+            params![dining],
+        )
+        .unwrap();
+
+        let dry = moneyyyy_core::classify::reapply_all_rules(conn, true)?;
+        let applied = moneyyyy_core::classify::reapply_all_rules(conn, false)?;
+        assert_eq!(dry, 1);
+        assert_eq!(applied, dry);
+
+        let (cat_high, src_high): (Option<i64>, String) = conn
+            .query_row(
+                "SELECT category_id, category_source FROM transactions WHERE id = ?1",
+                params![tx_high],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        let (cat_low, src_low): (Option<i64>, String) = conn
+            .query_row(
+                "SELECT category_id, category_source FROM transactions WHERE id = ?1",
+                params![tx_low],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(cat_high, Some(dining));
+        assert_eq!(src_high, "rule");
+        assert_eq!(cat_low, Some(uncat));
+        assert_eq!(src_low, "auto");
+        Ok(())
+    })
+    .unwrap();
+}

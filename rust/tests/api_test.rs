@@ -1427,3 +1427,65 @@ fn subscription_status_and_upsert_sync_and_dismiss_via_api() {
     set_subscription_status(sub.id, "dismissed".to_string()).unwrap();
     assert!(query_transactions(empty_filter()).unwrap().iter().all(|t| t.subscription_id.is_none() && t.category_id == Some(telecom)));
 }
+
+#[test]
+fn update_transaction_single_row_save_merchant_rule_detects_blocking_rule_and_protects_row() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let _ = close_db();
+    let path = test_db_path("tx_single_row_blocked");
+    let _cleanup = DbCleanup(path.clone());
+    let key = vec![0x42u8; 32];
+    init_db(path, key).unwrap();
+
+    let cats = list_categories().unwrap();
+    let groceries = cats.iter().find(|c| c.name == "Groceries").unwrap().id;
+    let shopping = cats.iter().find(|c| c.name == "Shopping").unwrap().id;
+
+    // Single transaction for this merchant.
+    ingest_sms_batch(vec![RawSmsDto {
+        sender: "COMBANK".to_string(),
+        body: "Rs. 1,500.00 debited from A/C XX1234 for POS purchase at KEELLS SUPER. Avl Bal Rs. 45,000.00".to_string(),
+        received_at_ms: 1_743_465_600_000,
+    }])
+    .unwrap();
+    let tx = query_transactions(empty_filter()).unwrap().remove(0);
+
+    // Higher-priority rule overrides priority-50 auto-created merchant rule.
+    upsert_rule(RuleUpsertDto {
+        id: None,
+        name: "Top Keells Groceries".to_string(),
+        match_field: "merchant".to_string(),
+        match_pattern: "keells".to_string(),
+        direction_filter: Some("expense".to_string()),
+        min_amount_minor: None,
+        max_amount_minor: None,
+        set_category_id: Some(groceries),
+        set_merchant: None,
+        add_labels: vec![],
+        priority: 100,
+        is_enabled: true,
+    })
+    .unwrap();
+
+    let res = update_transaction(TxUpdateDto {
+        id: tx.id,
+        account_id: tx.account_id,
+        direction: "expense".to_string(),
+        amount_minor: tx.amount_minor,
+        merchant: tx.merchant.clone(),
+        category_id: Some(shopping),
+        labels: vec![],
+        occurred_at_ms: tx.occurred_at_ms,
+        notes: None,
+        is_excluded: false,
+        save_merchant_rule: true,
+    })
+    .unwrap();
+    assert_eq!(res.updated_count, 0);
+    assert_eq!(res.blocked_by_rule_name.as_deref(), Some("Top Keells Groceries"));
+
+    // Because tx was stamped category_source = 'manual', reapply_all_rules must NOT revert it.
+    assert_eq!(moneyyyy_core::api::reapply_all_rules(false).unwrap(), 0);
+    let after = query_transactions(empty_filter()).unwrap().remove(0);
+    assert_eq!(after.category_id, Some(shopping));
+}
