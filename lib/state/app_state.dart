@@ -58,7 +58,18 @@ abstract class MoneyRepository {
 
   Future<List<api.LedgerRowDto>> queryTransactions(api.LedgerFilterDto filter);
   Future<int> upsertManualTransaction(api.ManualTxInputDto input);
-  Future<void> updateTransaction(api.TxUpdateDto input);
+  Future<api.TxUpdateResultDto> updateTransaction(api.TxUpdateDto input);
+  Future<api.ApplyRuleResultDto> previewMerchantRuleMatches({
+    required int txId,
+    required String direction,
+    int? categoryId,
+    required String merchant,
+  });
+  Future<api.ApplyRuleResultDto> applyRuleToExisting(
+    int ruleId, {
+    required bool dryRun,
+  });
+  Future<int> reapplyAllRules({required bool dryRun});
   Future<void> deleteTransaction(int id);
   Future<void> unlinkTransfer(String pairId);
   Future<String> exportCsv(api.LedgerFilterDto filter);
@@ -270,8 +281,31 @@ class RustMoneyRepository implements MoneyRepository {
       api.upsertManualTransaction(input: input);
 
   @override
-  Future<void> updateTransaction(api.TxUpdateDto input) =>
+  Future<api.TxUpdateResultDto> updateTransaction(api.TxUpdateDto input) =>
       api.updateTransaction(input: input);
+
+  @override
+  Future<api.ApplyRuleResultDto> previewMerchantRuleMatches({
+    required int txId,
+    required String direction,
+    int? categoryId,
+    required String merchant,
+  }) => api.previewMerchantRuleMatches(
+    txId: txId,
+    direction: direction,
+    categoryId: categoryId,
+    merchant: merchant,
+  );
+
+  @override
+  Future<api.ApplyRuleResultDto> applyRuleToExisting(
+    int ruleId, {
+    required bool dryRun,
+  }) => api.applyRuleToExisting(ruleId: ruleId, dryRun: dryRun);
+
+  @override
+  Future<int> reapplyAllRules({required bool dryRun}) =>
+      api.reapplyAllRules(dryRun: dryRun);
 
   @override
   Future<void> deleteTransaction(int id) => api.deleteTransaction(id: id);

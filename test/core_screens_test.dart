@@ -46,6 +46,11 @@ class _CoreFakeRepository implements MoneyRepository {
   List<RawSmsDto> inboxMessages = const [];
   int ingestDuplicates = 0;
   int homeSummaryCalls = 0;
+  ApplyRuleResultDto previewRuleResult = const ApplyRuleResultDto(
+    updatedCount: 0,
+  );
+  TxUpdateResultDto updateTxResult = const TxUpdateResultDto(updatedCount: 0);
+  int previewMerchantRuleCalls = 0;
 
   bool notificationPermission = false;
   bool requestNotificationResult = false;
@@ -364,9 +369,30 @@ class _CoreFakeRepository implements MoneyRepository {
   }
 
   @override
-  Future<void> updateTransaction(TxUpdateDto input) async {
+  Future<TxUpdateResultDto> updateTransaction(TxUpdateDto input) async {
     updatedTxCalls.add(input);
+    return updateTxResult;
   }
+
+  @override
+  Future<ApplyRuleResultDto> previewMerchantRuleMatches({
+    required int txId,
+    required String direction,
+    int? categoryId,
+    required String merchant,
+  }) async {
+    previewMerchantRuleCalls++;
+    return previewRuleResult;
+  }
+
+  @override
+  Future<ApplyRuleResultDto> applyRuleToExisting(
+    int ruleId, {
+    required bool dryRun,
+  }) async => const ApplyRuleResultDto(updatedCount: 0);
+
+  @override
+  Future<int> reapplyAllRules({required bool dryRun}) async => 0;
 
   @override
   Future<void> deleteTransaction(int id) async {
@@ -1328,6 +1354,183 @@ void main() {
       expect(peekCalls, 1);
     });
   });
+
+  testWidgets(
+    'tx_editor_shows_single_uncategorized_option_and_disables_always_sort',
+    (tester) async {
+      final repo = _CoreFakeRepository(
+        categories: const [
+          CategoryDto(
+            id: 1,
+            name: 'Groceries',
+            isIncome: false,
+            isSystem: true,
+          ),
+          CategoryDto(
+            id: 99,
+            name: 'Uncategorized',
+            isIncome: false,
+            isSystem: true,
+          ),
+        ],
+      );
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      final tx = LedgerRowDto(
+        id: 10,
+        accountId: 1,
+        accountName: 'COMBANK',
+        direction: 'expense',
+        amountMinor: 150000,
+        merchant: 'Keells',
+        categoryId: 1,
+        categoryName: 'Groceries',
+        labels: const [],
+        occurredAtMs: DateTime(2026, 12, 1).millisecondsSinceEpoch,
+        source: 'sms',
+        isExcluded: false,
+      );
+
+      await tester.pumpWidget(_wrap(TxEditorSheet(appState: state, existing: tx)));
+      await tester.pumpAndSettle();
+
+      // Open category picker.
+      await tester.tap(find.text('Groceries'));
+      await tester.pumpAndSettle();
+
+      // Only one "Uncategorized" option should exist.
+      expect(find.text('Uncategorized'), findsOneWidget);
+
+      await tester.tap(find.text('Uncategorized'));
+      await tester.pumpAndSettle();
+
+      final alwaysSort = find.widgetWithText(
+        SwitchListTile,
+        'Always sort "Keells"',
+      );
+      await tester.ensureVisible(alwaysSort);
+      expect(tester.widget<SwitchListTile>(alwaysSort).onChanged, isNull);
+    },
+  );
+
+  testWidgets(
+    'tx_editor_previews_and_confirms_bulk_update_and_surfaces_blocking_rule',
+    (tester) async {
+      final repo = _CoreFakeRepository()
+        ..previewRuleResult = const ApplyRuleResultDto(updatedCount: 5)
+        ..updateTxResult = const TxUpdateResultDto(updatedCount: 5);
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      final tx = repo.transactions.first;
+      await tester.pumpWidget(
+        _wrap(
+          Builder(
+            builder: (ctx) => FilledButton(
+              onPressed: () => TxEditorSheet.show(
+                ctx,
+                appState: state,
+                existing: tx,
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      final alwaysSort = find.widgetWithText(
+        SwitchListTile,
+        'Always sort "${tx.merchant}"',
+      );
+      await tester.ensureVisible(alwaysSort);
+      await tester.tap(alwaysSort);
+      await tester.pumpAndSettle();
+
+      // Save -> preview dialog mentions 5 matching transactions; Cancel aborts.
+      await tester.tap(find.byKey(const Key('tx_save_button')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('5'), findsWidgets);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(repo.updatedTxCalls, isEmpty);
+
+      // Save again -> confirm applies update and shows SnackBar count.
+      await tester.tap(find.byKey(const Key('tx_save_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save & update'));
+      await tester.pumpAndSettle();
+      expect(repo.updatedTxCalls.length, 1);
+      expect(find.textContaining('updated 5 other transaction'), findsOneWidget);
+
+      ScaffoldMessenger.of(tester.element(find.text('Open'))).clearSnackBars();
+      await tester.pumpAndSettle();
+
+      // Blocked by higher-priority rule -> SnackBar names blocking rule.
+      repo.updateTxResult = const TxUpdateResultDto(
+        updatedCount: 0,
+        blockedByRuleName: 'High prio Keells',
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(alwaysSort);
+      await tester.tap(alwaysSort);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('tx_save_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save & update'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('High prio Keells'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'subscriptions_view_refreshes_app_state_on_track_dismiss_and_refresh',
+    (tester) async {
+      final repo = _CoreFakeRepository();
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      await tester.pumpWidget(_wrap(PlanScreen(appState: state)));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Subscriptions'));
+      await tester.pumpAndSettle();
+
+      var baseline = repo.homeSummaryCalls;
+      await tester.tap(find.byTooltip('Refresh detection'));
+      await tester.pumpAndSettle();
+      expect(repo.homeSummaryCalls, baseline + 1);
+
+      baseline = repo.homeSummaryCalls;
+      await tester.tap(find.text('Track'));
+      await tester.pumpAndSettle();
+      expect(repo.homeSummaryCalls, baseline + 1);
+
+      // Add a fresh candidate and dismiss it.
+      repo.subscriptions = [
+        ...repo.subscriptions,
+        const SubscriptionDto(
+          id: 99,
+          merchantKey: 'canva',
+          displayName: 'Canva',
+          amountMinor: 200000,
+          cadence: 'monthly',
+          monthlyEquivalentMinor: 200000,
+          status: 'candidate',
+        ),
+      ];
+      repo.homeSummary = _CoreFakeRepository._defaultSummary(pendingUnparsed: 1);
+      await state.refreshAll();
+      await tester.pumpAndSettle();
+      baseline = repo.homeSummaryCalls;
+      await tester.tap(find.text('Dismiss'));
+      await tester.pumpAndSettle();
+      expect(repo.homeSummaryCalls, baseline + 1);
+    },
+  );
 }
 
 class _TrackingDrainRepository extends _CoreFakeRepository {

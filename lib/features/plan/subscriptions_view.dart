@@ -89,6 +89,7 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
     setState(() => _refreshing = true);
     try {
       final count = await widget.appState.repository.refreshSubscriptions();
+      await widget.appState.refreshAll();
       await _load();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -112,6 +113,7 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
   Future<void> _setStatus(int id, String status) async {
     try {
       await widget.appState.repository.setSubscriptionStatus(id, status);
+      await widget.appState.refreshAll();
       await _load();
     } catch (e) {
       if (!mounted) return;
@@ -132,7 +134,10 @@ class _SubscriptionsViewState extends State<SubscriptionsView> {
         existing: existing,
       ),
     );
-    if (saved == true) await _load();
+    if (saved == true) {
+      await widget.appState.refreshAll();
+      await _load();
+    }
   }
 
   @override

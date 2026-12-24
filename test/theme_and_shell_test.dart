@@ -148,7 +148,25 @@ class FakeMoneyRepository implements MoneyRepository {
   Future<int> upsertManualTransaction(ManualTxInputDto input) async => 1;
 
   @override
-  Future<void> updateTransaction(TxUpdateDto input) async {}
+  Future<TxUpdateResultDto> updateTransaction(TxUpdateDto input) async =>
+      const TxUpdateResultDto(updatedCount: 0);
+
+  @override
+  Future<ApplyRuleResultDto> previewMerchantRuleMatches({
+    required int txId,
+    required String direction,
+    int? categoryId,
+    required String merchant,
+  }) async => const ApplyRuleResultDto(updatedCount: 0);
+
+  @override
+  Future<ApplyRuleResultDto> applyRuleToExisting(
+    int ruleId, {
+    required bool dryRun,
+  }) async => const ApplyRuleResultDto(updatedCount: 0);
+
+  @override
+  Future<int> reapplyAllRules({required bool dryRun}) async => 0;
 
   @override
   Future<void> deleteTransaction(int id) async {}

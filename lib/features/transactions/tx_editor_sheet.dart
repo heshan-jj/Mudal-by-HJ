@@ -50,6 +50,16 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
   bool get _isEditing => widget.existing != null;
   bool get _isTransfer => widget.existing?.transferPairId != null;
 
+  int? get _seededUncategorizedId {
+    for (final cat in widget.appState.categories) {
+      if (cat.name == 'Uncategorized') return cat.id;
+    }
+    return null;
+  }
+
+  bool _isUncategorized(int? categoryId) =>
+      categoryId == null || categoryId == _seededUncategorizedId;
+
   @override
   void initState() {
     super.initState();
@@ -67,7 +77,7 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
     _occurredAt = existing == null
         ? DateTime.now()
         : DateTime.fromMillisecondsSinceEpoch(existing.occurredAtMs);
-    _categoryId = existing?.categoryId;
+    _categoryId = existing?.categoryId ?? _seededUncategorizedId;
     _isExcluded = existing?.isExcluded ?? false;
 
     final activeAccounts = widget.appState.accounts
@@ -123,7 +133,7 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
       setState(() => _error = 'Select an account first.');
       return;
     }
-    if (_saveMerchantRule && _categoryId == null) {
+    if (_saveMerchantRule && _isUncategorized(_categoryId)) {
       setState(() => _error = 'Pick a category to save an auto-sort rule.');
       return;
     }
@@ -134,8 +144,10 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
     });
 
     final notes = _notesController.text.trim();
+    final messenger = ScaffoldMessenger.maybeOf(context);
     try {
       final existing = widget.existing;
+      TxUpdateResultDto? updateResult;
       if (existing == null) {
         await widget.appState.repository.upsertManualTransaction(
           ManualTxInputDto(
@@ -151,7 +163,46 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
           ),
         );
       } else {
-        await widget.appState.repository.updateTransaction(
+        if (_saveMerchantRule) {
+          final preview = await widget.appState.repository
+              .previewMerchantRuleMatches(
+                txId: existing.id,
+                direction: _direction,
+                categoryId: _categoryId,
+                merchant: merchant,
+              );
+          if (!mounted) return;
+          if (preview.updatedCount > 0) {
+            final count = preview.updatedCount;
+            final confirmed = await showDialog<bool>(
+              context: context,
+              builder: (dialogContext) => AlertDialog(
+                title: Text(
+                  'Update $count matching transaction${count == 1 ? '' : 's'}?',
+                ),
+                content: Text(
+                  'Also update $count other matching transaction${count == 1 ? '' : 's'}. '
+                  'Manual edits and linked transfers stay untouched.',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(false),
+                    child: const Text('Cancel'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(true),
+                    child: const Text('Save & update'),
+                  ),
+                ],
+              ),
+            );
+            if (confirmed != true) {
+              if (mounted) setState(() => _saving = false);
+              return;
+            }
+          }
+        }
+        updateResult = await widget.appState.repository.updateTransaction(
           TxUpdateDto(
             id: existing.id,
             accountId: accountId,
@@ -170,6 +221,27 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
       await widget.appState.refreshAll();
       if (!mounted) return;
       Navigator.of(context).pop(true);
+      if (updateResult != null && _saveMerchantRule && messenger != null) {
+        final blocked = updateResult.blockedByRuleName;
+        final updated = updateResult.updatedCount;
+        if (blocked != null) {
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(
+                'Rule saved, but higher-priority rule "$blocked" takes precedence',
+              ),
+            ),
+          );
+        } else if (updated > 0) {
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(
+                'Rule saved · updated $updated other transaction${updated == 1 ? '' : 's'}',
+              ),
+            ),
+          );
+        }
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -261,18 +333,20 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
         ),
     ];
 
+    final hasSeededUncat = _seededUncategorizedId != null;
     final categoryOptions = <AppPickerOption<int?>>[
-      AppPickerOption<int?>(
-        value: null,
-        label: 'Uncategorized',
-        leading: EntityBadge(
-          visual: BadgeVisual(
-            icon: Icons.label_outline_rounded,
-            color: scheme.onSurfaceVariant,
+      if (!hasSeededUncat)
+        AppPickerOption<int?>(
+          value: null,
+          label: 'Uncategorized',
+          leading: EntityBadge(
+            visual: BadgeVisual(
+              icon: Icons.label_outline_rounded,
+              color: scheme.onSurfaceVariant,
+            ),
+            size: 28,
           ),
-          size: 28,
         ),
-      ),
       for (final cat in widget.appState.categories)
         AppPickerOption<int?>(
           value: cat.id,
@@ -530,7 +604,7 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
                             padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
                             onChanged: (value) => setState(() {
                               _categoryId = value;
-                              if (value == null) {
+                              if (_isUncategorized(value)) {
                                 _saveMerchantRule = false;
                               }
                             }),
@@ -635,13 +709,13 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
                                 ),
                               ),
                               subtitle: Text(
-                                _categoryId == null
+                                _isUncategorized(_categoryId)
                                     ? 'Pick a category above to enable'
-                                    : 'Auto-categorize future bank SMS',
+                                    : 'Auto-categorize matching past & future transactions',
                                 style: theme.textTheme.bodySmall,
                               ),
                               value: _saveMerchantRule,
-                              onChanged: _categoryId == null
+                              onChanged: _isUncategorized(_categoryId)
                                   ? null
                                   : (v) =>
                                         setState(() => _saveMerchantRule = v),
