@@ -39,7 +39,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (entered.isNotEmpty) {
       await widget.appState.setUserName(entered);
     }
+    if (!widget.appState.notificationsEnabled) {
+      await widget.appState.setNotificationsEnabled(false);
+    }
     await widget.appState.completeOnboarding();
+  }
+
+  Future<void> _toggleNotifications(bool enable) async {
+    if (!enable) {
+      await widget.appState.setNotificationsEnabled(false);
+      return;
+    }
+    final granted = await widget.appState.requestNotificationPermission();
+    await widget.appState.setNotificationsEnabled(granted);
   }
 
   Future<void> _requestAndScan() async {
@@ -318,6 +330,28 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         ],
                       ],
                     ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Card(
+                  child: SwitchListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    secondary: EntityBadge(
+                      visual: BadgeVisual(
+                        icon: Icons.notifications_active_rounded,
+                        color: scheme.primary,
+                      ),
+                      size: 40,
+                    ),
+                    title: const Text('Transaction alerts'),
+                    subtitle: const Text(
+                      'Pop up amount & category when a bank SMS arrives',
+                    ),
+                    value: state.effectiveNotificationsEnabled,
+                    onChanged: _toggleNotifications,
                   ),
                 ),
                 const SizedBox(height: 24),

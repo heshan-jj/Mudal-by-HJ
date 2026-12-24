@@ -240,6 +240,32 @@ class _RulesScreenState extends State<RulesScreen> {
                       _IgnoredSendersScreen(appState: widget.appState),
                     ),
                   ),
+                  const Divider(indent: 72),
+                  SwitchListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
+                    secondary: EntityBadge(
+                      visual: BadgeVisual(
+                        icon: Icons.notifications_active_rounded,
+                        color: scheme.primary,
+                      ),
+                      size: 40,
+                    ),
+                    title: const Text('Transaction alerts'),
+                    subtitle: const Text(
+                      'Pop up amount & category when a bank SMS arrives',
+                    ),
+                    value: widget.appState.effectiveNotificationsEnabled,
+                    onChanged: (value) {
+                      if (value) {
+                        widget.appState.enableNotificationsFromSettings();
+                      } else {
+                        widget.appState.setNotificationsEnabled(false);
+                      }
+                    },
+                  ),
                 ],
               ),
             ),

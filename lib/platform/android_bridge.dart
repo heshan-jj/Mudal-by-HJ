@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Typed Dart wrapper around the Android Kotlin OS bridge channel.
