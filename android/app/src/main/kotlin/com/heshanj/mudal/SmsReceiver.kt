@@ -7,6 +7,14 @@ import android.provider.Telephony
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
+
+data class QueuedSmsEntry(
+    val queueId: String,
+    val sender: String,
+    val body: String,
+    val receivedAtMs: Long,
+)
 
 class SmsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -39,10 +47,16 @@ class SmsReceiver : BroadcastReceiver() {
         val incoming = grouped.map { (sender, pair) ->
             Triple(sender, pair.first.toString(), pair.second)
         }
+        var enqueued = false
         try {
             enqueue(context.applicationContext, incoming)
+            enqueued = true
         } catch (_: Exception) {
             // Never crash the broadcast receiver process or leak SMS content in logs.
+        }
+        if (enqueued) {
+            val pendingResult = goAsync()
+            SmsIngestCoordinator.drainFromBroadcast(context.applicationContext, pendingResult)
         }
     }
 
@@ -57,18 +71,68 @@ class SmsReceiver : BroadcastReceiver() {
                 val arr = readQueueArrayLocked(context)
                 for ((sender, body, ts) in messages) {
                     val obj = JSONObject()
+                        .put("queueId", UUID.randomUUID().toString())
                         .put("sender", sender)
                         .put("body", body)
                         .put("receivedAtMs", ts)
                     arr.put(obj)
                 }
-                val (ct, iv) = SecureKeyStore.encryptBytes(arr.toString().toByteArray(Charsets.UTF_8))
-                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit()
+                writeQueueArrayLocked(context, arr)
+            }
+
+        fun peekQueuedEntries(context: Context): List<QueuedSmsEntry> = synchronized(lock) {
+            val arr = readQueueArrayLocked(context)
+            var mutated = false
+            val out = ArrayList<QueuedSmsEntry>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val sender = obj.optString("sender", "")
+                val body = obj.optString("body", "")
+                val ts = obj.optLong("receivedAtMs", 0L)
+                if (sender.isEmpty() || body.isEmpty()) continue
+                var queueId = obj.optString("queueId", "")
+                if (queueId.isEmpty()) {
+                    queueId = UUID.randomUUID().toString()
+                    obj.put("queueId", queueId)
+                    mutated = true
+                }
+                out.add(QueuedSmsEntry(queueId, sender, body, ts))
+            }
+            if (mutated) {
+                writeQueueArrayLocked(context, arr)
+            }
+            out
+        }
+
+        fun ackQueuedIds(context: Context, ids: Set<String>) = synchronized(lock) {
+            if (ids.isEmpty()) return@synchronized
+            val arr = readQueueArrayLocked(context)
+            val remaining = JSONArray()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val sender = obj.optString("sender", "")
+                val body = obj.optString("body", "")
+                if (sender.isEmpty() || body.isEmpty()) continue
+                val queueId = obj.optString("queueId", "")
+                if (queueId.isNotEmpty() && ids.contains(queueId)) continue
+                remaining.put(obj)
+            }
+            writeQueueArrayLocked(context, remaining)
+        }
+
+        private fun writeQueueArrayLocked(context: Context, arr: JSONArray) {
+            val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            if (arr.length() == 0) {
+                editor.remove(KEY_QUEUE_CT).remove(KEY_QUEUE_IV).commit()
+            } else {
+                val (ct, iv) =
+                    SecureKeyStore.encryptBytes(arr.toString().toByteArray(Charsets.UTF_8))
+                editor
                     .putString(KEY_QUEUE_CT, Base64.encodeToString(ct, Base64.NO_WRAP))
                     .putString(KEY_QUEUE_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
                     .commit()
             }
+        }
 
         fun peekQueuedSms(context: Context): List<Map<String, Any>> = synchronized(lock) {
             toMessageList(readQueueArrayLocked(context))
@@ -90,17 +154,7 @@ class SmsReceiver : BroadcastReceiver() {
                     remaining.put(obj)
                 }
             }
-            val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-            if (remaining.length() == 0) {
-                editor.remove(KEY_QUEUE_CT).remove(KEY_QUEUE_IV).commit()
-            } else {
-                val (ct, iv) =
-                    SecureKeyStore.encryptBytes(remaining.toString().toByteArray(Charsets.UTF_8))
-                editor
-                    .putString(KEY_QUEUE_CT, Base64.encodeToString(ct, Base64.NO_WRAP))
-                    .putString(KEY_QUEUE_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
-                    .commit()
-            }
+            writeQueueArrayLocked(context, remaining)
         }
 
         private fun toMessageList(arr: JSONArray): List<Map<String, Any>> {
