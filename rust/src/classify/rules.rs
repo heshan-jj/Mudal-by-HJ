@@ -610,3 +610,450 @@ pub(crate) fn lookup_category_id(conn: &Connection, name: &str) -> Result<Option
     .optional()
     .map_err(|e| CoreError::Db(e.to_string()))
 }
+
+/// Summary returned by retroactive bulk rule operations and dry-run previews.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ApplyRuleResult {
+    pub updated_count: u32,
+    pub blocked_by_rule_name: Option<String>,
+}
+
+/// Unsaved rule specification used to preview `"Always sort ..."` bulk matches.
+#[derive(Debug, Clone)]
+pub struct RulePreviewSpec<'a> {
+    pub match_field: &'a str,
+    pub match_pattern: &'a str,
+    pub direction_filter: Option<&'a str>,
+    pub set_category_id: Option<i64>,
+    pub set_merchant: Option<&'a str>,
+    pub priority: i32,
+}
+
+struct BulkTxRow {
+    id: i64,
+    direction: Direction,
+    amount_minor: i64,
+    merchant: String,
+    raw_merchant: Option<String>,
+    category_id: Option<i64>,
+    category_name: Option<String>,
+    category_source: String,
+    labels_json: String,
+    subscription_id: Option<i64>,
+    subscription_status: Option<String>,
+    bank_key: String,
+    template_sender: Option<String>,
+}
+
+/// Applies a single enabled non-`raw_sms` rule to matching non-transfer, non-`manual`/non-`raw_sms` rows.
+/// When `dry_run` is `true`, computes counts and any blocking higher-priority rule without writing to SQLite.
+pub fn apply_rule_to_existing(
+    conn: &Connection,
+    rule_id: i64,
+    exclude_tx_id: Option<i64>,
+    dry_run: bool,
+) -> Result<ApplyRuleResult, CoreError> {
+    let (target_rule, is_enabled): (RuleRow, bool) = conn
+        .query_row(
+            "SELECT id, name, match_field, match_pattern, direction_filter, min_amount_minor,
+                    max_amount_minor, set_category_id, set_merchant, add_labels_json, priority, is_enabled
+             FROM rules
+             WHERE id = ?1",
+            params![rule_id],
+            |r| {
+                Ok((
+                    RuleRow {
+                        id: r.get(0)?,
+                        name: r.get(1)?,
+                        match_field: r.get(2)?,
+                        match_pattern: r.get(3)?,
+                        direction_filter: r.get(4)?,
+                        min_amount_minor: r.get(5)?,
+                        max_amount_minor: r.get(6)?,
+                        set_category_id: r.get(7)?,
+                        set_merchant: r.get(8)?,
+                        add_labels_json: r.get(9)?,
+                        priority: r.get(10)?,
+                    },
+                    r.get::<_, i64>(11)? != 0,
+                ))
+            },
+        )
+        .optional()
+        .map_err(|e| CoreError::Db(e.to_string()))?
+        .ok_or_else(|| CoreError::NotFound(format!("rule {rule_id} not found")))?;
+
+    if !is_enabled || target_rule.match_field.trim().eq_ignore_ascii_case("raw_sms") {
+        return Ok(ApplyRuleResult::default());
+    }
+
+    let enabled_rules = load_enabled_rules(conn)?;
+    apply_target_rule_against_list(conn, &target_rule, &enabled_rules, exclude_tx_id, dry_run)
+}
+
+/// Previews how many other transactions would change if `spec` were saved as an enabled rule.
+pub fn preview_rule_spec_matches(
+    conn: &Connection,
+    spec: &RulePreviewSpec<'_>,
+    exclude_tx_id: Option<i64>,
+) -> Result<ApplyRuleResult, CoreError> {
+    if spec.match_field.trim().eq_ignore_ascii_case("raw_sms") || spec.match_pattern.trim().is_empty() {
+        return Ok(ApplyRuleResult::default());
+    }
+
+    let mut enabled_rules = load_enabled_rules(conn)?;
+    let spec_field = spec.match_field.trim();
+    let spec_pattern = spec.match_pattern.trim();
+    let spec_dir = spec.direction_filter.map(str::trim).filter(|s| !s.is_empty());
+
+    // Mirror update_transaction's in-place rule upsert so an existing matching rule doesn't shadow itself.
+    let mut synthetic_id = i64::MAX;
+    if let Some(pos) = enabled_rules.iter().position(|r| {
+        r.match_field.trim().eq_ignore_ascii_case(spec_field)
+            && r.match_pattern.trim().eq_ignore_ascii_case(spec_pattern)
+            && r.direction_filter
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(|s| s.to_ascii_lowercase())
+                == spec_dir.map(|s| s.to_ascii_lowercase())
+    }) {
+        synthetic_id = enabled_rules[pos].id;
+        enabled_rules.remove(pos);
+    }
+
+    let target_rule = RuleRow {
+        id: synthetic_id,
+        name: "Preview".to_string(),
+        match_field: spec_field.to_string(),
+        match_pattern: spec_pattern.to_string(),
+        direction_filter: spec_dir.map(str::to_string),
+        min_amount_minor: None,
+        max_amount_minor: None,
+        set_category_id: spec.set_category_id,
+        set_merchant: spec.set_merchant.map(str::to_string),
+        add_labels_json: "[]".to_string(),
+        priority: spec.priority,
+    };
+    enabled_rules.push(target_rule.clone_row());
+    enabled_rules.sort_by(|a, b| b.priority.cmp(&a.priority).then_with(|| b.id.cmp(&a.id)));
+
+    apply_target_rule_against_list(conn, &target_rule, &enabled_rules, exclude_tx_id, true)
+}
+
+impl RuleRow {
+    fn clone_row(&self) -> Self {
+        Self {
+            id: self.id,
+            name: self.name.clone(),
+            match_field: self.match_field.clone(),
+            match_pattern: self.match_pattern.clone(),
+            direction_filter: self.direction_filter.clone(),
+            min_amount_minor: self.min_amount_minor,
+            max_amount_minor: self.max_amount_minor,
+            set_category_id: self.set_category_id,
+            set_merchant: self.set_merchant.clone(),
+            add_labels_json: self.add_labels_json.clone(),
+            priority: self.priority,
+        }
+    }
+}
+
+fn apply_target_rule_against_list(
+    conn: &Connection,
+    target_rule: &RuleRow,
+    enabled_rules: &[RuleRow],
+    exclude_tx_id: Option<i64>,
+    dry_run: bool,
+) -> Result<ApplyRuleResult, CoreError> {
+    let rows = load_bulk_candidates(conn)?;
+    let mut updated_count: u32 = 0;
+    let mut blocked_by_rule_name: Option<String> = None;
+
+    for row in rows {
+        if Some(row.id) == exclude_tx_id {
+            continue;
+        }
+        if matches!(row.category_source.as_str(), "manual" | "raw_sms") {
+            continue;
+        }
+        if !bulk_rule_matches(target_rule, &row) {
+            continue;
+        }
+
+        let mut win_cat_id: Option<i64> = None;
+        let mut win_cat_rule_id: Option<i64> = None;
+        let mut win_cat_rule_name: Option<String> = None;
+        let mut win_merchant: Option<String> = None;
+        let mut merged_labels = parse_labels_json(&row.labels_json);
+
+        for rule in enabled_rules {
+            if !bulk_rule_matches(rule, &row) {
+                continue;
+            }
+            if win_cat_id.is_none() && rule.set_category_id.is_some() {
+                win_cat_id = rule.set_category_id;
+                win_cat_rule_id = Some(rule.id);
+                win_cat_rule_name = Some(rule.name.clone());
+            }
+            if win_merchant.is_none() {
+                win_merchant = rule
+                    .set_merchant
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+            }
+            merge_labels(&mut merged_labels, &rule.add_labels_json)?;
+        }
+
+        if target_rule.set_category_id.is_some()
+            && win_cat_rule_id != Some(target_rule.id)
+            && win_cat_id != target_rule.set_category_id
+            && blocked_by_rule_name.is_none()
+        {
+            blocked_by_rule_name = win_cat_rule_name;
+        }
+
+        let new_cat_id = win_cat_id.or(row.category_id);
+        let new_cat_source = if win_cat_id.is_some() {
+            "rule"
+        } else {
+            row.category_source.as_str()
+        };
+        let new_merchant = win_merchant.unwrap_or_else(|| row.merchant.clone());
+        let new_labels_json = serde_json::to_string(&merged_labels)
+            .map_err(|e| CoreError::Parse(format!("failed to serialize labels: {e}")))?;
+
+        let changed = new_cat_id != row.category_id
+            || new_cat_source != row.category_source
+            || new_merchant != row.merchant
+            || new_labels_json != row.labels_json;
+
+        if changed {
+            updated_count = updated_count.saturating_add(1);
+            if !dry_run {
+                conn.execute(
+                    "UPDATE transactions
+                     SET category_id = ?1, category_source = ?2, merchant = ?3, labels_json = ?4
+                     WHERE id = ?5",
+                    params![new_cat_id, new_cat_source, new_merchant, new_labels_json, row.id],
+                )
+                .map_err(|e| CoreError::Db(e.to_string()))?;
+            }
+        }
+    }
+
+    Ok(ApplyRuleResult {
+        updated_count,
+        blocked_by_rule_name,
+    })
+}
+
+/// Re-evaluates all enabled rules and non-dismissed subscriptions against non-transfer,
+/// non-`manual`/non-`raw_sms` rows, preserving `paused` subscription links.
+pub fn reapply_all_rules(conn: &Connection, dry_run: bool) -> Result<u32, CoreError> {
+    let rows = load_bulk_candidates(conn)?;
+    let mut updated_count: u32 = 0;
+
+    for row in rows {
+        if matches!(row.category_source.as_str(), "manual" | "raw_sms") {
+            continue;
+        }
+        let sender_ref = Some(row.bank_key.as_str());
+        let class = classify_transaction_with_meta(
+            conn,
+            &row.merchant,
+            row.raw_merchant.as_deref(),
+            None,
+            sender_ref,
+            row.amount_minor,
+            row.direction,
+        )?;
+
+        let mut merged_labels = parse_labels_json(&row.labels_json);
+        for lbl in class.labels {
+            if !merged_labels.iter().any(|existing| existing.eq_ignore_ascii_case(&lbl)) {
+                merged_labels.push(lbl);
+            }
+        }
+        let new_labels_json = serde_json::to_string(&merged_labels)
+            .map_err(|e| CoreError::Parse(format!("failed to serialize labels: {e}")))?;
+
+        let new_sub_id = if class.subscription_id.is_some() {
+            class.subscription_id
+        } else if row.subscription_status.as_deref() == Some("paused") {
+            row.subscription_id
+        } else {
+            None
+        };
+
+        let is_currently_uncat = row.category_id.is_none()
+            || row
+                .category_name
+                .as_deref()
+                .map_or(false, |n| n == "Uncategorized");
+        let rule_or_sub_set_cat =
+            class.matched_rule_id.is_some() || class.category_source == "subscription";
+
+        let (new_cat_id, new_cat_source) = if rule_or_sub_set_cat {
+            (class.category_id, class.category_source)
+        } else if is_currently_uncat {
+            (class.category_id, "auto")
+        } else {
+            (row.category_id, row.category_source.as_str())
+        };
+
+        let changed = new_cat_id != row.category_id
+            || new_cat_source != row.category_source
+            || class.merchant != row.merchant
+            || new_labels_json != row.labels_json
+            || new_sub_id != row.subscription_id;
+
+        if changed {
+            updated_count = updated_count.saturating_add(1);
+            if !dry_run {
+                conn.execute(
+                    "UPDATE transactions
+                     SET category_id = ?1, category_source = ?2, merchant = ?3,
+                         labels_json = ?4, subscription_id = ?5
+                     WHERE id = ?6",
+                    params![
+                        new_cat_id,
+                        new_cat_source,
+                        class.merchant,
+                        new_labels_json,
+                        new_sub_id,
+                        row.id
+                    ],
+                )
+                .map_err(|e| CoreError::Db(e.to_string()))?;
+            }
+        }
+    }
+
+    Ok(updated_count)
+}
+
+fn load_bulk_candidates(conn: &Connection) -> Result<Vec<BulkTxRow>, CoreError> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT t.id, t.direction, t.amount_minor, t.merchant, t.raw_merchant,
+                    t.category_id, c.name, t.category_source, t.labels_json,
+                    t.subscription_id, s.status, a.bank_key, tpl.sender_pattern
+             FROM transactions t
+             JOIN accounts a ON a.id = t.account_id
+             LEFT JOIN categories c ON c.id = t.category_id
+             LEFT JOIN subscriptions s ON s.id = t.subscription_id
+             LEFT JOIN sms_templates tpl ON tpl.id = t.template_id
+             WHERE t.transfer_pair_id IS NULL
+               AND t.direction != 'transfer'
+             ORDER BY t.id ASC",
+        )
+        .map_err(|e| CoreError::Db(e.to_string()))?;
+
+    let rows = stmt
+        .query_map([], |r| {
+            let dir_str: String = r.get(1)?;
+            Ok((
+                r.get::<_, i64>(0)?,
+                dir_str,
+                r.get::<_, i64>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, Option<String>>(4)?,
+                r.get::<_, Option<i64>>(5)?,
+                r.get::<_, Option<String>>(6)?,
+                r.get::<_, String>(7)?,
+                r.get::<_, String>(8)?,
+                r.get::<_, Option<i64>>(9)?,
+                r.get::<_, Option<String>>(10)?,
+                r.get::<_, String>(11)?,
+                r.get::<_, Option<String>>(12)?,
+            ))
+        })
+        .map_err(|e| CoreError::Db(e.to_string()))?;
+
+    let mut out = Vec::new();
+    for item in rows {
+        let (
+            id,
+            dir_str,
+            amount_minor,
+            merchant,
+            raw_merchant,
+            category_id,
+            category_name,
+            category_source,
+            labels_json,
+            subscription_id,
+            subscription_status,
+            bank_key,
+            template_sender,
+        ) = item.map_err(|e| CoreError::Db(e.to_string()))?;
+        let direction = dir_str.parse::<Direction>()?;
+        out.push(BulkTxRow {
+            id,
+            direction,
+            amount_minor,
+            merchant,
+            raw_merchant,
+            category_id,
+            category_name,
+            category_source,
+            labels_json,
+            subscription_id,
+            subscription_status,
+            bank_key,
+            template_sender,
+        });
+    }
+    Ok(out)
+}
+
+fn bulk_rule_matches(rule: &RuleRow, row: &BulkTxRow) -> bool {
+    let raw_norm = row
+        .raw_merchant
+        .as_deref()
+        .map(normalize_merchant)
+        .filter(|s| !s.trim().is_empty());
+    let merchant_candidates =
+        build_merchant_candidates(&row.merchant, row.raw_merchant.as_deref(), raw_norm.as_deref());
+    if rule.match_field.trim().eq_ignore_ascii_case("sender") {
+        let pattern = rule.match_pattern.trim().to_lowercase();
+        if pattern.is_empty() {
+            return false;
+        }
+        if let Some(dir_filter) = rule.direction_filter.as_deref().map(str::trim) {
+            if !dir_filter.is_empty() && !dir_filter.eq_ignore_ascii_case(row.direction.as_str()) {
+                return false;
+            }
+        }
+        if let Some(min) = rule.min_amount_minor {
+            if row.amount_minor < min {
+                return false;
+            }
+        }
+        if let Some(max) = rule.max_amount_minor {
+            if row.amount_minor > max {
+                return false;
+            }
+        }
+        return row.bank_key.to_lowercase().contains(&pattern)
+            || row
+                .template_sender
+                .as_deref()
+                .map_or(false, |s| s.to_lowercase().contains(&pattern));
+    }
+    rule_matches_candidates(
+        rule,
+        &merchant_candidates,
+        None,
+        Some(row.bank_key.as_str()),
+        row.amount_minor,
+        row.direction,
+    )
+}
+
+fn parse_labels_json(raw: &str) -> Vec<String> {
+    serde_json::from_str::<Vec<String>>(raw).unwrap_or_default()
+}

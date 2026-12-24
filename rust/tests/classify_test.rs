@@ -1309,3 +1309,195 @@ fn ingest_persists_subscription_id_and_raw_sms_category_source() {
     })
     .unwrap();
 }
+
+#[test]
+fn apply_rule_to_existing_protects_manual_raw_sms_transfers_and_exclude_tx_id() {
+    let db = open_in_memory_for_test();
+    db.with_conn(|conn| {
+        let shopping = cat_id(conn, "Shopping");
+        let groceries = cat_id(conn, "Groceries");
+        let acc = resolve_or_create_account(conn, "COMBANK", Some("1234"), None, 1_000)?;
+
+        // (a) auto expense (should update)
+        let tx_a = insert_tx(conn, acc, Direction::Expense, 100_000, "Keells Super", None, Some(groceries), None, 1_000, None);
+        conn.execute("UPDATE transactions SET source = 'sms', category_source = 'auto', labels_json = '[\"weekly\"]' WHERE id = ?1", params![tx_a]).unwrap();
+        // (b) manual expense (protected)
+        let tx_b = insert_tx(conn, acc, Direction::Expense, 200_000, "Keells Super", None, Some(groceries), None, 2_000, None);
+        conn.execute("UPDATE transactions SET category_source = 'manual' WHERE id = ?1", params![tx_b]).unwrap();
+        // (c) raw_sms expense (protected)
+        let tx_c = insert_tx(conn, acc, Direction::Expense, 300_000, "Keells Super", None, Some(groceries), None, 3_000, None);
+        conn.execute("UPDATE transactions SET source = 'sms', category_source = 'raw_sms' WHERE id = ?1", params![tx_c]).unwrap();
+        // (d) linked transfer (protected)
+        let tx_d = insert_tx(conn, acc, Direction::Transfer, 400_000, "Keells Super", None, Some(groceries), None, 4_000, None);
+        conn.execute("UPDATE transactions SET transfer_pair_id = 'trf_1_2', category_source = 'auto' WHERE id = ?1", params![tx_d]).unwrap();
+        // (e) auto expense excluded via exclude_tx_id (protected)
+        let tx_e = insert_tx(conn, acc, Direction::Expense, 500_000, "Keells Super", None, Some(groceries), None, 5_000, None);
+        conn.execute("UPDATE transactions SET source = 'sms', category_source = 'auto' WHERE id = ?1", params![tx_e]).unwrap();
+
+        conn.execute(
+            "INSERT INTO rules (name, match_field, match_pattern, set_category_id, add_labels_json, priority, is_enabled)
+             VALUES ('Keells Shopping', 'merchant', 'keells', ?1, '[\"groceries-run\"]', 50, 1)",
+            params![shopping],
+        )
+        .unwrap();
+        let rule_id = conn.last_insert_rowid();
+
+        let dry = moneyyyy_core::classify::apply_rule_to_existing(conn, rule_id, Some(tx_e), true)?;
+        assert_eq!(dry.updated_count, 1);
+        assert_eq!(dry.blocked_by_rule_name, None);
+
+        // Dry run must leave tx_a unchanged.
+        let cat_a_before: Option<i64> = conn.query_row("SELECT category_id FROM transactions WHERE id = ?1", params![tx_a], |r| r.get(0)).unwrap();
+        assert_eq!(cat_a_before, Some(groceries));
+
+        let applied = moneyyyy_core::classify::apply_rule_to_existing(conn, rule_id, Some(tx_e), false)?;
+        assert_eq!(applied.updated_count, 1);
+
+        let (cat_a, src_a, labels_a): (Option<i64>, String, String) = conn
+            .query_row("SELECT category_id, category_source, labels_json FROM transactions WHERE id = ?1", params![tx_a], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap();
+        assert_eq!(cat_a, Some(shopping));
+        assert_eq!(src_a, "rule");
+        assert!(labels_a.contains("weekly") && labels_a.contains("groceries-run"));
+
+        for protected_id in [tx_b, tx_c, tx_d, tx_e] {
+            let cat: Option<i64> = conn.query_row("SELECT category_id FROM transactions WHERE id = ?1", params![protected_id], |r| r.get(0)).unwrap();
+            assert_eq!(cat, Some(groceries), "protected tx {protected_id} must not change");
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn apply_rule_to_existing_reports_higher_priority_blocking_rule() {
+    let db = open_in_memory_for_test();
+    db.with_conn(|conn| {
+        let groceries = cat_id(conn, "Groceries");
+        let dining = cat_id(conn, "Dining");
+        let acc = resolve_or_create_account(conn, "COMBANK", Some("1234"), None, 1_000)?;
+        let tx = insert_tx(conn, acc, Direction::Expense, 100_000, "Keells Super", None, Some(groceries), None, 1_000, None);
+        conn.execute("UPDATE transactions SET source = 'sms', category_source = 'auto' WHERE id = ?1", params![tx]).unwrap();
+
+        conn.execute(
+            "INSERT INTO rules (name, match_field, match_pattern, set_category_id, priority, is_enabled)
+             VALUES ('Keells Groceries', 'merchant', 'keells', ?1, 100, 1)",
+            params![groceries],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO rules (name, match_field, match_pattern, set_category_id, priority, is_enabled)
+             VALUES ('Keells Dining', 'merchant', 'keells', ?1, 50, 1)",
+            params![dining],
+        )
+        .unwrap();
+        let low_rule_id = conn.last_insert_rowid();
+
+        let res = moneyyyy_core::classify::apply_rule_to_existing(conn, low_rule_id, None, false)?;
+        assert_eq!(res.blocked_by_rule_name.as_deref(), Some("Keells Groceries"));
+        let cat: Option<i64> = conn.query_row("SELECT category_id FROM transactions WHERE id = ?1", params![tx], |r| r.get(0)).unwrap();
+        assert_eq!(cat, Some(groceries));
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn apply_rule_to_existing_skips_raw_sms_rules_and_matches_sender_via_bank_key() {
+    let db = open_in_memory_for_test();
+    db.with_conn(|conn| {
+        let shopping = cat_id(conn, "Shopping");
+        let uncat = cat_id(conn, "Uncategorized");
+        let combank = resolve_or_create_account(conn, "COMBANK", Some("1234"), None, 1_000)?;
+        let hnb = resolve_or_create_account(conn, "HNB", Some("5678"), None, 1_000)?;
+        let tx_comb = insert_tx(conn, combank, Direction::Expense, 10_000, "Mystery A", None, Some(uncat), None, 1_000, None);
+        let tx_hnb = insert_tx(conn, hnb, Direction::Expense, 20_000, "Mystery B", None, Some(uncat), None, 2_000, None);
+        conn.execute("UPDATE transactions SET source = 'sms', category_source = 'auto' WHERE id IN (?1, ?2)", params![tx_comb, tx_hnb]).unwrap();
+
+        conn.execute(
+            "INSERT INTO rules (name, match_field, match_pattern, set_category_id, priority, is_enabled)
+             VALUES ('Raw Ignore', 'raw_sms', 'mystery', ?1, 50, 1)",
+            params![shopping],
+        )
+        .unwrap();
+        let raw_rule_id = conn.last_insert_rowid();
+        assert_eq!(moneyyyy_core::classify::apply_rule_to_existing(conn, raw_rule_id, None, false)?.updated_count, 0);
+
+        conn.execute(
+            "INSERT INTO rules (name, match_field, match_pattern, set_category_id, priority, is_enabled)
+             VALUES ('ComBank Shop', 'sender', 'COMBANK', ?1, 50, 1)",
+            params![shopping],
+        )
+        .unwrap();
+        let sender_rule_id = conn.last_insert_rowid();
+        let res = moneyyyy_core::classify::apply_rule_to_existing(conn, sender_rule_id, None, false)?;
+        assert_eq!(res.updated_count, 1);
+
+        let c_comb: Option<i64> = conn.query_row("SELECT category_id FROM transactions WHERE id = ?1", params![tx_comb], |r| r.get(0)).unwrap();
+        let c_hnb: Option<i64> = conn.query_row("SELECT category_id FROM transactions WHERE id = ?1", params![tx_hnb], |r| r.get(0)).unwrap();
+        assert_eq!(c_comb, Some(shopping));
+        assert_eq!(c_hnb, Some(uncat));
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn reapply_all_rules_preserves_manual_raw_sms_and_paused_subscriptions() {
+    let db = open_in_memory_for_test();
+    db.with_conn(|conn| {
+        let shopping = cat_id(conn, "Shopping");
+        let dining = cat_id(conn, "Dining");
+        let groceries = cat_id(conn, "Groceries");
+        let uncat = cat_id(conn, "Uncategorized");
+        let acc = resolve_or_create_account(conn, "COMBANK", Some("1234"), None, 1_000)?;
+
+        conn.execute(
+            "INSERT INTO subscriptions (merchant_key, display_name, amount_minor, cadence, category_id, status)
+             VALUES ('paused club', 'Paused Club', 50000, 'monthly', ?1, 'paused')",
+            params![shopping],
+        )
+        .unwrap();
+        let paused_sub_id = conn.last_insert_rowid();
+
+        let tx_manual = insert_tx(conn, acc, Direction::Expense, 10_000, "Burger Place", None, Some(shopping), None, 1_000, None);
+        conn.execute("UPDATE transactions SET category_source = 'manual' WHERE id = ?1", params![tx_manual]).unwrap();
+
+        let tx_raw = insert_tx(conn, acc, Direction::Expense, 20_000, "Burger Place", None, Some(shopping), None, 2_000, None);
+        conn.execute("UPDATE transactions SET source = 'sms', category_source = 'raw_sms' WHERE id = ?1", params![tx_raw]).unwrap();
+
+        let tx_rule = insert_tx(conn, acc, Direction::Expense, 30_000, "Burger Place", None, Some(uncat), None, 3_000, None);
+        conn.execute("UPDATE transactions SET source = 'sms', category_source = 'auto' WHERE id = ?1", params![tx_rule]).unwrap();
+
+        let tx_paused = insert_tx(conn, acc, Direction::Expense, 50_000, "Paused Club", None, Some(shopping), None, 4_000, None);
+        conn.execute("UPDATE transactions SET source = 'sms', category_source = 'auto', subscription_id = ?2 WHERE id = ?1", params![tx_paused, paused_sub_id]).unwrap();
+
+        let tx_builtin = insert_tx(conn, acc, Direction::Expense, 40_000, "Keells Super", None, Some(uncat), None, 5_000, None);
+        conn.execute("UPDATE transactions SET source = 'sms', category_source = 'auto' WHERE id = ?1", params![tx_builtin]).unwrap();
+
+        conn.execute(
+            "INSERT INTO rules (name, match_field, match_pattern, set_category_id, priority, is_enabled)
+             VALUES ('Burger Dining', 'merchant', 'burger', ?1, 50, 1)",
+            params![dining],
+        )
+        .unwrap();
+
+        let dry = moneyyyy_core::classify::reapply_all_rules(conn, true)?;
+        assert_eq!(dry, 2); // tx_rule + tx_builtin
+
+        let applied = moneyyyy_core::classify::reapply_all_rules(conn, false)?;
+        assert_eq!(applied, 2);
+
+        let cat = |id: i64| -> Option<i64> {
+            conn.query_row("SELECT category_id FROM transactions WHERE id = ?1", params![id], |r| r.get(0)).unwrap()
+        };
+        assert_eq!(cat(tx_manual), Some(shopping));
+        assert_eq!(cat(tx_raw), Some(shopping));
+        assert_eq!(cat(tx_rule), Some(dining));
+        assert_eq!(cat(tx_builtin), Some(groceries));
+        let paused_link: Option<i64> = conn.query_row("SELECT subscription_id FROM transactions WHERE id = ?1", params![tx_paused], |r| r.get(0)).unwrap();
+        assert_eq!(paused_link, Some(paused_sub_id));
+        Ok(())
+    })
+    .unwrap();
+}
