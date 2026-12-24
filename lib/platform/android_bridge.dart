@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Typed Dart wrapper around the Android Kotlin OS bridge channel.
@@ -57,6 +58,63 @@ class AndroidBridge {
   Future<void> ackQueuedSms(int count) async {
     await _channel.invokeMethod<void>('ackQueuedSms', <String, dynamic>{
       'count': count,
+    });
+  }
+
+  Future<Map<String, int>?> drainQueuedSms() async {
+    final raw = await _channel.invokeMapMethod<dynamic, dynamic>(
+      'drainQueuedSms',
+    );
+    if (raw == null) {
+      return null;
+    }
+    return <String, int>{
+      'parsed': (raw['parsed'] as num?)?.toInt() ?? 0,
+      'queuedUnparsed': (raw['queuedUnparsed'] as num?)?.toInt() ?? 0,
+      'ignored': (raw['ignored'] as num?)?.toInt() ?? 0,
+      'duplicates': (raw['duplicates'] as num?)?.toInt() ?? 0,
+    };
+  }
+
+  Future<bool> hasNotificationPermission() async {
+    return await _channel.invokeMethod<bool>('hasNotificationPermission') ??
+        false;
+  }
+
+  Future<bool> requestNotificationPermission() async {
+    return await _channel.invokeMethod<bool>('requestNotificationPermission') ??
+        false;
+  }
+
+  Future<void> openNotificationSettings() async {
+    await _channel.invokeMethod<void>('openNotificationSettings');
+  }
+
+  Future<String?> consumePendingTab() async {
+    return _channel.invokeMethod<String>('consumePendingTab');
+  }
+
+  void setEventHandlers({
+    VoidCallback? onTransactionsIngested,
+    ValueChanged<String>? onOpenTabRequested,
+  }) {
+    if (onTransactionsIngested == null && onOpenTabRequested == null) {
+      _channel.setMethodCallHandler(null);
+      return;
+    }
+    _channel.setMethodCallHandler((call) async {
+      switch (call.method) {
+        case 'onTransactionsIngested':
+          onTransactionsIngested?.call();
+          break;
+        case 'onOpenTabRequested':
+          final tab = call.arguments;
+          if (tab is String && tab.isNotEmpty) {
+            onOpenTabRequested?.call(tab);
+          }
+          break;
+      }
+      return null;
     });
   }
 

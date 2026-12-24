@@ -1,10 +1,13 @@
 package com.heshanj.mudal
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.core.app.ActivityCompat
 import androidx.core.content.FileProvider
@@ -20,32 +23,71 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL_NAME = "com.heshanj.moneyyyy/platform"
         private const val REQUEST_SMS_PERMISSIONS = 7001
         private const val REQUEST_SAVE_CSV = 7002
+        private const val REQUEST_NOTIFICATION_PERMISSION = 7003
         private const val DB_FILENAME = "moneyyyy.db"
         private const val EXPORTS_DIR = "exports"
         private const val DEFAULT_CSV_NAME = "moneyyyy-export.csv"
     }
 
     private val ioExecutor = Executors.newSingleThreadExecutor()
+    private var methodChannel: MethodChannel? = null
     private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingNotificationPermissionResult: MethodChannel.Result? = null
     private var pendingSaveResult: MethodChannel.Result? = null
     private var pendingSaveContent: String? = null
+    private var pendingTab: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) == 0) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
+        pendingTab = intent?.getStringExtra(NotificationHelper.EXTRA_OPEN_TAB)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val tab = intent.getStringExtra(NotificationHelper.EXTRA_OPEN_TAB)
+        if (!tab.isNullOrEmpty()) {
+            val channel = methodChannel
+            if (channel != null) {
+                runOnUiThread { channel.invokeMethod("onOpenTabRequested", tab) }
+            } else {
+                pendingTab = tab
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        SmsIngestCoordinator.setForeground(true)
+    }
+
+    override fun onPause() {
+        SmsIngestCoordinator.setForeground(false)
+        super.onPause()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL_NAME)
-            .setMethodCallHandler(::handleMethodCall)
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL_NAME)
+        channel.setMethodCallHandler(::handleMethodCall)
+        methodChannel = channel
+        SmsIngestCoordinator.setListener {
+            runOnUiThread {
+                methodChannel?.invokeMethod("onTransactionsIngested", null)
+            }
+        }
     }
 
     override fun onDestroy() {
+        SmsIngestCoordinator.setListener(null)
+        SmsIngestCoordinator.setForeground(false)
+        methodChannel = null
         ioExecutor.shutdownNow()
         pendingPermissionResult = null
+        pendingNotificationPermissionResult = null
         pendingSaveResult = null
         pendingSaveContent = null
         super.onDestroy()
@@ -99,6 +141,74 @@ class MainActivity : FlutterActivity() {
                     SmsReceiver.ackQueuedSms(applicationContext, count)
                     true
                 }
+            }
+
+            "drainQueuedSms" -> {
+                SmsIngestCoordinator.drainAsync(
+                    context = applicationContext,
+                    allowNotifications = false,
+                ) { drainResult ->
+                    if (drainResult.skipped) {
+                        result.success(null)
+                    } else {
+                        result.success(drainResult.toMap())
+                    }
+                }
+            }
+
+            "hasNotificationPermission" -> {
+                result.success(NotificationHelper.hasEffectivePermission(applicationContext))
+            }
+
+            "requestNotificationPermission" -> {
+                if (NotificationHelper.hasEffectivePermission(applicationContext)) {
+                    result.success(true)
+                    return
+                }
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    result.success(false)
+                    return
+                }
+                if (pendingNotificationPermissionResult != null) {
+                    result.error(
+                        "PERMISSION_BUSY",
+                        "Notification permission request already in progress",
+                        null,
+                    )
+                    return
+                }
+                pendingNotificationPermissionResult = result
+                ActivityCompat.requestPermissions(
+                    this,
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                    REQUEST_NOTIFICATION_PERMISSION,
+                )
+            }
+
+            "openNotificationSettings" -> {
+                NotificationHelper.ensureChannel(applicationContext)
+                val settingsIntent = if (NotificationHelper.isChannelBlocked(applicationContext)) {
+                    Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        putExtra(Settings.EXTRA_CHANNEL_ID, NotificationHelper.CHANNEL_ID)
+                    }
+                } else {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                        putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    }
+                }
+                try {
+                    startActivity(settingsIntent)
+                    result.success(true)
+                } catch (e: Exception) {
+                    result.error("SETTINGS_ERROR", e.message, null)
+                }
+            }
+
+            "consumePendingTab" -> {
+                val tab = pendingTab
+                pendingTab = null
+                result.success(tab)
             }
 
             "updateWidgetSnapshot" -> {
@@ -195,6 +305,15 @@ class MainActivity : FlutterActivity() {
             val granted = grantResults.isNotEmpty() &&
                 grantResults.all { it == PackageManager.PERMISSION_GRANTED } &&
                 SmsReader.hasPermissions(this)
+            callback?.success(granted)
+            return
+        }
+        if (requestCode == REQUEST_NOTIFICATION_PERMISSION) {
+            val callback = pendingNotificationPermissionResult
+            pendingNotificationPermissionResult = null
+            val granted = grantResults.isNotEmpty() &&
+                grantResults.all { it == PackageManager.PERMISSION_GRANTED } &&
+                NotificationHelper.hasEffectivePermission(applicationContext)
             callback?.success(granted)
             return
         }

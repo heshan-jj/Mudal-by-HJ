@@ -142,4 +142,85 @@ void main() {
     expect(await bridge.saveCsvWithPicker('a.csv', 'x'), isFalse);
     expect(await bridge.shareCsv('a.csv', 'x'), isFalse);
   });
+
+  test('dispatches notification, drain, and tab routing methods', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          switch (call.method) {
+            case 'drainQueuedSms':
+              return <String, dynamic>{
+                'parsed': 1,
+                'queuedUnparsed': 0,
+                'ignored': 0,
+                'duplicates': 0,
+              };
+            case 'hasNotificationPermission':
+              return true;
+            case 'requestNotificationPermission':
+              return false;
+            case 'openNotificationSettings':
+              return null;
+            case 'consumePendingTab':
+              return 'activity';
+            default:
+              return null;
+          }
+        });
+
+    expect(await bridge.drainQueuedSms(), {
+      'parsed': 1,
+      'queuedUnparsed': 0,
+      'ignored': 0,
+      'duplicates': 0,
+    });
+    expect(await bridge.hasNotificationPermission(), isTrue);
+    expect(await bridge.requestNotificationPermission(), isFalse);
+    await bridge.openNotificationSettings();
+    expect(await bridge.consumePendingTab(), 'activity');
+
+    expect(calls.map((c) => c.method).toList(), [
+      'drainQueuedSms',
+      'hasNotificationPermission',
+      'requestNotificationPermission',
+      'openNotificationSettings',
+      'consumePendingTab',
+    ]);
+  });
+
+  test('drainQueuedSms returns null when skipped and event handlers fire', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (_) async => null);
+
+    expect(await bridge.drainQueuedSms(), isNull);
+    expect(await bridge.hasNotificationPermission(), isFalse);
+    expect(await bridge.requestNotificationPermission(), isFalse);
+    expect(await bridge.consumePendingTab(), isNull);
+
+    var ingestedCount = 0;
+    String? requestedTab;
+    bridge.setEventHandlers(
+      onTransactionsIngested: () => ingestedCount++,
+      onOpenTabRequested: (tab) => requestedTab = tab,
+    );
+
+    const codec = StandardMethodCodec();
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage(
+          channel.name,
+          codec.encodeMethodCall(const MethodCall('onTransactionsIngested')),
+          (_) {},
+        );
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage(
+          channel.name,
+          codec.encodeMethodCall(
+            const MethodCall('onOpenTabRequested', 'activity'),
+          ),
+          (_) {},
+        );
+
+    expect(ingestedCount, 1);
+    expect(requestedTab, 'activity');
+  });
 }
