@@ -4,6 +4,7 @@ use std::sync::Mutex;
 
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, TimeZone};
 use rusqlite::{params, OptionalExtension};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::classify;
@@ -34,11 +35,46 @@ pub struct RawSmsDto {
     pub received_at_ms: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IngestReportDto {
     pub parsed: u32,
     pub queued_unparsed: u32,
     pub ignored: u32,
     pub duplicates: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GoalSnapshotDto {
+    pub name: String,
+    pub current_minor: i64,
+    pub target_minor: i64,
+    pub percent: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WidgetSnapshotDto {
+    pub today_spent_minor: i64,
+    pub today_date_slst: String,
+    pub goals: Vec<GoalSnapshotDto>,
+}
+
+#[flutter_rust_bridge::frb(ignore)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NotificationTxDto {
+    pub id: i64,
+    pub direction: String,
+    pub amount_minor: i64,
+    pub category_name: String,
+}
+
+#[flutter_rust_bridge::frb(ignore)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NotificationBatchResult {
+    pub skipped_not_onboarded: bool,
+    pub notifications_enabled: bool,
+    pub report: IngestReportDto,
+    pub transactions: Vec<NotificationTxDto>,
+    pub widget_snapshot: WidgetSnapshotDto,
 }
 
 pub struct UnparsedSmsDto {
@@ -317,25 +353,35 @@ pub fn ping() -> String {
 }
 
 pub fn init_db(db_path: String, key: Vec<u8>) -> Result<(), String> {
-    let key_hash = hash_key(&key);
     let mut guard = DB
         .lock()
         .map_err(|_| "database mutex poisoned".to_string())?;
+    ensure_db_open(&mut guard, &db_path, &key).map_err(|e| e.to_string())
+}
+
+fn ensure_db_open<'a>(
+    guard: &'a mut Option<ActiveDb>,
+    db_path: &str,
+    key: &[u8],
+) -> Result<(), CoreError> {
+    let key_hash = hash_key(key);
     if let Some(active) = guard.as_ref() {
         if active.path == db_path && active.key_hash == key_hash {
             return Ok(());
         }
         if active.key_hash != key_hash {
-            return Err("invalid database key for already-initialized database".to_string());
+            return Err(CoreError::Crypto(
+                "invalid database key for already-initialized database".to_string(),
+            ));
         }
-        return Err("database is already initialized with a different path".to_string());
+        return Err(CoreError::InvalidInput(
+            "database is already initialized with a different path".to_string(),
+        ));
     }
-    let database = db::open_encrypted(&db_path, &key).map_err(|e| e.to_string())?;
-    database
-        .with_conn(sms::seed_builtin_templates)
-        .map_err(|e| e.to_string())?;
+    let database = db::open_encrypted(db_path, key)?;
+    database.with_conn(sms::seed_builtin_templates)?;
     *guard = Some(ActiveDb {
-        path: db_path,
+        path: db_path.to_string(),
         key_hash,
         database,
     });
@@ -376,6 +422,179 @@ pub fn ingest_sms_batch(batch: Vec<RawSmsDto>) -> Result<IngestReportDto, String
             duplicates: to_u32(report.duplicates),
         })
     })
+}
+
+const NOTIFICATION_RECENCY_WINDOW_MS: i64 = 10 * 60 * 1000;
+const NOTIFICATION_FUTURE_SKEW_MS: i64 = 60 * 1000;
+
+/// Ingests an SMS batch for background Android JNI processing: skips without mutating DB if
+/// onboarding is incomplete, filters notification candidates to recent SMS (last 10 minutes),
+/// and returns both qualifying notification transactions and a fresh widget snapshot.
+#[flutter_rust_bridge::frb(ignore)]
+pub fn ingest_sms_for_notification(
+    db_path: &str,
+    key: &[u8],
+    batch: &[RawSms],
+    now_ms: i64,
+) -> Result<NotificationBatchResult, CoreError> {
+    let mut guard = DB
+        .lock()
+        .map_err(|_| CoreError::Db("database mutex poisoned".to_string()))?;
+    ensure_db_open(&mut guard, db_path, key)?;
+    let database = &guard.as_ref().expect("db initialized").database;
+
+    let (onboarding_done, notifications_enabled) = database.with_conn(|conn| {
+        Ok((
+            read_bool_setting(conn, "onboarding_done", false)?,
+            read_bool_setting(conn, "notifications_enabled", false)?,
+        ))
+    })?;
+
+    if !onboarding_done {
+        let (_, _, slst_date) = slst_day_bounds(now_ms)?;
+        return Ok(NotificationBatchResult {
+            skipped_not_onboarded: true,
+            notifications_enabled: false,
+            report: IngestReportDto {
+                parsed: 0,
+                queued_unparsed: 0,
+                ignored: 0,
+                duplicates: 0,
+            },
+            transactions: Vec::new(),
+            widget_snapshot: WidgetSnapshotDto {
+                today_spent_minor: 0,
+                today_date_slst: slst_date,
+                goals: Vec::new(),
+            },
+        });
+    }
+
+    let detail = sms::ingest_sms_batch_detailed(database, batch)?;
+    if detail.report.parsed > 0 {
+        subs::detect_subscription_candidates(database)?;
+    }
+
+    let recent_ids: Vec<i64> = detail
+        .inserted
+        .iter()
+        .filter(|item| {
+            now_ms.saturating_sub(item.received_at_ms) <= NOTIFICATION_RECENCY_WINDOW_MS
+                && item.received_at_ms <= now_ms.saturating_add(NOTIFICATION_FUTURE_SKEW_MS)
+        })
+        .map(|item| item.id)
+        .collect();
+
+    let transactions = if recent_ids.is_empty() {
+        Vec::new()
+    } else {
+        database.with_conn(|conn| {
+            let mut out = Vec::with_capacity(recent_ids.len());
+            let mut stmt = conn
+                .prepare(
+                    "SELECT t.id, t.direction, t.amount_minor, COALESCE(c.name, 'Uncategorized')
+                     FROM transactions t
+                     LEFT JOIN categories c ON c.id = t.category_id
+                     WHERE t.id = ?1",
+                )
+                .map_err(db_err)?;
+            for tx_id in recent_ids {
+                if let Some(row) = stmt
+                    .query_row(params![tx_id], |r| {
+                        Ok(NotificationTxDto {
+                            id: r.get(0)?,
+                            direction: r.get(1)?,
+                            amount_minor: r.get(2)?,
+                            category_name: r.get(3)?,
+                        })
+                    })
+                    .optional()
+                    .map_err(db_err)?
+                {
+                    out.push(row);
+                }
+            }
+            Ok(out)
+        })?
+    };
+
+    let widget_snapshot = compute_widget_snapshot(database, now_ms)?;
+
+    Ok(NotificationBatchResult {
+        skipped_not_onboarded: false,
+        notifications_enabled,
+        report: IngestReportDto {
+            parsed: to_u32(detail.report.parsed),
+            queued_unparsed: to_u32(detail.report.queued_unparsed),
+            ignored: to_u32(detail.report.ignored),
+            duplicates: to_u32(detail.report.duplicates),
+        },
+        transactions,
+        widget_snapshot,
+    })
+}
+
+pub fn get_widget_snapshot(now_ms: i64) -> Result<WidgetSnapshotDto, String> {
+    with_db(|database| compute_widget_snapshot(database, now_ms))
+}
+
+fn compute_widget_snapshot(database: &Database, now_ms: i64) -> Result<WidgetSnapshotDto, CoreError> {
+    let (day_start, day_end, slst_date) = slst_day_bounds(now_ms)?;
+    let today_spent_minor: i64 = database.with_conn(|conn| {
+        conn.query_row(
+            "SELECT COALESCE(SUM(amount_minor), 0)
+             FROM transactions
+             WHERE direction = 'expense'
+               AND is_excluded = 0
+               AND occurred_at >= ?1
+               AND occurred_at <= ?2",
+            params![day_start, day_end],
+            |r| r.get(0),
+        )
+        .map_err(db_err)
+    })?;
+
+    let mut goals = plan::compute_goal_progress(database, now_ms)?;
+    goals.sort_by(|a, b| {
+        a.is_completed
+            .cmp(&b.is_completed)
+            .then_with(|| b.percent.total_cmp(&a.percent))
+    });
+    let top_goals = goals
+        .into_iter()
+        .take(3)
+        .map(|g| GoalSnapshotDto {
+            name: g.name,
+            current_minor: g.current_minor,
+            target_minor: g.target_minor,
+            percent: g.percent,
+        })
+        .collect();
+
+    Ok(WidgetSnapshotDto {
+        today_spent_minor,
+        today_date_slst: slst_date,
+        goals: top_goals,
+    })
+}
+
+fn read_bool_setting(
+    conn: &rusqlite::Connection,
+    key: &str,
+    default: bool,
+) -> Result<bool, CoreError> {
+    let raw: Option<String> = conn
+        .query_row(
+            "SELECT value_json FROM settings WHERE key = ?1",
+            params![key],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(db_err)?;
+    Ok(raw
+        .and_then(|json| serde_json::from_str::<serde_json::Value>(&json).ok())
+        .and_then(|v| v.as_bool())
+        .unwrap_or(default))
 }
 
 pub fn list_pending_unparsed() -> Result<Vec<UnparsedSmsDto>, String> {
@@ -2067,6 +2286,23 @@ fn validate_budget_period(raw: &str) -> Result<&'static str, CoreError> {
             "invalid budget period '{other}'"
         ))),
     }
+}
+
+fn slst_day_bounds(now_ms: i64) -> Result<(i64, i64, String), CoreError> {
+    let slst = FixedOffset::east_opt(SLST_OFFSET_SECS)
+        .ok_or_else(|| CoreError::Db("invalid SLST timezone offset".to_string()))?;
+    let dt = DateTime::from_timestamp_millis(now_ms)
+        .ok_or_else(|| CoreError::InvalidInput(format!("invalid timestamp ms: {now_ms}")))?
+        .with_timezone(&slst);
+    let today = dt.date_naive();
+    let start_ms = slst
+        .from_local_datetime(&today.and_hms_opt(0, 0, 0).unwrap())
+        .single()
+        .map(|d| d.timestamp_millis())
+        .ok_or_else(|| CoreError::Db("failed to convert SLST day start".to_string()))?;
+    let end_ms = start_ms + 86_400_000 - 1;
+    let slst_date = format!("{:04}-{:02}-{:02}", today.year(), today.month(), today.day());
+    Ok((start_ms, end_ms, slst_date))
 }
 
 fn slst_month_bounds(now_ms: i64) -> Result<(i64, i64), CoreError> {

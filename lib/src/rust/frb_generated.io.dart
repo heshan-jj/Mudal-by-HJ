@@ -84,6 +84,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GoalProgressDto dco_decode_goal_progress_dto(dynamic raw);
 
   @protected
+  GoalSnapshotDto dco_decode_goal_snapshot_dto(dynamic raw);
+
+  @protected
   GoalUpsertDto dco_decode_goal_upsert_dto(dynamic raw);
 
   @protected
@@ -118,6 +121,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<GoalProgressDto> dco_decode_list_goal_progress_dto(dynamic raw);
+
+  @protected
+  List<GoalSnapshotDto> dco_decode_list_goal_snapshot_dto(dynamic raw);
 
   @protected
   List<LedgerRowDto> dco_decode_list_ledger_row_dto(dynamic raw);
@@ -213,6 +219,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UnparsedSmsDto dco_decode_unparsed_sms_dto(dynamic raw);
 
   @protected
+  WidgetSnapshotDto dco_decode_widget_snapshot_dto(dynamic raw);
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
@@ -291,6 +300,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   GoalProgressDto sse_decode_goal_progress_dto(SseDeserializer deserializer);
 
   @protected
+  GoalSnapshotDto sse_decode_goal_snapshot_dto(SseDeserializer deserializer);
+
+  @protected
   GoalUpsertDto sse_decode_goal_upsert_dto(SseDeserializer deserializer);
 
   @protected
@@ -327,6 +339,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<GoalProgressDto> sse_decode_list_goal_progress_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<GoalSnapshotDto> sse_decode_list_goal_snapshot_dto(
     SseDeserializer deserializer,
   );
 
@@ -444,6 +461,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   UnparsedSmsDto sse_decode_unparsed_sms_dto(SseDeserializer deserializer);
 
   @protected
+  WidgetSnapshotDto sse_decode_widget_snapshot_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
@@ -543,6 +565,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_goal_snapshot_dto(
+    GoalSnapshotDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_goal_upsert_dto(GoalUpsertDto self, SseSerializer serializer);
 
   @protected
@@ -596,6 +624,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_goal_progress_dto(
     List<GoalProgressDto> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_goal_snapshot_dto(
+    List<GoalSnapshotDto> self,
     SseSerializer serializer,
   );
 
@@ -746,6 +780,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_unparsed_sms_dto(
     UnparsedSmsDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_widget_snapshot_dto(
+    WidgetSnapshotDto self,
     SseSerializer serializer,
   );
 }

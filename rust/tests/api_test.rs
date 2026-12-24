@@ -823,3 +823,259 @@ fn init_db_is_idempotent_when_already_initialized() {
     assert!(init_db(path, vec![0x99u8; 32]).is_err());
     assert_eq!(list_accounts(false).unwrap().len(), 1);
 }
+
+#[test]
+fn ingest_for_notification_skips_before_onboarding() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let _ = close_db();
+    let path = test_db_path("notif_not_onboarded");
+    let _cleanup = DbCleanup(path.clone());
+    let key = vec![0x42u8; 32];
+    let now_ms = 1_743_465_600_000i64;
+
+    init_db(path.clone(), key.clone()).unwrap();
+    let batch = vec![moneyyyy_core::sms::RawSms {
+        sender: "COMBANK".to_string(),
+        body: "Rs. 1,250.00 debited from A/C XX1234 for POS purchase at KEELLS SUPER. Avl Bal Rs. 45,000.00".to_string(),
+        received_at_ms: now_ms - 60_000,
+    }];
+
+    // Missing onboarding_done skips without ingesting.
+    let res = moneyyyy_core::api::ingest_sms_for_notification(&path, &key, &batch, now_ms).unwrap();
+    assert!(res.skipped_not_onboarded);
+    assert!(res.transactions.is_empty());
+    assert_eq!(res.report.parsed, 0);
+    assert!(query_transactions(empty_filter()).unwrap().is_empty());
+
+    // Explicit false also skips.
+    set_setting("onboarding_done".to_string(), "false".to_string()).unwrap();
+    let res2 = moneyyyy_core::api::ingest_sms_for_notification(&path, &key, &batch, now_ms).unwrap();
+    assert!(res2.skipped_not_onboarded);
+    assert!(res2.transactions.is_empty());
+    assert!(query_transactions(empty_filter()).unwrap().is_empty());
+}
+
+#[test]
+fn ingest_for_notification_defaults_notifications_enabled_to_false() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let _ = close_db();
+    let path = test_db_path("notif_default_false");
+    let _cleanup = DbCleanup(path.clone());
+    let key = vec![0x42u8; 32];
+    let now_ms = 1_743_465_600_000i64;
+
+    init_db(path.clone(), key.clone()).unwrap();
+    set_setting("onboarding_done".to_string(), "true".to_string()).unwrap();
+
+    let res = moneyyyy_core::api::ingest_sms_for_notification(&path, &key, &[], now_ms).unwrap();
+    assert!(!res.skipped_not_onboarded);
+    assert!(!res.notifications_enabled);
+
+    set_setting("notifications_enabled".to_string(), "true".to_string()).unwrap();
+    let res2 = moneyyyy_core::api::ingest_sms_for_notification(&path, &key, &[], now_ms).unwrap();
+    assert!(!res2.skipped_not_onboarded);
+    assert!(res2.notifications_enabled);
+}
+
+#[test]
+fn ingest_for_notification_filters_old_backlog_to_10_minutes_and_handles_transfers() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let _ = close_db();
+    let path = test_db_path("notif_recency_transfer");
+    let _cleanup = DbCleanup(path.clone());
+    let key = vec![0x42u8; 32];
+    let now_ms = 1_743_465_600_000i64;
+
+    init_db(path.clone(), key.clone()).unwrap();
+    set_setting("onboarding_done".to_string(), "true".to_string()).unwrap();
+    set_setting("notifications_enabled".to_string(), "true".to_string()).unwrap();
+
+    let batch = vec![
+        // 15 minutes old: persisted, excluded from notification list.
+        moneyyyy_core::sms::RawSms {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 500.00 debited from A/C XX1234 for POS purchase at OLD SHOP. Avl Bal Rs. 99,500.00".to_string(),
+            received_at_ms: now_ms - 15 * 60_000,
+        },
+        // Recent transfer pair (2 minutes old).
+        moneyyyy_core::sms::RawSms {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 10,000.00 debited from A/C 1111 for POS purchase at OWN ACCOUNT. Avl Bal Rs. 90,000.00".to_string(),
+            received_at_ms: now_ms - 120_000,
+        },
+        moneyyyy_core::sms::RawSms {
+            sender: "SAMPATH".to_string(),
+            body: "Your A/C 2222 has been credited with LKR 10,000.00 from OWN ACCOUNT. Available Balance LKR 60,000.00".to_string(),
+            received_at_ms: now_ms - 110_000,
+        },
+        // Recent expense (1 minute old).
+        moneyyyy_core::sms::RawSms {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 1,250.00 debited from A/C XX1234 for POS purchase at KEELLS SUPER. Avl Bal Rs. 98,250.00".to_string(),
+            received_at_ms: now_ms - 60_000,
+        },
+        // Future clock-skew > 60s: persisted, excluded from notification list.
+        moneyyyy_core::sms::RawSms {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 700.00 debited from A/C XX1234 for POS purchase at FUTURE SHOP. Avl Bal Rs. 97,550.00".to_string(),
+            received_at_ms: now_ms + 120_000,
+        },
+    ];
+
+    let res = moneyyyy_core::api::ingest_sms_for_notification(&path, &key, &batch, now_ms).unwrap();
+    assert!(!res.skipped_not_onboarded);
+    assert!(res.notifications_enabled);
+    assert_eq!(res.report.parsed, 5);
+    assert_eq!(query_transactions(empty_filter()).unwrap().len(), 5);
+
+    // Only the 3 recent transactions (within 10 min and <= now + 60s) should notify.
+    assert_eq!(res.transactions.len(), 3);
+    assert!(res.transactions.iter().any(|t| t.amount_minor == 125_000 && t.direction == "expense"));
+    let transfers: Vec<_> = res
+        .transactions
+        .iter()
+        .filter(|t| t.amount_minor == 1_000_000)
+        .collect();
+    assert_eq!(transfers.len(), 2);
+    for t in transfers {
+        assert_eq!(t.direction, "transfer");
+        assert_eq!(t.category_name, "Transfer");
+    }
+}
+
+#[test]
+fn ingest_for_notification_deduplicates_identical_sms() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let _ = close_db();
+    let path = test_db_path("notif_dedupe");
+    let _cleanup = DbCleanup(path.clone());
+    let key = vec![0x42u8; 32];
+    let now_ms = 1_743_465_600_000i64;
+
+    init_db(path.clone(), key.clone()).unwrap();
+    set_setting("onboarding_done".to_string(), "true".to_string()).unwrap();
+
+    let batch = vec![moneyyyy_core::sms::RawSms {
+        sender: "COMBANK".to_string(),
+        body: "Rs. 1,250.00 debited from A/C XX1234 for POS purchase at KEELLS SUPER. Avl Bal Rs. 45,000.00".to_string(),
+        received_at_ms: now_ms - 60_000,
+    }];
+
+    let first = moneyyyy_core::api::ingest_sms_for_notification(&path, &key, &batch, now_ms).unwrap();
+    assert_eq!(first.transactions.len(), 1);
+    let second = moneyyyy_core::api::ingest_sms_for_notification(&path, &key, &batch, now_ms).unwrap();
+    assert_eq!(second.report.duplicates, 1);
+    assert!(second.transactions.is_empty());
+}
+
+#[test]
+fn get_widget_snapshot_computes_slst_today_spend_and_top_three_goals() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let _ = close_db();
+    let path = test_db_path("widget_snapshot");
+    let _cleanup = DbCleanup(path.clone());
+    let key = vec![0x42u8; 32];
+    init_db(path, key).unwrap();
+
+    let acc_id = upsert_account(AccountUpsertDto {
+        id: None,
+        bank_key: "CASH".to_string(),
+        name: "Wallet".to_string(),
+        account_hint: None,
+        account_type: "cash".to_string(),
+        balance_minor: 500_000,
+        color_hex: None,
+        is_archived: false,
+    })
+    .unwrap();
+
+    // 2025-04-01T19:00:00Z is 2025-04-02 00:30:00 SLST (+05:30).
+    let slst_midnight_ms = 1_743_532_200_000i64; // 2025-04-01T18:30:00Z == 2025-04-02T00:00:00+05:30
+    let now_ms = slst_midnight_ms + 30 * 60_000;
+
+    // Yesterday SLST (1ms before midnight) -> excluded from today.
+    upsert_manual_transaction(ManualTxInputDto {
+        id: None,
+        account_id: acc_id,
+        direction: "expense".to_string(),
+        amount_minor: 99_900,
+        merchant: "Yesterday".to_string(),
+        category_id: None,
+        labels: vec![],
+        occurred_at_ms: slst_midnight_ms - 1,
+        notes: None,
+        is_excluded: false,
+    })
+    .unwrap();
+    // Today SLST included expense.
+    upsert_manual_transaction(ManualTxInputDto {
+        id: None,
+        account_id: acc_id,
+        direction: "expense".to_string(),
+        amount_minor: 150_000,
+        merchant: "Lunch".to_string(),
+        category_id: None,
+        labels: vec![],
+        occurred_at_ms: slst_midnight_ms,
+        notes: None,
+        is_excluded: false,
+    })
+    .unwrap();
+    // Today SLST excluded expense.
+    upsert_manual_transaction(ManualTxInputDto {
+        id: None,
+        account_id: acc_id,
+        direction: "expense".to_string(),
+        amount_minor: 50_000,
+        merchant: "Ignored".to_string(),
+        category_id: None,
+        labels: vec![],
+        occurred_at_ms: slst_midnight_ms + 1_000,
+        notes: None,
+        is_excluded: true,
+    })
+    .unwrap();
+    // Today SLST income (ignored for spend).
+    upsert_manual_transaction(ManualTxInputDto {
+        id: None,
+        account_id: acc_id,
+        direction: "income".to_string(),
+        amount_minor: 200_000,
+        merchant: "Refund".to_string(),
+        category_id: None,
+        labels: vec![],
+        occurred_at_ms: slst_midnight_ms + 2_000,
+        notes: None,
+        is_excluded: false,
+    })
+    .unwrap();
+
+    // 4 goals: 1 completed (100%), 3 incomplete at 80%, 20%, 50%.
+    for (name, current, target, completed) in [
+        ("Done", 100_000, 100_000, true),
+        ("Low", 20_000, 100_000, false),
+        ("High", 80_000, 100_000, false),
+        ("Mid", 50_000, 100_000, false),
+    ] {
+        upsert_goal(GoalUpsertDto {
+            id: None,
+            name: name.to_string(),
+            target_minor: target,
+            current_minor: current,
+            target_date_ms: None,
+            linked_account_id: None,
+            icon_key: None,
+            color_hex: None,
+            is_completed: completed,
+        })
+        .unwrap();
+    }
+
+    let snap = moneyyyy_core::api::get_widget_snapshot(now_ms).unwrap();
+    assert_eq!(snap.today_date_slst, "2025-04-02");
+    assert_eq!(snap.today_spent_minor, 150_000);
+    assert_eq!(snap.goals.len(), 3);
+    assert_eq!(snap.goals[0].name, "High");
+    assert_eq!(snap.goals[1].name, "Mid");
+    assert_eq!(snap.goals[2].name, "Low");
+}

@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
                     default_rust_auto_opaque = RustAutoOpaqueMoi,
                 );
                 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-                pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -129019648;
+                pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 240049404;
             
 
 // Section: executor
@@ -149,6 +149,15 @@ let api_body = <String>::sse_decode(&mut deserializer);deserializer.end(); move 
             deserializer.end(); move |context|  {
                     transform_result_sse::<_, String>((move ||  {
                          let output_ok = crate::api::get_settings()?;   std::result::Result::Ok(output_ok)
+                    })())
+                } })
+            }fn wire__crate__api__get_widget_snapshot_impl(port_: flutter_rust_bridge::for_generated::MessagePort,ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,rust_vec_len_: i32,data_len_: i32)  {
+                FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec,_,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "get_widget_snapshot", port: Some(port_), mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_now_ms = <i64>::sse_decode(&mut deserializer);deserializer.end(); move |context|  {
+                    transform_result_sse::<_, String>((move ||  {
+                         let output_ok = crate::api::get_widget_snapshot(api_now_ms)?;   std::result::Result::Ok(output_ok)
                     })())
                 } })
             }fn wire__crate__api__ignore_unparsed_impl(port_: flutter_rust_bridge::for_generated::MessagePort,ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,rust_vec_len_: i32,data_len_: i32)  {
@@ -537,6 +546,15 @@ let mut var_colorHex = <Option<String>>::sse_decode(deserializer);
 return crate::api::GoalProgressDto{goal_id: var_goalId, name: var_name, target_minor: var_targetMinor, current_minor: var_currentMinor, percent: var_percent, required_monthly_minor: var_requiredMonthlyMinor, is_completed: var_isCompleted, target_date_ms: var_targetDateMs, linked_account_id: var_linkedAccountId, icon_key: var_iconKey, color_hex: var_colorHex};}
                 }
                 
+                impl SseDecode for crate::api::GoalSnapshotDto {
+                    // Codec=Sse (Serialization based), see doc to use other codecs
+                    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {let mut var_name = <String>::sse_decode(deserializer);
+let mut var_currentMinor = <i64>::sse_decode(deserializer);
+let mut var_targetMinor = <i64>::sse_decode(deserializer);
+let mut var_percent = <f64>::sse_decode(deserializer);
+return crate::api::GoalSnapshotDto{name: var_name, current_minor: var_currentMinor, target_minor: var_targetMinor, percent: var_percent};}
+                }
+                
                 impl SseDecode for crate::api::GoalUpsertDto {
                     // Codec=Sse (Serialization based), see doc to use other codecs
                     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {let mut var_id = <Option<i64>>::sse_decode(deserializer);
@@ -655,6 +673,14 @@ return crate::api::LedgerRowDto{id: var_id, account_id: var_accountId, account_n
                     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {let mut len_ = <i32>::sse_decode(deserializer);
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ { ans_.push(<crate::api::GoalProgressDto>::sse_decode(deserializer)); }
+        return ans_;}
+                }
+                
+                impl SseDecode for Vec<crate::api::GoalSnapshotDto> {
+                    // Codec=Sse (Serialization based), see doc to use other codecs
+                    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ { ans_.push(<crate::api::GoalSnapshotDto>::sse_decode(deserializer)); }
         return ans_;}
                 }
                 
@@ -948,6 +974,14 @@ let mut var_status = <String>::sse_decode(deserializer);
 return crate::api::UnparsedSmsDto{id: var_id, sender: var_sender, body: var_body, received_at_ms: var_receivedAtMs, status: var_status};}
                 }
                 
+                impl SseDecode for crate::api::WidgetSnapshotDto {
+                    // Codec=Sse (Serialization based), see doc to use other codecs
+                    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {let mut var_todaySpentMinor = <i64>::sse_decode(deserializer);
+let mut var_todayDateSlst = <String>::sse_decode(deserializer);
+let mut var_goals = <Vec<crate::api::GoalSnapshotDto>>::sse_decode(deserializer);
+return crate::api::WidgetSnapshotDto{today_spent_minor: var_todaySpentMinor, today_date_slst: var_todayDateSlst, goals: var_goals};}
+                }
+                
                 fn pde_ffi_dispatcher_primary_impl(
                     func_id: i32,port: flutter_rust_bridge::for_generated::MessagePort,
                     ptr: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -967,34 +1001,35 @@ return crate::api::UnparsedSmsDto{id: var_id, sender: var_sender, body: var_body
 9 => wire__crate__api__export_csv_impl(port, ptr, rust_vec_len, data_len),
 10 => wire__crate__api__get_home_summary_impl(port, ptr, rust_vec_len, data_len),
 11 => wire__crate__api__get_settings_impl(port, ptr, rust_vec_len, data_len),
-12 => wire__crate__api__ignore_unparsed_impl(port, ptr, rust_vec_len, data_len),
-13 => wire__crate__api__ingest_sms_batch_impl(port, ptr, rust_vec_len, data_len),
-14 => wire__crate__api__init_db_impl(port, ptr, rust_vec_len, data_len),
-15 => wire__crate__api__list_accounts_impl(port, ptr, rust_vec_len, data_len),
-16 => wire__crate__api__list_budgets_impl(port, ptr, rust_vec_len, data_len),
-17 => wire__crate__api__list_categories_impl(port, ptr, rust_vec_len, data_len),
-18 => wire__crate__api__list_goals_impl(port, ptr, rust_vec_len, data_len),
-19 => wire__crate__api__list_pending_unparsed_impl(port, ptr, rust_vec_len, data_len),
-20 => wire__crate__api__list_rules_impl(port, ptr, rust_vec_len, data_len),
-21 => wire__crate__api__list_subscriptions_impl(port, ptr, rust_vec_len, data_len),
-22 => wire__crate__api__list_templates_impl(port, ptr, rust_vec_len, data_len),
-23 => wire__crate__api__merge_accounts_impl(port, ptr, rust_vec_len, data_len),
-24 => wire__crate__api__ping_impl(port, ptr, rust_vec_len, data_len),
-25 => wire__crate__api__preview_template_matches_impl(port, ptr, rust_vec_len, data_len),
-26 => wire__crate__api__query_transactions_impl(port, ptr, rust_vec_len, data_len),
-27 => wire__crate__api__refresh_subscriptions_impl(port, ptr, rust_vec_len, data_len),
-28 => wire__crate__api__save_template_and_backfill_impl(port, ptr, rust_vec_len, data_len),
-29 => wire__crate__api__set_setting_impl(port, ptr, rust_vec_len, data_len),
-30 => wire__crate__api__set_subscription_status_impl(port, ptr, rust_vec_len, data_len),
-31 => wire__crate__api__toggle_template_impl(port, ptr, rust_vec_len, data_len),
-32 => wire__crate__api__unlink_transfer_impl(port, ptr, rust_vec_len, data_len),
-33 => wire__crate__api__update_transaction_impl(port, ptr, rust_vec_len, data_len),
-34 => wire__crate__api__upsert_account_impl(port, ptr, rust_vec_len, data_len),
-35 => wire__crate__api__upsert_budget_impl(port, ptr, rust_vec_len, data_len),
-36 => wire__crate__api__upsert_goal_impl(port, ptr, rust_vec_len, data_len),
-37 => wire__crate__api__upsert_manual_transaction_impl(port, ptr, rust_vec_len, data_len),
-38 => wire__crate__api__upsert_rule_impl(port, ptr, rust_vec_len, data_len),
-39 => wire__crate__api__upsert_subscription_impl(port, ptr, rust_vec_len, data_len),
+12 => wire__crate__api__get_widget_snapshot_impl(port, ptr, rust_vec_len, data_len),
+13 => wire__crate__api__ignore_unparsed_impl(port, ptr, rust_vec_len, data_len),
+14 => wire__crate__api__ingest_sms_batch_impl(port, ptr, rust_vec_len, data_len),
+15 => wire__crate__api__init_db_impl(port, ptr, rust_vec_len, data_len),
+16 => wire__crate__api__list_accounts_impl(port, ptr, rust_vec_len, data_len),
+17 => wire__crate__api__list_budgets_impl(port, ptr, rust_vec_len, data_len),
+18 => wire__crate__api__list_categories_impl(port, ptr, rust_vec_len, data_len),
+19 => wire__crate__api__list_goals_impl(port, ptr, rust_vec_len, data_len),
+20 => wire__crate__api__list_pending_unparsed_impl(port, ptr, rust_vec_len, data_len),
+21 => wire__crate__api__list_rules_impl(port, ptr, rust_vec_len, data_len),
+22 => wire__crate__api__list_subscriptions_impl(port, ptr, rust_vec_len, data_len),
+23 => wire__crate__api__list_templates_impl(port, ptr, rust_vec_len, data_len),
+24 => wire__crate__api__merge_accounts_impl(port, ptr, rust_vec_len, data_len),
+25 => wire__crate__api__ping_impl(port, ptr, rust_vec_len, data_len),
+26 => wire__crate__api__preview_template_matches_impl(port, ptr, rust_vec_len, data_len),
+27 => wire__crate__api__query_transactions_impl(port, ptr, rust_vec_len, data_len),
+28 => wire__crate__api__refresh_subscriptions_impl(port, ptr, rust_vec_len, data_len),
+29 => wire__crate__api__save_template_and_backfill_impl(port, ptr, rust_vec_len, data_len),
+30 => wire__crate__api__set_setting_impl(port, ptr, rust_vec_len, data_len),
+31 => wire__crate__api__set_subscription_status_impl(port, ptr, rust_vec_len, data_len),
+32 => wire__crate__api__toggle_template_impl(port, ptr, rust_vec_len, data_len),
+33 => wire__crate__api__unlink_transfer_impl(port, ptr, rust_vec_len, data_len),
+34 => wire__crate__api__update_transaction_impl(port, ptr, rust_vec_len, data_len),
+35 => wire__crate__api__upsert_account_impl(port, ptr, rust_vec_len, data_len),
+36 => wire__crate__api__upsert_budget_impl(port, ptr, rust_vec_len, data_len),
+37 => wire__crate__api__upsert_goal_impl(port, ptr, rust_vec_len, data_len),
+38 => wire__crate__api__upsert_manual_transaction_impl(port, ptr, rust_vec_len, data_len),
+39 => wire__crate__api__upsert_rule_impl(port, ptr, rust_vec_len, data_len),
+40 => wire__crate__api__upsert_subscription_impl(port, ptr, rust_vec_len, data_len),
                         _ => unreachable!(),
                     }
                 }
@@ -1166,6 +1201,23 @@ self.color_hex.into_into_dart().into_dart()
             impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::GoalProgressDto {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::GoalProgressDto> for crate::api::GoalProgressDto {
             fn into_into_dart(self) -> crate::api::GoalProgressDto {
+                self
+            }
+        }
+// Codec=Dco (DartCObject based), see doc to use other codecs
+            impl flutter_rust_bridge::IntoDart for crate::api::GoalSnapshotDto {
+                fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+                    [
+                    self.name.into_into_dart().into_dart(),
+self.current_minor.into_into_dart().into_dart(),
+self.target_minor.into_into_dart().into_dart(),
+self.percent.into_into_dart().into_dart()
+                ].into_dart()
+                }
+            }
+            impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::GoalSnapshotDto {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::GoalSnapshotDto> for crate::api::GoalSnapshotDto {
+            fn into_into_dart(self) -> crate::api::GoalSnapshotDto {
                 self
             }
         }
@@ -1544,6 +1596,22 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::UnparsedSmsDto> for crate::ap
                 self
             }
         }
+// Codec=Dco (DartCObject based), see doc to use other codecs
+            impl flutter_rust_bridge::IntoDart for crate::api::WidgetSnapshotDto {
+                fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+                    [
+                    self.today_spent_minor.into_into_dart().into_dart(),
+self.today_date_slst.into_into_dart().into_dart(),
+self.goals.into_into_dart().into_dart()
+                ].into_dart()
+                }
+            }
+            impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::WidgetSnapshotDto {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::WidgetSnapshotDto> for crate::api::WidgetSnapshotDto {
+            fn into_into_dart(self) -> crate::api::WidgetSnapshotDto {
+                self
+            }
+        }
 
                 impl SseEncode for String {
                     // Codec=Sse (Serialization based), see doc to use other codecs
@@ -1651,6 +1719,14 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::UnparsedSmsDto> for crate::ap
 <Option<String>>::sse_encode(self.color_hex, serializer);}
                 }
                 
+                impl SseEncode for crate::api::GoalSnapshotDto {
+                    // Codec=Sse (Serialization based), see doc to use other codecs
+                    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {<String>::sse_encode(self.name, serializer);
+<i64>::sse_encode(self.current_minor, serializer);
+<i64>::sse_encode(self.target_minor, serializer);
+<f64>::sse_encode(self.percent, serializer);}
+                }
+                
                 impl SseEncode for crate::api::GoalUpsertDto {
                     // Codec=Sse (Serialization based), see doc to use other codecs
                     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {<Option<i64>>::sse_encode(self.id, serializer);
@@ -1755,6 +1831,12 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::UnparsedSmsDto> for crate::ap
                     // Codec=Sse (Serialization based), see doc to use other codecs
                     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {<i32>::sse_encode(self.len() as _, serializer);
         for item in self { <crate::api::GoalProgressDto>::sse_encode(item, serializer); }}
+                }
+                
+                impl SseEncode for Vec<crate::api::GoalSnapshotDto> {
+                    // Codec=Sse (Serialization based), see doc to use other codecs
+                    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {<i32>::sse_encode(self.len() as _, serializer);
+        for item in self { <crate::api::GoalSnapshotDto>::sse_encode(item, serializer); }}
                 }
                 
                 impl SseEncode for Vec<crate::api::LedgerRowDto> {
@@ -2007,6 +2089,13 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::UnparsedSmsDto> for crate::ap
 <String>::sse_encode(self.body, serializer);
 <i64>::sse_encode(self.received_at_ms, serializer);
 <String>::sse_encode(self.status, serializer);}
+                }
+                
+                impl SseEncode for crate::api::WidgetSnapshotDto {
+                    // Codec=Sse (Serialization based), see doc to use other codecs
+                    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {<i64>::sse_encode(self.today_spent_minor, serializer);
+<String>::sse_encode(self.today_date_slst, serializer);
+<Vec<crate::api::GoalSnapshotDto>>::sse_encode(self.goals, serializer);}
                 }
                 
 

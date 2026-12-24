@@ -7,8 +7,10 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `db_err`, `field_role_as_str`, `filter_from_dto`, `ledger_row_to_dto`, `normalize_opt`, `parse_span_assignments`, `query_accounts`, `slst_month_bounds`, `to_u32`, `validate_account_type`, `validate_budget_period`, `validate_subscription_status`, `with_db`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `fmt`
+// These functions are ignored because they are not marked as `pub`: `compute_widget_snapshot`, `db_err`, `ensure_db_open`, `field_role_as_str`, `filter_from_dto`, `hash_key`, `ledger_row_to_dto`, `normalize_opt`, `parse_span_assignments`, `query_accounts`, `read_bool_setting`, `slst_day_bounds`, `slst_month_bounds`, `to_u32`, `validate_account_type`, `validate_budget_period`, `validate_subscription_status`, `with_db`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ActiveDb`, `NotificationBatchResult`, `NotificationTxDto`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored (category: IgnoreBecauseExplicitAttribute): `ingest_sms_for_notification`
 
 Future<String> ping() => RustLib.instance.api.crateApiPing();
 
@@ -19,6 +21,9 @@ Future<void> closeDb() => RustLib.instance.api.crateApiCloseDb();
 
 Future<IngestReportDto> ingestSmsBatch({required List<RawSmsDto> batch}) =>
     RustLib.instance.api.crateApiIngestSmsBatch(batch: batch);
+
+Future<WidgetSnapshotDto> getWidgetSnapshot({required PlatformInt64 nowMs}) =>
+    RustLib.instance.api.crateApiGetWidgetSnapshot(nowMs: nowMs);
 
 Future<List<UnparsedSmsDto>> listPendingUnparsed() =>
     RustLib.instance.api.crateApiListPendingUnparsed();
@@ -532,6 +537,37 @@ class GoalProgressDto {
           linkedAccountId == other.linkedAccountId &&
           iconKey == other.iconKey &&
           colorHex == other.colorHex;
+}
+
+class GoalSnapshotDto {
+  final String name;
+  final PlatformInt64 currentMinor;
+  final PlatformInt64 targetMinor;
+  final double percent;
+
+  const GoalSnapshotDto({
+    required this.name,
+    required this.currentMinor,
+    required this.targetMinor,
+    required this.percent,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      currentMinor.hashCode ^
+      targetMinor.hashCode ^
+      percent.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GoalSnapshotDto &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          currentMinor == other.currentMinor &&
+          targetMinor == other.targetMinor &&
+          percent == other.percent;
 }
 
 class GoalUpsertDto {
@@ -1350,4 +1386,29 @@ class UnparsedSmsDto {
           body == other.body &&
           receivedAtMs == other.receivedAtMs &&
           status == other.status;
+}
+
+class WidgetSnapshotDto {
+  final PlatformInt64 todaySpentMinor;
+  final String todayDateSlst;
+  final List<GoalSnapshotDto> goals;
+
+  const WidgetSnapshotDto({
+    required this.todaySpentMinor,
+    required this.todayDateSlst,
+    required this.goals,
+  });
+
+  @override
+  int get hashCode =>
+      todaySpentMinor.hashCode ^ todayDateSlst.hashCode ^ goals.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is WidgetSnapshotDto &&
+          runtimeType == other.runtimeType &&
+          todaySpentMinor == other.todaySpentMinor &&
+          todayDateSlst == other.todayDateSlst &&
+          goals == other.goals;
 }
