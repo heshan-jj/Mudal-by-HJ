@@ -11,14 +11,24 @@ use crate::error::CoreError;
 use crate::sms::builtins::seed_builtin_templates;
 use crate::sms::filter::{compute_sms_hash, is_candidate_bank_sms};
 use crate::sms::template::{compile_template, match_compiled_template};
-use crate::sms::{Direction, IngestReport, ParsedSms, RawSms, SmsTemplate};
+use crate::sms::{
+    Direction, IngestBatchDetail, IngestReport, InsertedTxInfo, ParsedSms, RawSms, SmsTemplate,
+};
 
 /// Ingests a batch of raw SMS messages: seeds built-in templates, deduplicates against
 /// existing `transactions` and `unparsed_sms`, drops non-transaction noise, parses matches
 /// using enabled templates (user templates first, highest priority/newest first), and queues
 /// unmatched bank candidates in `unparsed_sms`.
 pub fn ingest_sms_batch(db: &Database, batch: &[RawSms]) -> Result<IngestReport, CoreError> {
-    let report = db.with_conn(|conn| {
+    Ok(ingest_sms_batch_detailed(db, batch)?.report)
+}
+
+/// Same as [`ingest_sms_batch`], also returning the inserted transaction IDs and SMS receipt timestamps.
+pub fn ingest_sms_batch_detailed(
+    db: &Database,
+    batch: &[RawSms],
+) -> Result<IngestBatchDetail, CoreError> {
+    let detail = db.with_conn(|conn| {
         seed_builtin_templates(conn)?;
         let ignored_senders = load_ignored_senders(conn)?;
         let compiled_templates = load_enabled_templates(conn)?;
@@ -28,6 +38,7 @@ pub fn ingest_sms_batch(db: &Database, batch: &[RawSms]) -> Result<IngestReport,
             .map_err(|e| CoreError::Db(e.to_string()))?;
 
         let mut report = IngestReport::default();
+        let mut inserted = Vec::new();
 
         // Re-evaluate previously pending unparsed SMS against newly added/updated templates and filters.
         let pending_rows: Vec<(i64, String, String, i64, String)> = {
@@ -73,7 +84,11 @@ pub fn ingest_sms_batch(db: &Database, batch: &[RawSms]) -> Result<IngestReport,
                     .map_err(|e| CoreError::Db(e.to_string()))?
                     .is_some();
                 if !already_tx {
-                    insert_parsed_transaction(&tx, &parsed_sms, &sender, &body, &sms_hash)?;
+                    let tx_id = insert_parsed_transaction(&tx, &parsed_sms, &sender, &body, &sms_hash)?;
+                    inserted.push(InsertedTxInfo {
+                        id: tx_id,
+                        received_at_ms: received_at,
+                    });
                     report.parsed += 1;
                 }
                 tx.execute(
@@ -102,7 +117,11 @@ pub fn ingest_sms_batch(db: &Database, batch: &[RawSms]) -> Result<IngestReport,
 
             match parsed {
                 Some(parsed_sms) => {
-                    insert_parsed_transaction(&tx, &parsed_sms, &sms.sender, &sms.body, &sms_hash)?;
+                    let tx_id = insert_parsed_transaction(&tx, &parsed_sms, &sms.sender, &sms.body, &sms_hash)?;
+                    inserted.push(InsertedTxInfo {
+                        id: tx_id,
+                        received_at_ms: sms.received_at_ms,
+                    });
                     report.parsed += 1;
                 }
                 None => {
@@ -118,14 +137,14 @@ pub fn ingest_sms_batch(db: &Database, batch: &[RawSms]) -> Result<IngestReport,
         }
 
         tx.commit().map_err(|e| CoreError::Db(e.to_string()))?;
-        Ok(report)
+        Ok(IngestBatchDetail { report, inserted })
     })?;
 
-    if report.parsed > 0 {
+    if detail.report.parsed > 0 {
         detect_transfer_pairs(db)?;
     }
 
-    Ok(report)
+    Ok(detail)
 }
 
 /// Inserts a parsed SMS transaction after resolving its account, normalizing the merchant,

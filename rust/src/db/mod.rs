@@ -60,6 +60,8 @@ pub fn open_encrypted(db_path: &str, key: &[u8]) -> Result<Database, CoreError> 
 
     conn.execute_batch("PRAGMA journal_mode = WAL;")
         .map_err(|e| CoreError::Db(e.to_string()))?;
+    conn.execute_batch("PRAGMA busy_timeout = 5000;")
+        .map_err(|e| CoreError::Db(e.to_string()))?;
 
     initialize_connection(conn)
 }

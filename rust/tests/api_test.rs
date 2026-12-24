@@ -793,3 +793,33 @@ fn delete_transaction_unlinks_transfer_sibling_and_blocks_merged_account_edit() 
     .unwrap_err();
     assert!(err.contains("merged account"), "unexpected error: {err}");
 }
+
+#[test]
+fn init_db_is_idempotent_when_already_initialized() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let _ = close_db();
+    let path = test_db_path("idempotent_init");
+    let _cleanup = DbCleanup(path.clone());
+    let key = vec![0x42u8; 32];
+
+    init_db(path.clone(), key.clone()).unwrap();
+    upsert_account(AccountUpsertDto {
+        id: None,
+        bank_key: "COMBANK".to_string(),
+        name: "ComBank".to_string(),
+        account_hint: Some("1234".to_string()),
+        account_type: "savings".to_string(),
+        balance_minor: 100_000,
+        color_hex: None,
+        is_archived: false,
+    })
+    .unwrap();
+
+    // Second init_db with same path & key must succeed without clobbering the active handle.
+    init_db(path.clone(), key).unwrap();
+    assert_eq!(list_accounts(false).unwrap().len(), 1);
+
+    // Wrong key must still fail without clobbering the active handle.
+    assert!(init_db(path, vec![0x99u8; 32]).is_err());
+    assert_eq!(list_accounts(false).unwrap().len(), 1);
+}

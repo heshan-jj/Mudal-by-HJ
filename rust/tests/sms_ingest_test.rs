@@ -635,3 +635,26 @@ fn parses_real_sri_lankan_sampath_combank_and_qplus_formats() {
     assert_eq!(normalize_merchant("PERERA - SONS BAKERS ( MA 51001413"), "Perera & Sons Bakers");
     assert_eq!(normalize_merchant("Finagle Minimart _ NSBM CHomagama LK"), "Finagle Minimart - NSBM");
 }
+
+#[test]
+fn ingest_sms_batch_detailed_returns_inserted_tx_ids_and_skips_duplicates() {
+    let db = open_in_memory_for_test();
+    let batch = vec![
+        RawSms {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 3,450.00 debited from A/C XX1234 for POS purchase at KEELLS SUPER. Avl Bal Rs. 45,200.50".to_string(),
+            received_at_ms: 1_700_000_040_000,
+        },
+        RawSms {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 3,450.00 debited from A/C XX1234 for POS purchase at KEELLS SUPER. Avl Bal Rs. 45,200.50".to_string(),
+            received_at_ms: 1_700_000_044_000,
+        },
+    ];
+    let detail = moneyyyy_core::sms::ingest_sms_batch_detailed(&db, &batch).unwrap();
+    assert_eq!(detail.report.parsed, 1);
+    assert_eq!(detail.report.duplicates, 1);
+    assert_eq!(detail.inserted.len(), 1);
+    assert!(detail.inserted[0].id > 0);
+    assert_eq!(detail.inserted[0].received_at_ms, 1_700_000_040_000);
+}

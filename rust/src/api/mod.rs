@@ -4,6 +4,7 @@ use std::sync::Mutex;
 
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, TimeZone};
 use rusqlite::{params, OptionalExtension};
+use sha2::{Digest, Sha256};
 
 use crate::classify;
 use crate::db::{self, Database, LedgerFilter, LedgerRow};
@@ -15,7 +16,13 @@ use crate::subs::{self, Cadence};
 
 const SLST_OFFSET_SECS: i32 = 5 * 3600 + 30 * 60;
 
-static DB: Mutex<Option<Database>> = Mutex::new(None);
+struct ActiveDb {
+    path: String,
+    key_hash: [u8; 32],
+    database: Database,
+}
+
+static DB: Mutex<Option<ActiveDb>> = Mutex::new(None);
 
 // ---------------------------------------------------------------------------
 // DTOs
@@ -310,14 +317,28 @@ pub fn ping() -> String {
 }
 
 pub fn init_db(db_path: String, key: Vec<u8>) -> Result<(), String> {
+    let key_hash = hash_key(&key);
+    let mut guard = DB
+        .lock()
+        .map_err(|_| "database mutex poisoned".to_string())?;
+    if let Some(active) = guard.as_ref() {
+        if active.path == db_path && active.key_hash == key_hash {
+            return Ok(());
+        }
+        if active.key_hash != key_hash {
+            return Err("invalid database key for already-initialized database".to_string());
+        }
+        return Err("database is already initialized with a different path".to_string());
+    }
     let database = db::open_encrypted(&db_path, &key).map_err(|e| e.to_string())?;
     database
         .with_conn(sms::seed_builtin_templates)
         .map_err(|e| e.to_string())?;
-    let mut guard = DB
-        .lock()
-        .map_err(|_| "database mutex poisoned".to_string())?;
-    *guard = Some(database);
+    *guard = Some(ActiveDb {
+        path: db_path,
+        key_hash,
+        database,
+    });
     Ok(())
 }
 
@@ -1879,14 +1900,20 @@ pub fn set_setting(key: String, value_json: String) -> Result<(), String> {
 // Internal helpers
 // ---------------------------------------------------------------------------
 
+fn hash_key(key: &[u8]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(key);
+    hasher.finalize().into()
+}
+
 fn with_db<T>(f: impl FnOnce(&Database) -> Result<T, CoreError>) -> Result<T, String> {
     let guard = DB
         .lock()
         .map_err(|_| "database mutex poisoned".to_string())?;
-    let database = guard
+    let active = guard
         .as_ref()
         .ok_or_else(|| "database is not initialized".to_string())?;
-    f(database).map_err(|e| e.to_string())
+    f(&active.database).map_err(|e| e.to_string())
 }
 
 fn db_err(e: rusqlite::Error) -> CoreError {

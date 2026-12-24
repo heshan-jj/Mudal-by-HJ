@@ -18,7 +18,7 @@ pub use compiler::{
     TemplateSaveResult,
 };
 pub use filter::{compute_sms_hash, is_candidate_bank_sms, parse_lkr_minor};
-pub use ingest::ingest_sms_batch;
+pub use ingest::{ingest_sms_batch, ingest_sms_batch_detailed};
 pub(crate) use ingest::insert_parsed_transaction;
 pub use template::{compile_anchors, match_template, SlotKind, TemplatePart};
 
@@ -96,4 +96,18 @@ pub struct IngestReport {
     pub queued_unparsed: usize,
     pub ignored: usize,
     pub duplicates: usize,
+}
+
+/// Newly inserted transaction metadata returned by [`ingest_sms_batch_detailed`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InsertedTxInfo {
+    pub id: i64,
+    pub received_at_ms: i64,
+}
+
+/// Summary counts plus newly inserted transaction IDs returned by [`ingest_sms_batch_detailed`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IngestBatchDetail {
+    pub report: IngestReport,
+    pub inserted: Vec<InsertedTxInfo>,
 }
