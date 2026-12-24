@@ -31,6 +31,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AccountUpsertDto dco_decode_account_upsert_dto(dynamic raw);
 
   @protected
+  ApplyRuleResultDto dco_decode_apply_rule_result_dto(dynamic raw);
+
+  @protected
   AutoGuessDto dco_decode_auto_guess_dto(dynamic raw);
 
   @protected
@@ -207,6 +210,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TxUpdateDto dco_decode_tx_update_dto(dynamic raw);
 
   @protected
+  TxUpdateResultDto dco_decode_tx_update_result_dto(dynamic raw);
+
+  @protected
   int dco_decode_u_32(dynamic raw);
 
   @protected
@@ -229,6 +235,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   AccountUpsertDto sse_decode_account_upsert_dto(SseDeserializer deserializer);
+
+  @protected
+  ApplyRuleResultDto sse_decode_apply_rule_result_dto(
+    SseDeserializer deserializer,
+  );
 
   @protected
   AutoGuessDto sse_decode_auto_guess_dto(SseDeserializer deserializer);
@@ -449,6 +460,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TxUpdateDto sse_decode_tx_update_dto(SseDeserializer deserializer);
 
   @protected
+  TxUpdateResultDto sse_decode_tx_update_result_dto(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int sse_decode_u_32(SseDeserializer deserializer);
 
   @protected
@@ -474,6 +490,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_account_upsert_dto(
     AccountUpsertDto self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_apply_rule_result_dto(
+    ApplyRuleResultDto self,
     SseSerializer serializer,
   );
 
@@ -767,6 +789,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_tx_update_dto(TxUpdateDto self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tx_update_result_dto(
+    TxUpdateResultDto self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

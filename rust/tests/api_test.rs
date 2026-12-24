@@ -1090,3 +1090,282 @@ fn run_jni_safe_json_catches_panics_and_returns_error_json() {
     let val: serde_json::Value = serde_json::from_str(&out).expect("valid error json");
     assert!(val["error"].as_str().unwrap_or("").contains("panic"));
 }
+
+#[test]
+fn update_transaction_preserves_category_source_on_note_only_edit_and_marks_manual_on_category_change() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let _ = close_db();
+    let path = test_db_path("tx_cat_source");
+    let _cleanup = DbCleanup(path.clone());
+    let key = vec![0x42u8; 32];
+    init_db(path, key).unwrap();
+
+    let cats = list_categories().unwrap();
+    let shopping = cats.iter().find(|c| c.name == "Shopping").unwrap().id;
+    let uncat = cats.iter().find(|c| c.name == "Uncategorized").unwrap().id;
+    let groceries = cats.iter().find(|c| c.name == "Groceries").unwrap().id;
+
+    ingest_sms_batch(vec![RawSmsDto {
+        sender: "COMBANK".to_string(),
+        body: "Rs. 1,500.00 debited from A/C XX1234 for POS purchase at KEELLS SUPER. Avl Bal Rs. 45,000.00".to_string(),
+        received_at_ms: 1_743_465_600_000,
+    }])
+    .unwrap();
+    let tx = query_transactions(empty_filter()).unwrap().remove(0);
+    assert_eq!(tx.category_id, Some(groceries));
+
+    // Edit note only -> category_source stays 'auto'.
+    let _ = update_transaction(TxUpdateDto {
+        id: tx.id,
+        account_id: tx.account_id,
+        direction: tx.direction.clone(),
+        amount_minor: tx.amount_minor,
+        merchant: tx.merchant.clone(),
+        category_id: tx.category_id,
+        labels: tx.labels.clone(),
+        occurred_at_ms: tx.occurred_at_ms,
+        notes: Some("weekly shop".to_string()),
+        is_excluded: tx.is_excluded,
+        save_merchant_rule: false,
+    })
+    .unwrap();
+    // Verify via reapply_all_rules behavior: note-only edit stays 'auto' (still eligible),
+    // whereas changing category to Shopping marks 'manual' (protected from reapply_all_rules!).
+    let _ = update_transaction(TxUpdateDto {
+        id: tx.id,
+        account_id: tx.account_id,
+        direction: tx.direction.clone(),
+        amount_minor: tx.amount_minor,
+        merchant: tx.merchant.clone(),
+        category_id: Some(shopping),
+        labels: tx.labels.clone(),
+        occurred_at_ms: tx.occurred_at_ms,
+        notes: Some("manual pick".to_string()),
+        is_excluded: tx.is_excluded,
+        save_merchant_rule: false,
+    })
+    .unwrap();
+    upsert_rule(RuleUpsertDto {
+        id: None,
+        name: "Force Groceries".to_string(),
+        match_field: "merchant".to_string(),
+        match_pattern: "keells".to_string(),
+        direction_filter: Some("expense".to_string()),
+        min_amount_minor: None,
+        max_amount_minor: None,
+        set_category_id: Some(groceries),
+        set_merchant: None,
+        add_labels: vec![],
+        priority: 90,
+        is_enabled: true,
+    })
+    .unwrap();
+    assert_eq!(moneyyyy_core::api::reapply_all_rules(false).unwrap(), 0);
+    assert_eq!(query_transactions(empty_filter()).unwrap()[0].category_id, Some(shopping));
+
+    // Resetting to Uncategorized clears 'manual' back to 'auto' so reapply_all_rules picks it up again.
+    let _ = update_transaction(TxUpdateDto {
+        id: tx.id,
+        account_id: tx.account_id,
+        direction: tx.direction.clone(),
+        amount_minor: tx.amount_minor,
+        merchant: tx.merchant.clone(),
+        category_id: Some(uncat),
+        labels: tx.labels.clone(),
+        occurred_at_ms: tx.occurred_at_ms,
+        notes: None,
+        is_excluded: tx.is_excluded,
+        save_merchant_rule: false,
+    })
+    .unwrap();
+    assert_eq!(moneyyyy_core::api::reapply_all_rules(false).unwrap(), 1);
+    assert_eq!(query_transactions(empty_filter()).unwrap()[0].category_id, Some(groceries));
+
+    // save_merchant_rule with Uncategorized must fail.
+    assert!(update_transaction(TxUpdateDto {
+        id: tx.id,
+        account_id: tx.account_id,
+        direction: tx.direction.clone(),
+        amount_minor: tx.amount_minor,
+        merchant: tx.merchant.clone(),
+        category_id: Some(uncat),
+        labels: vec![],
+        occurred_at_ms: tx.occurred_at_ms,
+        notes: None,
+        is_excluded: false,
+        save_merchant_rule: true,
+    })
+    .is_err());
+}
+
+#[test]
+fn update_transaction_save_merchant_rule_previews_and_bulk_updates_with_exclude_tx_id() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let _ = close_db();
+    let path = test_db_path("tx_bulk_preview");
+    let _cleanup = DbCleanup(path.clone());
+    let key = vec![0x42u8; 32];
+    init_db(path, key).unwrap();
+
+    let cats = list_categories().unwrap();
+    let dining = cats.iter().find(|c| c.name == "Dining").unwrap().id;
+    let shopping = cats.iter().find(|c| c.name == "Shopping").unwrap().id;
+    let groceries = cats.iter().find(|c| c.name == "Groceries").unwrap().id;
+
+    ingest_sms_batch(vec![
+        RawSmsDto {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 1,000.00 debited from A/C XX1234 for POS purchase at KEELLS SUPER. Avl Bal Rs. 40,000.00".to_string(),
+            received_at_ms: 1_743_465_600_000,
+        },
+        RawSmsDto {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 2,000.00 debited from A/C XX1234 for POS purchase at KEELLS SUPER. Avl Bal Rs. 38,000.00".to_string(),
+            received_at_ms: 1_743_552_000_000,
+        },
+        RawSmsDto {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 3,000.00 debited from A/C XX1234 for POS purchase at KEELLS SUPER. Avl Bal Rs. 35,000.00".to_string(),
+            received_at_ms: 1_743_638_400_000,
+        },
+    ])
+    .unwrap();
+    let acc_id = list_accounts(false).unwrap()[0].id;
+    let manual_id = upsert_manual_transaction(ManualTxInputDto {
+        id: None,
+        account_id: acc_id,
+        direction: "expense".to_string(),
+        amount_minor: 400_000,
+        merchant: "Keells Super".to_string(),
+        category_id: Some(groceries),
+        labels: vec![],
+        occurred_at_ms: 1_743_724_800_000,
+        notes: None,
+        is_excluded: false,
+    })
+    .unwrap();
+
+    let txs = query_transactions(empty_filter()).unwrap();
+    let tx1 = txs.iter().find(|t| t.amount_minor == 100_000).unwrap();
+
+    let preview = moneyyyy_core::api::preview_merchant_rule_matches(
+        tx1.id,
+        "expense".to_string(),
+        Some(dining),
+        tx1.merchant.clone(),
+    )
+    .unwrap();
+    assert_eq!(preview.updated_count, 2);
+    assert_eq!(preview.blocked_by_rule_name, None);
+
+    let res = update_transaction(TxUpdateDto {
+        id: tx1.id,
+        account_id: tx1.account_id,
+        direction: "expense".to_string(),
+        amount_minor: tx1.amount_minor,
+        merchant: tx1.merchant.clone(),
+        category_id: Some(dining),
+        labels: vec![],
+        occurred_at_ms: tx1.occurred_at_ms,
+        notes: None,
+        is_excluded: false,
+        save_merchant_rule: true,
+    })
+    .unwrap();
+    assert_eq!(res.updated_count, 2);
+    assert_eq!(res.blocked_by_rule_name, None);
+
+    let after = query_transactions(empty_filter()).unwrap();
+    assert_eq!(after.iter().filter(|t| t.category_id == Some(dining)).count(), 3);
+    assert_eq!(after.iter().find(|t| t.id == manual_id).unwrap().category_id, Some(groceries));
+
+    // Higher-priority rule blocks sibling rows, while tx1 keeps user's chosen Shopping.
+    upsert_rule(RuleUpsertDto {
+        id: None,
+        name: "High Prio Keells".to_string(),
+        match_field: "merchant".to_string(),
+        match_pattern: "keells".to_string(),
+        direction_filter: Some("expense".to_string()),
+        min_amount_minor: None,
+        max_amount_minor: None,
+        set_category_id: Some(groceries),
+        set_merchant: None,
+        add_labels: vec![],
+        priority: 100,
+        is_enabled: true,
+    })
+    .unwrap();
+    let blocked_res = update_transaction(TxUpdateDto {
+        id: tx1.id,
+        account_id: tx1.account_id,
+        direction: "expense".to_string(),
+        amount_minor: tx1.amount_minor,
+        merchant: tx1.merchant.clone(),
+        category_id: Some(shopping),
+        labels: vec![],
+        occurred_at_ms: tx1.occurred_at_ms,
+        notes: None,
+        is_excluded: false,
+        save_merchant_rule: true,
+    })
+    .unwrap();
+    assert_eq!(blocked_res.blocked_by_rule_name.as_deref(), Some("High Prio Keells"));
+    let final_tx1 = query_transactions(empty_filter()).unwrap().into_iter().find(|t| t.id == tx1.id).unwrap();
+    assert_eq!(final_tx1.category_id, Some(shopping));
+}
+
+#[test]
+fn subscription_status_and_upsert_sync_and_dismiss_via_api() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let _ = close_db();
+    let path = test_db_path("subs_api_sync");
+    let _cleanup = DbCleanup(path.clone());
+    let key = vec![0x42u8; 32];
+    init_db(path, key).unwrap();
+
+    let cats = list_categories().unwrap();
+    let subs_cat = cats.iter().find(|c| c.name == "Subscriptions").unwrap().id;
+    let telecom = cats.iter().find(|c| c.name == "Telecom").unwrap().id;
+
+    let day_ms: i64 = 86_400_000;
+    let t1 = 1_743_465_600_000i64;
+    ingest_sms_batch(vec![
+        RawSmsDto {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 2,500.00 debited from A/C XX1234 for POS purchase at DIALOG AXIATA. Avl Bal Rs. 40,000.00".to_string(),
+            received_at_ms: t1,
+        },
+        RawSmsDto {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 2,500.00 debited from A/C XX1234 for POS purchase at DIALOG AXIATA. Avl Bal Rs. 37,500.00".to_string(),
+            received_at_ms: t1 + 30 * day_ms,
+        },
+    ])
+    .unwrap();
+
+    let subs = list_subscriptions().unwrap();
+    assert_eq!(subs.len(), 1);
+    let sub = &subs[0];
+    assert_eq!(sub.category_id, Some(subs_cat));
+    assert!(query_transactions(empty_filter()).unwrap().iter().all(|t| t.category_id == Some(subs_cat) && t.subscription_id == Some(sub.id)));
+
+    // Edit subscription category to Telecom -> resyncs linked subscription-sourced rows.
+    upsert_subscription(SubscriptionUpsertDto {
+        id: Some(sub.id),
+        merchant_key: sub.merchant_key.clone(),
+        display_name: sub.display_name.clone(),
+        amount_minor: sub.amount_minor,
+        cadence: sub.cadence.clone(),
+        next_due_at_ms: sub.next_due_at_ms,
+        account_id: sub.account_id,
+        category_id: Some(telecom),
+        status: "active".to_string(),
+        last_paid_at_ms: sub.last_paid_at_ms,
+    })
+    .unwrap();
+    assert!(query_transactions(empty_filter()).unwrap().iter().all(|t| t.category_id == Some(telecom)));
+
+    // Dismiss -> unlinks & restores natural category (Telecom via built-in keyword).
+    set_subscription_status(sub.id, "dismissed".to_string()).unwrap();
+    assert!(query_transactions(empty_filter()).unwrap().iter().all(|t| t.subscription_id.is_none() && t.category_id == Some(telecom)));
+}

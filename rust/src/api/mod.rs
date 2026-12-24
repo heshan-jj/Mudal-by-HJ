@@ -219,6 +219,18 @@ pub struct TxUpdateDto {
     pub save_merchant_rule: bool,
 }
 
+#[derive(Debug, Clone)]
+pub struct TxUpdateResultDto {
+    pub updated_count: u32,
+    pub blocked_by_rule_name: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ApplyRuleResultDto {
+    pub updated_count: u32,
+    pub blocked_by_rule_name: Option<String>,
+}
+
 pub struct CategoryDto {
     pub id: i64,
     pub name: String,
@@ -1158,17 +1170,20 @@ pub fn upsert_manual_transaction(input: ManualTxInputDto) -> Result<i64, String>
                             "transaction {id} has source '{source}' and cannot be edited as manual"
                         )));
                     }
+                    let new_cat_source = category_source_for_manual(&tx, input.category_id)?;
                     tx.execute(
                         "UPDATE transactions
                          SET account_id = ?1, direction = ?2, amount_minor = ?3, merchant = ?4,
-                             category_id = ?5, labels_json = ?6, occurred_at = ?7, notes = ?8, is_excluded = ?9
-                         WHERE id = ?10",
+                             category_id = ?5, category_source = ?6, labels_json = ?7, occurred_at = ?8,
+                             notes = ?9, is_excluded = ?10
+                         WHERE id = ?11",
                         params![
                             input.account_id,
                             direction.as_str(),
                             input.amount_minor,
                             merchant,
                             input.category_id,
+                            new_cat_source,
                             labels_json,
                             input.occurred_at_ms,
                             notes,
@@ -1184,17 +1199,19 @@ pub fn upsert_manual_transaction(input: ManualTxInputDto) -> Result<i64, String>
                     id
                 }
                 None => {
+                    let new_cat_source = category_source_for_manual(&tx, input.category_id)?;
                     tx.execute(
                         "INSERT INTO transactions
                             (account_id, direction, amount_minor, merchant, category_id,
-                             labels_json, occurred_at, source, notes, is_excluded)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'manual', ?8, ?9)",
+                             category_source, labels_json, occurred_at, source, notes, is_excluded)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'manual', ?9, ?10)",
                         params![
                             input.account_id,
                             direction.as_str(),
                             input.amount_minor,
                             merchant,
                             input.category_id,
+                            new_cat_source,
                             labels_json,
                             input.occurred_at_ms,
                             notes,
@@ -1213,7 +1230,7 @@ pub fn upsert_manual_transaction(input: ManualTxInputDto) -> Result<i64, String>
     })
 }
 
-pub fn update_transaction(input: TxUpdateDto) -> Result<(), String> {
+pub fn update_transaction(input: TxUpdateDto) -> Result<TxUpdateResultDto, String> {
     let direction = Direction::from_str(&input.direction).map_err(|e| e.to_string())?;
     if input.amount_minor <= 0 {
         return Err("amount_minor must be positive".to_string());
@@ -1231,16 +1248,34 @@ pub fn update_transaction(input: TxUpdateDto) -> Result<(), String> {
     with_db(|database| {
         database.with_conn(|conn| {
             let tx = conn.unchecked_transaction().map_err(db_err)?;
-            let (old_account_id, old_direction, old_amount_minor, raw_merchant, source, transfer_pair_id): (
+            let uncat_id = lookup_uncategorized_id(&tx)?;
+            if input.save_merchant_rule && is_uncategorized(input.category_id, uncat_id) {
+                return Err(CoreError::InvalidInput(
+                    "cannot create an 'Always sort' rule for Uncategorized".to_string(),
+                ));
+            }
+            let (
+                old_account_id,
+                old_direction,
+                old_amount_minor,
+                raw_merchant,
+                source,
+                transfer_pair_id,
+                old_category_id,
+                old_category_source,
+            ): (
                 i64,
                 String,
                 i64,
                 Option<String>,
                 String,
                 Option<String>,
+                Option<i64>,
+                String,
             ) = tx
                 .query_row(
-                    "SELECT account_id, direction, amount_minor, raw_merchant, source, transfer_pair_id
+                    "SELECT account_id, direction, amount_minor, raw_merchant, source,
+                            transfer_pair_id, category_id, category_source
                      FROM transactions
                      WHERE id = ?1",
                     params![input.id],
@@ -1252,6 +1287,8 @@ pub fn update_transaction(input: TxUpdateDto) -> Result<(), String> {
                             r.get(3)?,
                             r.get(4)?,
                             r.get(5)?,
+                            r.get(6)?,
+                            r.get(7)?,
                         ))
                     },
                 )
@@ -1270,6 +1307,18 @@ pub fn update_transaction(input: TxUpdateDto) -> Result<(), String> {
                 ));
             }
 
+            let new_category_source: &str = if input.save_merchant_rule {
+                "rule"
+            } else if input.category_id != old_category_id {
+                if is_uncategorized(input.category_id, uncat_id) {
+                    "auto"
+                } else {
+                    "manual"
+                }
+            } else {
+                old_category_source.as_str()
+            };
+
             let clear_sms_balance = source == "sms"
                 && (old_account_id != input.account_id
                     || old_direction != direction.as_str()
@@ -1279,15 +1328,16 @@ pub fn update_transaction(input: TxUpdateDto) -> Result<(), String> {
                 tx.execute(
                     "UPDATE transactions
                      SET account_id = ?1, direction = ?2, amount_minor = ?3, merchant = ?4,
-                         category_id = ?5, labels_json = ?6, occurred_at = ?7, notes = ?8,
-                         is_excluded = ?9, balance_after_minor = NULL
-                     WHERE id = ?10",
+                         category_id = ?5, category_source = ?6, labels_json = ?7, occurred_at = ?8,
+                         notes = ?9, is_excluded = ?10, balance_after_minor = NULL
+                     WHERE id = ?11",
                     params![
                         input.account_id,
                         direction.as_str(),
                         input.amount_minor,
                         merchant,
                         input.category_id,
+                        new_category_source,
                         labels_json,
                         input.occurred_at_ms,
                         notes,
@@ -1300,14 +1350,16 @@ pub fn update_transaction(input: TxUpdateDto) -> Result<(), String> {
                 tx.execute(
                     "UPDATE transactions
                      SET account_id = ?1, direction = ?2, amount_minor = ?3, merchant = ?4,
-                         category_id = ?5, labels_json = ?6, occurred_at = ?7, notes = ?8, is_excluded = ?9
-                     WHERE id = ?10",
+                         category_id = ?5, category_source = ?6, labels_json = ?7, occurred_at = ?8,
+                         notes = ?9, is_excluded = ?10
+                     WHERE id = ?11",
                     params![
                         input.account_id,
                         direction.as_str(),
                         input.amount_minor,
                         merchant,
                         input.category_id,
+                        new_category_source,
                         labels_json,
                         input.occurred_at_ms,
                         notes,
@@ -1323,14 +1375,9 @@ pub fn update_transaction(input: TxUpdateDto) -> Result<(), String> {
                 classify::recompute_account_balance(&tx, input.account_id)?;
             }
 
+            let mut bulk_result = classify::ApplyRuleResult::default();
             if input.save_merchant_rule {
-                let pattern_source = raw_merchant.as_deref().unwrap_or(merchant);
-                let normalized = classify::normalize_merchant(pattern_source);
-                let match_pattern = if normalized.trim().is_empty() {
-                    merchant.to_string()
-                } else {
-                    normalized
-                };
+                let match_pattern = merchant_rule_pattern(raw_merchant.as_deref(), merchant);
                 let rule_name = format!("Always categorize {match_pattern}");
                 let existing_id: Option<i64> = tx
                     .query_row(
@@ -1346,7 +1393,7 @@ pub fn update_transaction(input: TxUpdateDto) -> Result<(), String> {
                     .optional()
                     .map_err(db_err)?;
 
-                match existing_id {
+                let rule_id = match existing_id {
                     Some(rule_id) => {
                         tx.execute(
                             "UPDATE rules
@@ -1355,6 +1402,7 @@ pub fn update_transaction(input: TxUpdateDto) -> Result<(), String> {
                             params![input.category_id, merchant, rule_id],
                         )
                         .map_err(db_err)?;
+                        rule_id
                     }
                     None => {
                         tx.execute(
@@ -1371,14 +1419,128 @@ pub fn update_transaction(input: TxUpdateDto) -> Result<(), String> {
                             ],
                         )
                         .map_err(db_err)?;
+                        tx.last_insert_rowid()
                     }
-                }
+                };
+                bulk_result = classify::apply_rule_to_existing(&tx, rule_id, Some(input.id), false)?;
             }
 
             tx.commit().map_err(db_err)?;
-            Ok(())
+            Ok(TxUpdateResultDto {
+                updated_count: bulk_result.updated_count,
+                blocked_by_rule_name: bulk_result.blocked_by_rule_name,
+            })
         })
     })
+}
+
+pub fn preview_merchant_rule_matches(
+    tx_id: i64,
+    direction: String,
+    category_id: Option<i64>,
+    merchant: String,
+) -> Result<ApplyRuleResultDto, String> {
+    let dir = Direction::from_str(&direction).map_err(|e| e.to_string())?;
+    let trimmed = merchant.trim();
+    if trimmed.is_empty() {
+        return Ok(ApplyRuleResultDto {
+            updated_count: 0,
+            blocked_by_rule_name: None,
+        });
+    }
+    with_db(|database| {
+        database.with_conn(|conn| {
+            let uncat_id = lookup_uncategorized_id(conn)?;
+            if is_uncategorized(category_id, uncat_id) {
+                return Ok(ApplyRuleResultDto {
+                    updated_count: 0,
+                    blocked_by_rule_name: None,
+                });
+            }
+            let raw_merchant: Option<String> = conn
+                .query_row(
+                    "SELECT raw_merchant FROM transactions WHERE id = ?1",
+                    params![tx_id],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(db_err)?
+                .flatten();
+            let pattern = merchant_rule_pattern(raw_merchant.as_deref(), trimmed);
+            let spec = classify::RulePreviewSpec {
+                match_field: "merchant",
+                match_pattern: &pattern,
+                direction_filter: Some(dir.as_str()),
+                set_category_id: category_id,
+                set_merchant: Some(trimmed),
+                priority: 50,
+            };
+            let res = classify::preview_rule_spec_matches(conn, &spec, Some(tx_id))?;
+            Ok(ApplyRuleResultDto {
+                updated_count: res.updated_count,
+                blocked_by_rule_name: res.blocked_by_rule_name,
+            })
+        })
+    })
+}
+
+pub fn apply_rule_to_existing(rule_id: i64, dry_run: bool) -> Result<ApplyRuleResultDto, String> {
+    with_db(|database| {
+        database.with_conn(|conn| {
+            let tx = conn.unchecked_transaction().map_err(db_err)?;
+            let res = classify::apply_rule_to_existing(&tx, rule_id, None, dry_run)?;
+            if !dry_run {
+                tx.commit().map_err(db_err)?;
+            }
+            Ok(ApplyRuleResultDto {
+                updated_count: res.updated_count,
+                blocked_by_rule_name: res.blocked_by_rule_name,
+            })
+        })
+    })
+}
+
+pub fn reapply_all_rules(dry_run: bool) -> Result<u32, String> {
+    with_db(|database| {
+        database.with_conn(|conn| {
+            let tx = conn.unchecked_transaction().map_err(db_err)?;
+            let count = classify::reapply_all_rules(&tx, dry_run)?;
+            if !dry_run {
+                tx.commit().map_err(db_err)?;
+            }
+            Ok(count)
+        })
+    })
+}
+
+fn merchant_rule_pattern(raw_merchant: Option<&str>, merchant: &str) -> String {
+    let pattern_source = raw_merchant.unwrap_or(merchant);
+    let normalized = classify::normalize_merchant(pattern_source);
+    if normalized.trim().is_empty() {
+        merchant.to_string()
+    } else {
+        normalized
+    }
+}
+
+fn lookup_uncategorized_id(conn: &rusqlite::Connection) -> Result<Option<i64>, CoreError> {
+    classify::rules::lookup_category_id(conn, "Uncategorized")
+}
+
+fn is_uncategorized(category_id: Option<i64>, uncat_id: Option<i64>) -> bool {
+    category_id.is_none() || category_id == uncat_id
+}
+
+fn category_source_for_manual(
+    conn: &rusqlite::Connection,
+    category_id: Option<i64>,
+) -> Result<&'static str, CoreError> {
+    let uncat_id = lookup_uncategorized_id(conn)?;
+    if is_uncategorized(category_id, uncat_id) {
+        Ok("auto")
+    } else {
+        Ok("manual")
+    }
 }
 
 pub fn delete_transaction(id: i64) -> Result<(), String> {
@@ -1723,15 +1885,48 @@ pub fn upsert_subscription(input: SubscriptionUpsertDto) -> Result<i64, String> 
     let status = validate_subscription_status(&input.status).map_err(|e| e.to_string())?;
 
     with_db(|database| {
-        database.with_conn(|conn| match input.id {
-            Some(id) => {
-                let changed = conn
-                    .execute(
-                        "UPDATE subscriptions
-                         SET merchant_key = ?1, display_name = ?2, amount_minor = ?3,
-                             cadence = ?4, next_due_at = ?5, account_id = ?6,
-                             category_id = ?7, status = ?8, last_paid_at = ?9
-                         WHERE id = ?10",
+        database.with_conn(|conn| {
+            let tx = conn.unchecked_transaction().map_err(db_err)?;
+            let default_subs_cat = classify::rules::lookup_category_id(&tx, "Subscriptions")?;
+            let category_id = if status == "dismissed" {
+                input.category_id
+            } else {
+                input.category_id.or(default_subs_cat)
+            };
+            let sub_id = match input.id {
+                Some(id) => {
+                    let changed = tx
+                        .execute(
+                            "UPDATE subscriptions
+                             SET merchant_key = ?1, display_name = ?2, amount_minor = ?3,
+                                 cadence = ?4, next_due_at = ?5, account_id = ?6,
+                                 category_id = ?7, status = ?8, last_paid_at = ?9
+                             WHERE id = ?10",
+                            params![
+                                merchant_key,
+                                display_name,
+                                input.amount_minor,
+                                cadence.as_str(),
+                                input.next_due_at_ms,
+                                input.account_id,
+                                category_id,
+                                status,
+                                input.last_paid_at_ms,
+                                id
+                            ],
+                        )
+                        .map_err(db_err)?;
+                    if changed == 0 {
+                        return Err(CoreError::NotFound(format!("subscription {id} not found")));
+                    }
+                    id
+                }
+                None => {
+                    tx.execute(
+                        "INSERT INTO subscriptions
+                            (merchant_key, display_name, amount_minor, cadence,
+                             next_due_at, account_id, category_id, status, last_paid_at)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                         params![
                             merchant_key,
                             display_name,
@@ -1739,39 +1934,22 @@ pub fn upsert_subscription(input: SubscriptionUpsertDto) -> Result<i64, String> 
                             cadence.as_str(),
                             input.next_due_at_ms,
                             input.account_id,
-                            input.category_id,
+                            category_id,
                             status,
-                            input.last_paid_at_ms,
-                            id
+                            input.last_paid_at_ms
                         ],
                     )
                     .map_err(db_err)?;
-                if changed == 0 {
-                    return Err(CoreError::NotFound(format!("subscription {id} not found")));
+                    tx.last_insert_rowid()
                 }
-                Ok(id)
+            };
+            if status == "dismissed" {
+                subs::dismiss_subscription_transactions(&tx, sub_id)?;
+            } else if matches!(status, "candidate" | "active") {
+                subs::sync_subscription_transactions(&tx, sub_id, true)?;
             }
-            None => {
-                conn.execute(
-                    "INSERT INTO subscriptions
-                        (merchant_key, display_name, amount_minor, cadence,
-                         next_due_at, account_id, category_id, status, last_paid_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                    params![
-                        merchant_key,
-                        display_name,
-                        input.amount_minor,
-                        cadence.as_str(),
-                        input.next_due_at_ms,
-                        input.account_id,
-                        input.category_id,
-                        status,
-                        input.last_paid_at_ms
-                    ],
-                )
-                .map_err(db_err)?;
-                Ok(conn.last_insert_rowid())
-            }
+            tx.commit().map_err(db_err)?;
+            Ok(sub_id)
         })
     })
 }
@@ -1780,7 +1958,8 @@ pub fn set_subscription_status(id: i64, status: String) -> Result<(), String> {
     let valid_status = validate_subscription_status(&status).map_err(|e| e.to_string())?;
     with_db(|database| {
         database.with_conn(|conn| {
-            let changed = conn
+            let tx = conn.unchecked_transaction().map_err(db_err)?;
+            let changed = tx
                 .execute(
                     "UPDATE subscriptions SET status = ?1 WHERE id = ?2",
                     params![valid_status, id],
@@ -1789,6 +1968,19 @@ pub fn set_subscription_status(id: i64, status: String) -> Result<(), String> {
             if changed == 0 {
                 return Err(CoreError::NotFound(format!("subscription {id} not found")));
             }
+            if valid_status == "active" {
+                if let Some(subs_cat) = classify::rules::lookup_category_id(&tx, "Subscriptions")? {
+                    tx.execute(
+                        "UPDATE subscriptions SET category_id = ?1 WHERE id = ?2 AND category_id IS NULL",
+                        params![subs_cat, id],
+                    )
+                    .map_err(db_err)?;
+                }
+                subs::sync_subscription_transactions(&tx, id, false)?;
+            } else if valid_status == "dismissed" {
+                subs::dismiss_subscription_transactions(&tx, id)?;
+            }
+            tx.commit().map_err(db_err)?;
             Ok(())
         })
     })

@@ -7,10 +7,10 @@ import 'frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `compute_widget_snapshot`, `db_err`, `ensure_db_open`, `field_role_as_str`, `filter_from_dto`, `hash_key`, `ledger_row_to_dto`, `normalize_opt`, `parse_span_assignments`, `query_accounts`, `read_bool_setting`, `slst_day_bounds`, `slst_month_bounds`, `to_u32`, `validate_account_type`, `validate_budget_period`, `validate_subscription_status`, `with_db`
+// These functions are ignored because they are not marked as `pub`: `category_source_for_manual`, `compute_widget_snapshot`, `db_err`, `ensure_db_open`, `field_role_as_str`, `filter_from_dto`, `hash_key`, `is_uncategorized`, `ledger_row_to_dto`, `lookup_uncategorized_id`, `merchant_rule_pattern`, `normalize_opt`, `parse_span_assignments`, `query_accounts`, `read_bool_setting`, `slst_day_bounds`, `slst_month_bounds`, `to_u32`, `validate_account_type`, `validate_budget_period`, `validate_subscription_status`, `with_db`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ActiveDb`, `NotificationBatchResult`, `NotificationTxDto`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
-// These functions are ignored (category: IgnoreBecauseExplicitAttribute): `ingest_sms_for_notification`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These functions are ignored (category: IgnoreBecauseExplicitAttribute): `ingest_sms_for_notification`, `run_jni_safe_json`
 
 Future<String> ping() => RustLib.instance.api.crateApiPing();
 
@@ -107,8 +107,31 @@ Future<PlatformInt64> upsertManualTransaction({
   required ManualTxInputDto input,
 }) => RustLib.instance.api.crateApiUpsertManualTransaction(input: input);
 
-Future<void> updateTransaction({required TxUpdateDto input}) =>
+Future<TxUpdateResultDto> updateTransaction({required TxUpdateDto input}) =>
     RustLib.instance.api.crateApiUpdateTransaction(input: input);
+
+Future<ApplyRuleResultDto> previewMerchantRuleMatches({
+  required PlatformInt64 txId,
+  required String direction,
+  PlatformInt64? categoryId,
+  required String merchant,
+}) => RustLib.instance.api.crateApiPreviewMerchantRuleMatches(
+  txId: txId,
+  direction: direction,
+  categoryId: categoryId,
+  merchant: merchant,
+);
+
+Future<ApplyRuleResultDto> applyRuleToExisting({
+  required PlatformInt64 ruleId,
+  required bool dryRun,
+}) => RustLib.instance.api.crateApiApplyRuleToExisting(
+  ruleId: ruleId,
+  dryRun: dryRun,
+);
+
+Future<int> reapplyAllRules({required bool dryRun}) =>
+    RustLib.instance.api.crateApiReapplyAllRules(dryRun: dryRun);
 
 Future<void> deleteTransaction({required PlatformInt64 id}) =>
     RustLib.instance.api.crateApiDeleteTransaction(id: id);
@@ -282,6 +305,27 @@ class AccountUpsertDto {
           balanceMinor == other.balanceMinor &&
           colorHex == other.colorHex &&
           isArchived == other.isArchived;
+}
+
+class ApplyRuleResultDto {
+  final int updatedCount;
+  final String? blockedByRuleName;
+
+  const ApplyRuleResultDto({
+    required this.updatedCount,
+    this.blockedByRuleName,
+  });
+
+  @override
+  int get hashCode => updatedCount.hashCode ^ blockedByRuleName.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ApplyRuleResultDto &&
+          runtimeType == other.runtimeType &&
+          updatedCount == other.updatedCount &&
+          blockedByRuleName == other.blockedByRuleName;
 }
 
 class AutoGuessDto {
@@ -1351,6 +1395,24 @@ class TxUpdateDto {
           notes == other.notes &&
           isExcluded == other.isExcluded &&
           saveMerchantRule == other.saveMerchantRule;
+}
+
+class TxUpdateResultDto {
+  final int updatedCount;
+  final String? blockedByRuleName;
+
+  const TxUpdateResultDto({required this.updatedCount, this.blockedByRuleName});
+
+  @override
+  int get hashCode => updatedCount.hashCode ^ blockedByRuleName.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TxUpdateResultDto &&
+          runtimeType == other.runtimeType &&
+          updatedCount == other.updatedCount &&
+          blockedByRuleName == other.blockedByRuleName;
 }
 
 class UnparsedSmsDto {

@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
                     default_rust_auto_opaque = RustAutoOpaqueMoi,
                 );
                 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-                pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 240049404;
+                pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -905861833;
             
 
 // Section: executor
@@ -58,6 +58,16 @@ let api_note = <Option<String>>::sse_decode(&mut deserializer);
 let api_created_at_ms = <i64>::sse_decode(&mut deserializer);deserializer.end(); move |context|  {
                     transform_result_sse::<_, String>((move ||  {
                          let output_ok = crate::api::add_goal_contribution(api_goal_id, api_amount_minor, api_note, api_created_at_ms)?;   std::result::Result::Ok(output_ok)
+                    })())
+                } })
+            }fn wire__crate__api__apply_rule_to_existing_impl(port_: flutter_rust_bridge::for_generated::MessagePort,ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,rust_vec_len_: i32,data_len_: i32)  {
+                FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec,_,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "apply_rule_to_existing", port: Some(port_), mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_rule_id = <i64>::sse_decode(&mut deserializer);
+let api_dry_run = <bool>::sse_decode(&mut deserializer);deserializer.end(); move |context|  {
+                    transform_result_sse::<_, String>((move ||  {
+                         let output_ok = crate::api::apply_rule_to_existing(api_rule_id, api_dry_run)?;   std::result::Result::Ok(output_ok)
                     })())
                 } })
             }fn wire__crate__api__auto_guess_sms_impl(port_: flutter_rust_bridge::for_generated::MessagePort,ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,rust_vec_len_: i32,data_len_: i32)  {
@@ -280,6 +290,18 @@ let api_target_id = <i64>::sse_decode(&mut deserializer);deserializer.end(); mov
                          let output_ok = Ok::<_, ()>(crate::api::ping())?;   std::result::Result::Ok(output_ok)
                     })())
                 } })
+            }fn wire__crate__api__preview_merchant_rule_matches_impl(port_: flutter_rust_bridge::for_generated::MessagePort,ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,rust_vec_len_: i32,data_len_: i32)  {
+                FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec,_,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "preview_merchant_rule_matches", port: Some(port_), mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_tx_id = <i64>::sse_decode(&mut deserializer);
+let api_direction = <String>::sse_decode(&mut deserializer);
+let api_category_id = <Option<i64>>::sse_decode(&mut deserializer);
+let api_merchant = <String>::sse_decode(&mut deserializer);deserializer.end(); move |context|  {
+                    transform_result_sse::<_, String>((move ||  {
+                         let output_ok = crate::api::preview_merchant_rule_matches(api_tx_id, api_direction, api_category_id, api_merchant)?;   std::result::Result::Ok(output_ok)
+                    })())
+                } })
             }fn wire__crate__api__preview_template_matches_impl(port_: flutter_rust_bridge::for_generated::MessagePort,ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,rust_vec_len_: i32,data_len_: i32)  {
                 FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec,_,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "preview_template_matches", port: Some(port_), mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal }, move || {
             let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
@@ -300,6 +322,15 @@ let api_regex_override = <Option<String>>::sse_decode(&mut deserializer);deseria
             let api_filter = <crate::api::LedgerFilterDto>::sse_decode(&mut deserializer);deserializer.end(); move |context|  {
                     transform_result_sse::<_, String>((move ||  {
                          let output_ok = crate::api::query_transactions(api_filter)?;   std::result::Result::Ok(output_ok)
+                    })())
+                } })
+            }fn wire__crate__api__reapply_all_rules_impl(port_: flutter_rust_bridge::for_generated::MessagePort,ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,rust_vec_len_: i32,data_len_: i32)  {
+                FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec,_,_>(flutter_rust_bridge::for_generated::TaskInfo{ debug_name: "reapply_all_rules", port: Some(port_), mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal }, move || {
+            let message = unsafe { flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(ptr_, rust_vec_len_, data_len_) };
+            let mut deserializer = flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_dry_run = <bool>::sse_decode(&mut deserializer);deserializer.end(); move |context|  {
+                    transform_result_sse::<_, String>((move ||  {
+                         let output_ok = crate::api::reapply_all_rules(api_dry_run)?;   std::result::Result::Ok(output_ok)
                     })())
                 } })
             }fn wire__crate__api__refresh_subscriptions_impl(port_: flutter_rust_bridge::for_generated::MessagePort,ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,rust_vec_len_: i32,data_len_: i32)  {
@@ -464,6 +495,13 @@ let mut var_balanceMinor = <i64>::sse_decode(deserializer);
 let mut var_colorHex = <Option<String>>::sse_decode(deserializer);
 let mut var_isArchived = <bool>::sse_decode(deserializer);
 return crate::api::AccountUpsertDto{id: var_id, bank_key: var_bankKey, name: var_name, account_hint: var_accountHint, account_type: var_accountType, balance_minor: var_balanceMinor, color_hex: var_colorHex, is_archived: var_isArchived};}
+                }
+                
+                impl SseDecode for crate::api::ApplyRuleResultDto {
+                    // Codec=Sse (Serialization based), see doc to use other codecs
+                    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {let mut var_updatedCount = <u32>::sse_decode(deserializer);
+let mut var_blockedByRuleName = <Option<String>>::sse_decode(deserializer);
+return crate::api::ApplyRuleResultDto{updated_count: var_updatedCount, blocked_by_rule_name: var_blockedByRuleName};}
                 }
                 
                 impl SseDecode for crate::api::AutoGuessDto {
@@ -949,6 +987,13 @@ let mut var_saveMerchantRule = <bool>::sse_decode(deserializer);
 return crate::api::TxUpdateDto{id: var_id, account_id: var_accountId, direction: var_direction, amount_minor: var_amountMinor, merchant: var_merchant, category_id: var_categoryId, labels: var_labels, occurred_at_ms: var_occurredAtMs, notes: var_notes, is_excluded: var_isExcluded, save_merchant_rule: var_saveMerchantRule};}
                 }
                 
+                impl SseDecode for crate::api::TxUpdateResultDto {
+                    // Codec=Sse (Serialization based), see doc to use other codecs
+                    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {let mut var_updatedCount = <u32>::sse_decode(deserializer);
+let mut var_blockedByRuleName = <Option<String>>::sse_decode(deserializer);
+return crate::api::TxUpdateResultDto{updated_count: var_updatedCount, blocked_by_rule_name: var_blockedByRuleName};}
+                }
+                
                 impl SseDecode for u32 {
                     // Codec=Sse (Serialization based), see doc to use other codecs
                     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {deserializer.cursor.read_u32::<NativeEndian>().unwrap()}
@@ -991,45 +1036,48 @@ return crate::api::WidgetSnapshotDto{today_spent_minor: var_todaySpentMinor, tod
                     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
                     match func_id {
                         1 => wire__crate__api__add_goal_contribution_impl(port, ptr, rust_vec_len, data_len),
-2 => wire__crate__api__auto_guess_sms_impl(port, ptr, rust_vec_len, data_len),
-3 => wire__crate__api__close_db_impl(port, ptr, rust_vec_len, data_len),
-4 => wire__crate__api__delete_budget_impl(port, ptr, rust_vec_len, data_len),
-5 => wire__crate__api__delete_goal_impl(port, ptr, rust_vec_len, data_len),
-6 => wire__crate__api__delete_rule_impl(port, ptr, rust_vec_len, data_len),
-7 => wire__crate__api__delete_template_impl(port, ptr, rust_vec_len, data_len),
-8 => wire__crate__api__delete_transaction_impl(port, ptr, rust_vec_len, data_len),
-9 => wire__crate__api__export_csv_impl(port, ptr, rust_vec_len, data_len),
-10 => wire__crate__api__get_home_summary_impl(port, ptr, rust_vec_len, data_len),
-11 => wire__crate__api__get_settings_impl(port, ptr, rust_vec_len, data_len),
-12 => wire__crate__api__get_widget_snapshot_impl(port, ptr, rust_vec_len, data_len),
-13 => wire__crate__api__ignore_unparsed_impl(port, ptr, rust_vec_len, data_len),
-14 => wire__crate__api__ingest_sms_batch_impl(port, ptr, rust_vec_len, data_len),
-15 => wire__crate__api__init_db_impl(port, ptr, rust_vec_len, data_len),
-16 => wire__crate__api__list_accounts_impl(port, ptr, rust_vec_len, data_len),
-17 => wire__crate__api__list_budgets_impl(port, ptr, rust_vec_len, data_len),
-18 => wire__crate__api__list_categories_impl(port, ptr, rust_vec_len, data_len),
-19 => wire__crate__api__list_goals_impl(port, ptr, rust_vec_len, data_len),
-20 => wire__crate__api__list_pending_unparsed_impl(port, ptr, rust_vec_len, data_len),
-21 => wire__crate__api__list_rules_impl(port, ptr, rust_vec_len, data_len),
-22 => wire__crate__api__list_subscriptions_impl(port, ptr, rust_vec_len, data_len),
-23 => wire__crate__api__list_templates_impl(port, ptr, rust_vec_len, data_len),
-24 => wire__crate__api__merge_accounts_impl(port, ptr, rust_vec_len, data_len),
-25 => wire__crate__api__ping_impl(port, ptr, rust_vec_len, data_len),
-26 => wire__crate__api__preview_template_matches_impl(port, ptr, rust_vec_len, data_len),
-27 => wire__crate__api__query_transactions_impl(port, ptr, rust_vec_len, data_len),
-28 => wire__crate__api__refresh_subscriptions_impl(port, ptr, rust_vec_len, data_len),
-29 => wire__crate__api__save_template_and_backfill_impl(port, ptr, rust_vec_len, data_len),
-30 => wire__crate__api__set_setting_impl(port, ptr, rust_vec_len, data_len),
-31 => wire__crate__api__set_subscription_status_impl(port, ptr, rust_vec_len, data_len),
-32 => wire__crate__api__toggle_template_impl(port, ptr, rust_vec_len, data_len),
-33 => wire__crate__api__unlink_transfer_impl(port, ptr, rust_vec_len, data_len),
-34 => wire__crate__api__update_transaction_impl(port, ptr, rust_vec_len, data_len),
-35 => wire__crate__api__upsert_account_impl(port, ptr, rust_vec_len, data_len),
-36 => wire__crate__api__upsert_budget_impl(port, ptr, rust_vec_len, data_len),
-37 => wire__crate__api__upsert_goal_impl(port, ptr, rust_vec_len, data_len),
-38 => wire__crate__api__upsert_manual_transaction_impl(port, ptr, rust_vec_len, data_len),
-39 => wire__crate__api__upsert_rule_impl(port, ptr, rust_vec_len, data_len),
-40 => wire__crate__api__upsert_subscription_impl(port, ptr, rust_vec_len, data_len),
+2 => wire__crate__api__apply_rule_to_existing_impl(port, ptr, rust_vec_len, data_len),
+3 => wire__crate__api__auto_guess_sms_impl(port, ptr, rust_vec_len, data_len),
+4 => wire__crate__api__close_db_impl(port, ptr, rust_vec_len, data_len),
+5 => wire__crate__api__delete_budget_impl(port, ptr, rust_vec_len, data_len),
+6 => wire__crate__api__delete_goal_impl(port, ptr, rust_vec_len, data_len),
+7 => wire__crate__api__delete_rule_impl(port, ptr, rust_vec_len, data_len),
+8 => wire__crate__api__delete_template_impl(port, ptr, rust_vec_len, data_len),
+9 => wire__crate__api__delete_transaction_impl(port, ptr, rust_vec_len, data_len),
+10 => wire__crate__api__export_csv_impl(port, ptr, rust_vec_len, data_len),
+11 => wire__crate__api__get_home_summary_impl(port, ptr, rust_vec_len, data_len),
+12 => wire__crate__api__get_settings_impl(port, ptr, rust_vec_len, data_len),
+13 => wire__crate__api__get_widget_snapshot_impl(port, ptr, rust_vec_len, data_len),
+14 => wire__crate__api__ignore_unparsed_impl(port, ptr, rust_vec_len, data_len),
+15 => wire__crate__api__ingest_sms_batch_impl(port, ptr, rust_vec_len, data_len),
+16 => wire__crate__api__init_db_impl(port, ptr, rust_vec_len, data_len),
+17 => wire__crate__api__list_accounts_impl(port, ptr, rust_vec_len, data_len),
+18 => wire__crate__api__list_budgets_impl(port, ptr, rust_vec_len, data_len),
+19 => wire__crate__api__list_categories_impl(port, ptr, rust_vec_len, data_len),
+20 => wire__crate__api__list_goals_impl(port, ptr, rust_vec_len, data_len),
+21 => wire__crate__api__list_pending_unparsed_impl(port, ptr, rust_vec_len, data_len),
+22 => wire__crate__api__list_rules_impl(port, ptr, rust_vec_len, data_len),
+23 => wire__crate__api__list_subscriptions_impl(port, ptr, rust_vec_len, data_len),
+24 => wire__crate__api__list_templates_impl(port, ptr, rust_vec_len, data_len),
+25 => wire__crate__api__merge_accounts_impl(port, ptr, rust_vec_len, data_len),
+26 => wire__crate__api__ping_impl(port, ptr, rust_vec_len, data_len),
+27 => wire__crate__api__preview_merchant_rule_matches_impl(port, ptr, rust_vec_len, data_len),
+28 => wire__crate__api__preview_template_matches_impl(port, ptr, rust_vec_len, data_len),
+29 => wire__crate__api__query_transactions_impl(port, ptr, rust_vec_len, data_len),
+30 => wire__crate__api__reapply_all_rules_impl(port, ptr, rust_vec_len, data_len),
+31 => wire__crate__api__refresh_subscriptions_impl(port, ptr, rust_vec_len, data_len),
+32 => wire__crate__api__save_template_and_backfill_impl(port, ptr, rust_vec_len, data_len),
+33 => wire__crate__api__set_setting_impl(port, ptr, rust_vec_len, data_len),
+34 => wire__crate__api__set_subscription_status_impl(port, ptr, rust_vec_len, data_len),
+35 => wire__crate__api__toggle_template_impl(port, ptr, rust_vec_len, data_len),
+36 => wire__crate__api__unlink_transfer_impl(port, ptr, rust_vec_len, data_len),
+37 => wire__crate__api__update_transaction_impl(port, ptr, rust_vec_len, data_len),
+38 => wire__crate__api__upsert_account_impl(port, ptr, rust_vec_len, data_len),
+39 => wire__crate__api__upsert_budget_impl(port, ptr, rust_vec_len, data_len),
+40 => wire__crate__api__upsert_goal_impl(port, ptr, rust_vec_len, data_len),
+41 => wire__crate__api__upsert_manual_transaction_impl(port, ptr, rust_vec_len, data_len),
+42 => wire__crate__api__upsert_rule_impl(port, ptr, rust_vec_len, data_len),
+43 => wire__crate__api__upsert_subscription_impl(port, ptr, rust_vec_len, data_len),
                         _ => unreachable!(),
                     }
                 }
@@ -1091,6 +1139,21 @@ self.is_archived.into_into_dart().into_dart()
             impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::AccountUpsertDto {}
 impl flutter_rust_bridge::IntoIntoDart<crate::api::AccountUpsertDto> for crate::api::AccountUpsertDto {
             fn into_into_dart(self) -> crate::api::AccountUpsertDto {
+                self
+            }
+        }
+// Codec=Dco (DartCObject based), see doc to use other codecs
+            impl flutter_rust_bridge::IntoDart for crate::api::ApplyRuleResultDto {
+                fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+                    [
+                    self.updated_count.into_into_dart().into_dart(),
+self.blocked_by_rule_name.into_into_dart().into_dart()
+                ].into_dart()
+                }
+            }
+            impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::ApplyRuleResultDto {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::ApplyRuleResultDto> for crate::api::ApplyRuleResultDto {
+            fn into_into_dart(self) -> crate::api::ApplyRuleResultDto {
                 self
             }
         }
@@ -1579,6 +1642,21 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::TxUpdateDto> for crate::api::
             }
         }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+            impl flutter_rust_bridge::IntoDart for crate::api::TxUpdateResultDto {
+                fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+                    [
+                    self.updated_count.into_into_dart().into_dart(),
+self.blocked_by_rule_name.into_into_dart().into_dart()
+                ].into_dart()
+                }
+            }
+            impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::TxUpdateResultDto {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::TxUpdateResultDto> for crate::api::TxUpdateResultDto {
+            fn into_into_dart(self) -> crate::api::TxUpdateResultDto {
+                self
+            }
+        }
+// Codec=Dco (DartCObject based), see doc to use other codecs
             impl flutter_rust_bridge::IntoDart for crate::api::UnparsedSmsDto {
                 fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
                     [
@@ -1642,6 +1720,12 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::WidgetSnapshotDto> for crate:
 <i64>::sse_encode(self.balance_minor, serializer);
 <Option<String>>::sse_encode(self.color_hex, serializer);
 <bool>::sse_encode(self.is_archived, serializer);}
+                }
+                
+                impl SseEncode for crate::api::ApplyRuleResultDto {
+                    // Codec=Sse (Serialization based), see doc to use other codecs
+                    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {<u32>::sse_encode(self.updated_count, serializer);
+<Option<String>>::sse_encode(self.blocked_by_rule_name, serializer);}
                 }
                 
                 impl SseEncode for crate::api::AutoGuessDto {
@@ -2065,6 +2149,12 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::WidgetSnapshotDto> for crate:
 <Option<String>>::sse_encode(self.notes, serializer);
 <bool>::sse_encode(self.is_excluded, serializer);
 <bool>::sse_encode(self.save_merchant_rule, serializer);}
+                }
+                
+                impl SseEncode for crate::api::TxUpdateResultDto {
+                    // Codec=Sse (Serialization based), see doc to use other codecs
+                    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {<u32>::sse_encode(self.updated_count, serializer);
+<Option<String>>::sse_encode(self.blocked_by_rule_name, serializer);}
                 }
                 
                 impl SseEncode for u32 {
