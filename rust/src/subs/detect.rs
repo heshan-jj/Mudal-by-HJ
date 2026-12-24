@@ -6,9 +6,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::classify::merchant::normalize_merchant;
 use crate::classify::rules::{
-    build_merchant_candidates, load_enabled_rules, lookup_category_id, rule_matches_candidates,
+    build_merchant_candidates, classify_transaction_with_senders, load_enabled_rules,
+    lookup_category_id, rule_matches_candidates_multi_sender,
 };
-use crate::classify::classify_transaction_with_meta;
 use crate::db::Database;
 use crate::error::CoreError;
 use crate::sms::Direction;
@@ -268,9 +268,10 @@ pub fn sync_subscription_transactions(
     let mut stmt = conn
         .prepare(
             "SELECT t.id, t.merchant, t.raw_merchant, t.amount_minor, t.category_id,
-                    t.category_source, t.subscription_id, a.bank_key
+                    t.category_source, t.subscription_id, a.bank_key, tpl.sender_pattern
              FROM transactions t
              JOIN accounts a ON a.id = t.account_id
+             LEFT JOIN sms_templates tpl ON tpl.id = t.template_id
              WHERE t.direction = 'expense'
                AND t.is_excluded = 0
                AND t.transfer_pair_id IS NULL
@@ -289,6 +290,7 @@ pub fn sync_subscription_transactions(
                 r.get::<_, String>(5)?,
                 r.get::<_, Option<i64>>(6)?,
                 r.get::<_, String>(7)?,
+                r.get::<_, Option<String>>(8)?,
             ))
         })
         .map_err(|e| CoreError::Db(e.to_string()))?;
@@ -298,7 +300,18 @@ pub fn sync_subscription_transactions(
         .map_err(|e| CoreError::Db(e.to_string()))?;
 
     let mut updated: u32 = 0;
-    for (tx_id, merchant, raw_merchant, amount_minor, cur_cat, cur_src, cur_sub, bank_key) in candidates {
+    for (
+        tx_id,
+        merchant,
+        raw_merchant,
+        amount_minor,
+        cur_cat,
+        cur_src,
+        cur_sub,
+        bank_key,
+        tpl_sender,
+    ) in candidates
+    {
         let raw_norm = raw_merchant
             .as_deref()
             .map(normalize_merchant)
@@ -315,13 +328,17 @@ pub fn sync_subscription_transactions(
         let is_protected = matches!(cur_src.as_str(), "manual" | "raw_sms" | "rule");
         let merchant_candidates =
             build_merchant_candidates(&merchant, raw_merchant.as_deref(), raw_norm.as_deref());
+        let mut senders: Vec<&str> = vec![bank_key.as_str()];
+        if let Some(s) = tpl_sender.as_deref() {
+            senders.push(s);
+        }
         let rule_overrides_category = enabled_rules.iter().any(|rule| {
             rule.set_category_id.is_some()
-                && rule_matches_candidates(
+                && rule_matches_candidates_multi_sender(
                     rule,
                     &merchant_candidates,
                     None,
-                    Some(bank_key.as_str()),
+                    &senders,
                     amount_minor,
                     Direction::Expense,
                 )
@@ -359,9 +376,10 @@ pub fn dismiss_subscription_transactions(conn: &Connection, sub_id: i64) -> Resu
     let mut stmt = conn
         .prepare(
             "SELECT t.id, t.merchant, t.raw_merchant, t.amount_minor, t.direction,
-                    a.bank_key, t.category_source, t.transfer_pair_id
+                    a.bank_key, tpl.sender_pattern, t.category_source, t.transfer_pair_id
              FROM transactions t
              JOIN accounts a ON a.id = t.account_id
+             LEFT JOIN sms_templates tpl ON tpl.id = t.template_id
              WHERE t.subscription_id = ?1",
         )
         .map_err(|e| CoreError::Db(e.to_string()))?;
@@ -375,8 +393,9 @@ pub fn dismiss_subscription_transactions(conn: &Connection, sub_id: i64) -> Resu
                 r.get::<_, i64>(3)?,
                 r.get::<_, String>(4)?,
                 r.get::<_, String>(5)?,
-                r.get::<_, String>(6)?,
-                r.get::<_, Option<String>>(7)?,
+                r.get::<_, Option<String>>(6)?,
+                r.get::<_, String>(7)?,
+                r.get::<_, Option<String>>(8)?,
             ))
         })
         .map_err(|e| CoreError::Db(e.to_string()))?;
@@ -388,11 +407,14 @@ pub fn dismiss_subscription_transactions(conn: &Connection, sub_id: i64) -> Resu
         return Ok(0);
     }
 
-    // Phase 1: clear ALL linked rows before reclassifying any.
+    // Phase 1: clear ALL linked non-transfer rows before reclassifying any.
     conn.execute(
         "UPDATE transactions
          SET subscription_id = NULL, category_id = NULL, category_source = 'auto'
-         WHERE subscription_id = ?1 AND category_source = 'subscription'",
+         WHERE subscription_id = ?1
+           AND category_source = 'subscription'
+           AND transfer_pair_id IS NULL
+           AND direction != 'transfer'",
         params![sub_id],
     )
     .map_err(|e| CoreError::Db(e.to_string()))?;
@@ -405,17 +427,23 @@ pub fn dismiss_subscription_transactions(conn: &Connection, sub_id: i64) -> Resu
     .map_err(|e| CoreError::Db(e.to_string()))?;
 
     // Phase 2: restore natural category on cleared subscription-sourced rows.
-    for (tx_id, merchant, raw_merchant, amount_minor, dir_str, bank_key, src, pair_id) in &affected {
+    for (tx_id, merchant, raw_merchant, amount_minor, dir_str, bank_key, tpl_sender, src, pair_id) in
+        &affected
+    {
         if src != "subscription" || pair_id.is_some() || dir_str == "transfer" {
             continue;
         }
         let direction = dir_str.parse::<Direction>()?;
-        let class = classify_transaction_with_meta(
+        let mut senders: Vec<&str> = vec![bank_key.as_str()];
+        if let Some(s) = tpl_sender.as_deref() {
+            senders.push(s);
+        }
+        let class = classify_transaction_with_senders(
             conn,
             merchant,
             raw_merchant.as_deref(),
             None,
-            Some(bank_key.as_str()),
+            &senders,
             *amount_minor,
             direction,
         )?;

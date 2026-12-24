@@ -249,6 +249,27 @@ pub fn classify_transaction_with_meta(
     amount_minor: i64,
     direction: Direction,
 ) -> Result<DetailedClassification, CoreError> {
+    let senders: Vec<&str> = sender.into_iter().collect();
+    classify_transaction_with_senders(
+        conn,
+        merchant_norm,
+        raw_merchant,
+        raw_sms,
+        &senders,
+        amount_minor,
+        direction,
+    )
+}
+
+pub(crate) fn classify_transaction_with_senders(
+    conn: &Connection,
+    merchant_norm: &str,
+    raw_merchant: Option<&str>,
+    raw_sms: Option<&str>,
+    senders: &[&str],
+    amount_minor: i64,
+    direction: Direction,
+) -> Result<DetailedClassification, CoreError> {
     let mut category_id: Option<i64> = None;
     let mut category_source: &'static str = "auto";
     let mut matched_rule_id: Option<i64> = None;
@@ -262,11 +283,11 @@ pub fn classify_transaction_with_meta(
     let merchant_candidates = build_merchant_candidates(merchant_norm, raw_merchant, raw_norm.as_deref());
 
     for rule in load_enabled_rules(conn)? {
-        if !rule_matches_candidates(
+        if !rule_matches_candidates_multi_sender(
             &rule,
             &merchant_candidates,
             raw_sms,
-            sender,
+            senders,
             amount_minor,
             direction,
         ) {
@@ -446,6 +467,25 @@ pub(crate) fn rule_matches_candidates(
     amount_minor: i64,
     direction: Direction,
 ) -> bool {
+    let senders: Vec<&str> = sender.into_iter().collect();
+    rule_matches_candidates_multi_sender(
+        rule,
+        merchant_candidates,
+        raw_sms,
+        &senders,
+        amount_minor,
+        direction,
+    )
+}
+
+pub(crate) fn rule_matches_candidates_multi_sender(
+    rule: &RuleRow,
+    merchant_candidates: &[&str],
+    raw_sms: Option<&str>,
+    senders: &[&str],
+    amount_minor: i64,
+    direction: Direction,
+) -> bool {
     let pattern = rule.match_pattern.trim();
     if pattern.is_empty() {
         return false;
@@ -474,7 +514,9 @@ pub(crate) fn rule_matches_candidates(
             .iter()
             .any(|cand| cand.to_lowercase().contains(&needle)),
         "raw_sms" => raw_sms.unwrap_or("").to_lowercase().contains(&needle),
-        "sender" => sender.unwrap_or("").to_lowercase().contains(&needle),
+        "sender" => senders
+            .iter()
+            .any(|s| s.to_lowercase().contains(&needle)),
         _ => false,
     }
 }
@@ -706,34 +748,67 @@ pub fn preview_rule_spec_matches(
     let spec_pattern = spec.match_pattern.trim();
     let spec_dir = spec.direction_filter.map(str::trim).filter(|s| !s.is_empty());
 
-    // Mirror update_transaction's in-place rule upsert so an existing matching rule doesn't shadow itself.
-    let mut synthetic_id = i64::MAX;
-    if let Some(pos) = enabled_rules.iter().position(|r| {
-        r.match_field.trim().eq_ignore_ascii_case(spec_field)
-            && r.match_pattern.trim().eq_ignore_ascii_case(spec_pattern)
-            && r.direction_filter
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .map(|s| s.to_ascii_lowercase())
-                == spec_dir.map(|s| s.to_ascii_lowercase())
-    }) {
-        synthetic_id = enabled_rules[pos].id;
-        enabled_rules.remove(pos);
-    }
+    // Mirror update_transaction's in-place rule upsert (including disabled rules)
+    // and preserve stored priority, add_labels_json, and amount bounds.
+    let existing_rule: Option<RuleRow> = conn
+        .query_row(
+            "SELECT id, name, match_field, match_pattern, direction_filter, min_amount_minor,
+                    max_amount_minor, set_category_id, set_merchant, add_labels_json, priority
+             FROM rules
+             WHERE LOWER(TRIM(match_field)) = LOWER(?1)
+               AND LOWER(TRIM(match_pattern)) = LOWER(?2)
+               AND direction_filter IS ?3
+             ORDER BY priority DESC, id DESC
+             LIMIT 1",
+            params![spec_field, spec_pattern, spec_dir],
+            |r| {
+                Ok(RuleRow {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    match_field: r.get(2)?,
+                    match_pattern: r.get(3)?,
+                    direction_filter: r.get(4)?,
+                    min_amount_minor: r.get(5)?,
+                    max_amount_minor: r.get(6)?,
+                    set_category_id: r.get(7)?,
+                    set_merchant: r.get(8)?,
+                    add_labels_json: r.get(9)?,
+                    priority: r.get(10)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(|e| CoreError::Db(e.to_string()))?;
 
-    let target_rule = RuleRow {
-        id: synthetic_id,
-        name: "Preview".to_string(),
-        match_field: spec_field.to_string(),
-        match_pattern: spec_pattern.to_string(),
-        direction_filter: spec_dir.map(str::to_string),
-        min_amount_minor: None,
-        max_amount_minor: None,
-        set_category_id: spec.set_category_id,
-        set_merchant: spec.set_merchant.map(str::to_string),
-        add_labels_json: "[]".to_string(),
-        priority: spec.priority,
+    let target_rule = if let Some(existing) = existing_rule {
+        enabled_rules.retain(|r| r.id != existing.id);
+        RuleRow {
+            id: existing.id,
+            name: existing.name,
+            match_field: existing.match_field,
+            match_pattern: existing.match_pattern,
+            direction_filter: existing.direction_filter,
+            min_amount_minor: existing.min_amount_minor,
+            max_amount_minor: existing.max_amount_minor,
+            set_category_id: spec.set_category_id,
+            set_merchant: spec.set_merchant.map(str::to_string),
+            add_labels_json: existing.add_labels_json,
+            priority: existing.priority,
+        }
+    } else {
+        RuleRow {
+            id: i64::MAX,
+            name: "Preview".to_string(),
+            match_field: spec_field.to_string(),
+            match_pattern: spec_pattern.to_string(),
+            direction_filter: spec_dir.map(str::to_string),
+            min_amount_minor: None,
+            max_amount_minor: None,
+            set_category_id: spec.set_category_id,
+            set_merchant: spec.set_merchant.map(str::to_string),
+            add_labels_json: "[]".to_string(),
+            priority: spec.priority,
+        }
     };
     enabled_rules.push(target_rule.clone_row());
     enabled_rules.sort_by(|a, b| b.priority.cmp(&a.priority).then_with(|| b.id.cmp(&a.id)));
@@ -860,13 +935,16 @@ pub fn reapply_all_rules(conn: &Connection, dry_run: bool) -> Result<u32, CoreEr
         if matches!(row.category_source.as_str(), "manual" | "raw_sms") {
             continue;
         }
-        let sender_ref = Some(row.bank_key.as_str());
-        let class = classify_transaction_with_meta(
+        let mut senders: Vec<&str> = vec![row.bank_key.as_str()];
+        if let Some(tpl_sender) = row.template_sender.as_deref() {
+            senders.push(tpl_sender);
+        }
+        let class = classify_transaction_with_senders(
             conn,
             &row.merchant,
             row.raw_merchant.as_deref(),
             None,
-            sender_ref,
+            &senders,
             row.amount_minor,
             row.direction,
         )?;

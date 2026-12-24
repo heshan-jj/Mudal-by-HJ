@@ -1501,3 +1501,49 @@ fn reapply_all_rules_preserves_manual_raw_sms_and_paused_subscriptions() {
     })
     .unwrap();
 }
+
+#[test]
+fn reapply_all_rules_matches_template_sender_pattern_as_well_as_bank_key() {
+    let db = open_in_memory_for_test();
+    db.with_conn(|conn| {
+        let telecom = cat_id(conn, "Telecom");
+        let subs = cat_id(conn, "Subscriptions");
+        let acc = resolve_or_create_account(conn, "COMBANK", Some("1234"), None, 1_000)?;
+        conn.execute(
+            "INSERT INTO sms_templates (sender_pattern, name, direction, anchors_json, priority, is_builtin, is_enabled)
+             VALUES ('COMB-8822', 'Custom ComBank', 'expense', '[]', 10, 0, 1)",
+            [],
+        )
+        .unwrap();
+        let tpl_id = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT INTO subscriptions (merchant_key, display_name, amount_minor, cadence, category_id, status)
+             VALUES ('mystery service', 'Mystery Service', 50000, 'monthly', ?1, 'active')",
+            params![subs],
+        )
+        .unwrap();
+        let tx = insert_tx(conn, acc, Direction::Expense, 50_000, "Mystery Service", None, Some(telecom), None, 1_000, None);
+        conn.execute(
+            "UPDATE transactions SET source = 'sms', category_source = 'rule', template_id = ?2 WHERE id = ?1",
+            params![tx, tpl_id],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO rules (name, match_field, match_pattern, set_category_id, priority, is_enabled)
+             VALUES ('Sender 8822', 'sender', '8822', ?1, 60, 1)",
+            params![telecom],
+        )
+        .unwrap();
+
+        let changed = moneyyyy_core::classify::reapply_all_rules(conn, false)?;
+        // Only subscription_id should link; sender rule must still win category over Subscriptions!
+        assert_eq!(changed, 1);
+        let (cat, src): (Option<i64>, String) = conn
+            .query_row("SELECT category_id, category_source FROM transactions WHERE id = ?1", params![tx], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap();
+        assert_eq!(cat, Some(telecom));
+        assert_eq!(src, "rule");
+        Ok(())
+    })
+    .unwrap();
+}

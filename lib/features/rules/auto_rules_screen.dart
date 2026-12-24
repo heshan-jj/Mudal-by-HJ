@@ -176,13 +176,18 @@ class _AutoRulesScreenState extends State<AutoRulesScreen> {
         return;
       }
       final count = preview.updatedCount;
+      final previewBlocked = preview.blockedByRuleName;
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: Text('Update $count transaction${count == 1 ? '' : 's'}?'),
           content: Text(
-            'Apply "${rule.name}" to $count matching transaction${count == 1 ? '' : 's'}. '
-            'Manual edits, full-SMS matches, and linked transfers stay untouched.',
+            previewBlocked != null
+                ? 'Apply "${rule.name}" to $count matching transaction${count == 1 ? '' : 's'}. '
+                      'Higher-priority rule "$previewBlocked" takes precedence on some rows. '
+                      'Manual edits, full-SMS matches, and linked transfers stay untouched.'
+                : 'Apply "${rule.name}" to $count matching transaction${count == 1 ? '' : 's'}. '
+                      'Manual edits, full-SMS matches, and linked transfers stay untouched.',
           ),
           actions: [
             TextButton(

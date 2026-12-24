@@ -1129,15 +1129,35 @@ fn update_transaction_preserves_category_source_on_note_only_edit_and_marks_manu
         save_merchant_rule: false,
     })
     .unwrap();
-    // Verify via reapply_all_rules behavior: note-only edit stays 'auto' (still eligible),
-    // whereas changing category to Shopping marks 'manual' (protected from reapply_all_rules!).
+
+    // Verify note-only edit kept category_source = 'auto' (so reapply_all_rules updates it!).
+    let rule_id = upsert_rule(RuleUpsertDto {
+        id: None,
+        name: "Force Shopping".to_string(),
+        match_field: "merchant".to_string(),
+        match_pattern: "keells".to_string(),
+        direction_filter: Some("expense".to_string()),
+        min_amount_minor: None,
+        max_amount_minor: None,
+        set_category_id: Some(shopping),
+        set_merchant: None,
+        add_labels: vec![],
+        priority: 90,
+        is_enabled: true,
+    })
+    .unwrap();
+    assert_eq!(moneyyyy_core::api::reapply_all_rules(false).unwrap(), 1);
+    assert_eq!(query_transactions(empty_filter()).unwrap()[0].category_id, Some(shopping));
+
+    // Disable that rule, reset to Groceries manually (category_source = 'manual'), re-enable rule to Force Shopping:
+    // manual edit must stay protected!
     let _ = update_transaction(TxUpdateDto {
         id: tx.id,
         account_id: tx.account_id,
         direction: tx.direction.clone(),
         amount_minor: tx.amount_minor,
         merchant: tx.merchant.clone(),
-        category_id: Some(shopping),
+        category_id: Some(groceries),
         labels: tx.labels.clone(),
         occurred_at_ms: tx.occurred_at_ms,
         notes: Some("manual pick".to_string()),
@@ -1146,14 +1166,14 @@ fn update_transaction_preserves_category_source_on_note_only_edit_and_marks_manu
     })
     .unwrap();
     upsert_rule(RuleUpsertDto {
-        id: None,
-        name: "Force Groceries".to_string(),
+        id: Some(rule_id),
+        name: "Force Shopping".to_string(),
         match_field: "merchant".to_string(),
         match_pattern: "keells".to_string(),
         direction_filter: Some("expense".to_string()),
         min_amount_minor: None,
         max_amount_minor: None,
-        set_category_id: Some(groceries),
+        set_category_id: Some(shopping),
         set_merchant: None,
         add_labels: vec![],
         priority: 90,
@@ -1161,7 +1181,7 @@ fn update_transaction_preserves_category_source_on_note_only_edit_and_marks_manu
     })
     .unwrap();
     assert_eq!(moneyyyy_core::api::reapply_all_rules(false).unwrap(), 0);
-    assert_eq!(query_transactions(empty_filter()).unwrap()[0].category_id, Some(shopping));
+    assert_eq!(query_transactions(empty_filter()).unwrap()[0].category_id, Some(groceries));
 
     // Resetting to Uncategorized clears 'manual' back to 'auto' so reapply_all_rules picks it up again.
     let _ = update_transaction(TxUpdateDto {
@@ -1179,7 +1199,7 @@ fn update_transaction_preserves_category_source_on_note_only_edit_and_marks_manu
     })
     .unwrap();
     assert_eq!(moneyyyy_core::api::reapply_all_rules(false).unwrap(), 1);
-    assert_eq!(query_transactions(empty_filter()).unwrap()[0].category_id, Some(groceries));
+    assert_eq!(query_transactions(empty_filter()).unwrap()[0].category_id, Some(shopping));
 
     // save_merchant_rule with Uncategorized must fail.
     assert!(update_transaction(TxUpdateDto {
@@ -1312,6 +1332,44 @@ fn update_transaction_save_merchant_rule_previews_and_bulk_updates_with_exclude_
     assert_eq!(blocked_res.blocked_by_rule_name.as_deref(), Some("High Prio Keells"));
     let final_tx1 = query_transactions(empty_filter()).unwrap().into_iter().find(|t| t.id == tx1.id).unwrap();
     assert_eq!(final_tx1.category_id, Some(shopping));
+
+    // Subsequent reapply_all_rules must NOT overwrite tx1 (stamped 'manual' because it was blocked).
+    let _ = moneyyyy_core::api::reapply_all_rules(false).unwrap();
+    let after_reapply_tx1 = query_transactions(empty_filter()).unwrap().into_iter().find(|t| t.id == tx1.id).unwrap();
+    assert_eq!(after_reapply_tx1.category_id, Some(shopping));
+
+    // Disabled high-priority existing rule matching spec must be reused in preview (not hardcoded priority 50).
+    let dining_rule_id = list_rules()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.name == "Always categorize Keells Super")
+        .unwrap()
+        .id;
+    upsert_rule(RuleUpsertDto {
+        id: Some(dining_rule_id),
+        name: "Always categorize Keells Super".to_string(),
+        match_field: "merchant".to_string(),
+        match_pattern: "Keells Super".to_string(),
+        direction_filter: Some("expense".to_string()),
+        min_amount_minor: None,
+        max_amount_minor: None,
+        set_category_id: Some(dining),
+        set_merchant: Some("Keells Super".to_string()),
+        add_labels: vec![],
+        priority: 120,
+        is_enabled: false,
+    })
+    .unwrap();
+    let preview_reused = moneyyyy_core::api::preview_merchant_rule_matches(
+        tx1.id,
+        "expense".to_string(),
+        Some(dining),
+        "Keells Super".to_string(),
+    )
+    .unwrap();
+    // Because the disabled rule has priority 120 (> 100), it beats "High Prio Keells" in preview too!
+    assert_eq!(preview_reused.blocked_by_rule_name, None);
+    assert_eq!(preview_reused.updated_count, 2);
 }
 
 #[test]

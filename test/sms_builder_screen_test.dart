@@ -181,6 +181,7 @@ class _RulesFakeRepository implements MoneyRepository {
     updatedCount: 0,
   );
   final List<(int, bool)> applyRuleCalls = [];
+  int homeSummaryCalls = 0;
 
   @override
   Future<bool> hasSmsPermissions() async => true;
@@ -320,14 +321,17 @@ class _RulesFakeRepository implements MoneyRepository {
   }
 
   @override
-  Future<HomeSummaryDto> getHomeSummary(int nowMs) async => HomeSummaryDto(
-    netBalanceMinor: 22500000,
-    monthSpentMinor: 0,
-    monthIncomeMinor: 0,
-    pendingUnparsedCount: unparsed.length,
-    accounts: accounts,
-    recentTransactions: const [],
-  );
+  Future<HomeSummaryDto> getHomeSummary(int nowMs) async {
+    homeSummaryCalls++;
+    return HomeSummaryDto(
+      netBalanceMinor: 22500000,
+      monthSpentMinor: 0,
+      monthIncomeMinor: 0,
+      pendingUnparsedCount: unparsed.length,
+      accounts: accounts,
+      recentTransactions: const [],
+    );
+  }
 
   @override
   Future<List<AccountDto>> listAccounts({bool includeArchived = false}) async =>
@@ -942,6 +946,7 @@ void main() {
     await tester.tap(find.text('Apply'));
     await tester.pumpAndSettle();
     expect(repo.reapplyAllCalls, [true, false]);
+    expect(repo.homeSummaryCalls, greaterThan(1));
     expect(find.textContaining('Updated 4 transaction'), findsOneWidget);
 
     ScaffoldMessenger.of(tester.element(find.byType(AutoRulesScreen)))
@@ -979,11 +984,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(repo.applyRuleCalls.single.$2, isTrue);
       expect(find.textContaining('2'), findsWidgets);
+      expect(find.textContaining('Top Rule'), findsOneWidget);
 
       await tester.tap(find.text('Apply'));
       await tester.pumpAndSettle();
       expect(repo.applyRuleCalls.length, 2);
       expect(repo.applyRuleCalls.last.$2, isFalse);
+      expect(repo.homeSummaryCalls, greaterThan(1));
       expect(find.textContaining('Top Rule'), findsOneWidget);
     },
   );

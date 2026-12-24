@@ -64,6 +64,8 @@ pub fn detect_transfer_pairs(db: &Database) -> Result<usize, CoreError> {
                     "UPDATE transactions
                      SET direction = 'transfer',
                          category_id = ?1,
+                         category_source = 'auto',
+                         subscription_id = NULL,
                          transfer_pair_id = ?2
                      WHERE id = ?3",
                     params![transfer_cat_id, pair_id, tx_id],

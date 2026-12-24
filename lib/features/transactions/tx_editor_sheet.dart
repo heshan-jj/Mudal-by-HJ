@@ -174,6 +174,7 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
           if (!mounted) return;
           if (preview.updatedCount > 0) {
             final count = preview.updatedCount;
+            final blocked = preview.blockedByRuleName;
             final confirmed = await showDialog<bool>(
               context: context,
               builder: (dialogContext) => AlertDialog(
@@ -181,8 +182,12 @@ class _TxEditorSheetState extends State<TxEditorSheet> {
                   'Update $count matching transaction${count == 1 ? '' : 's'}?',
                 ),
                 content: Text(
-                  'Also update $count other matching transaction${count == 1 ? '' : 's'}. '
-                  'Manual edits and linked transfers stay untouched.',
+                  blocked != null
+                      ? 'Higher-priority rule "$blocked" takes precedence on matching rows, '
+                            'so $count other transaction${count == 1 ? '' : 's'} will follow that rule. '
+                            'This transaction will keep your choice.'
+                      : 'Also update $count other matching transaction${count == 1 ? '' : 's'}. '
+                            'Manual edits, full-SMS matches, and linked transfers stay untouched.',
                 ),
                 actions: [
                   TextButton(
