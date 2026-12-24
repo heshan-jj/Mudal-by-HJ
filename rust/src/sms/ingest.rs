@@ -3,8 +3,8 @@ use std::str::FromStr;
 use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::classify::{
-    classify_transaction, detect_transfer_pairs, normalize_merchant, recompute_account_balance,
-    resolve_or_create_account,
+    classify_transaction_with_meta, detect_transfer_pairs, normalize_merchant,
+    recompute_account_balance, resolve_or_create_account,
 };
 use crate::db::Database;
 use crate::error::CoreError;
@@ -178,9 +178,10 @@ pub(crate) fn insert_parsed_transaction(
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| bank_key.to_string());
 
-    let classification = classify_transaction(
+    let classification = classify_transaction_with_meta(
         conn,
         &merchant_norm,
+        parsed.merchant_raw.as_deref(),
         Some(raw_body),
         Some(sender),
         parsed.amount_minor,
@@ -192,8 +193,9 @@ pub(crate) fn insert_parsed_transaction(
     conn.execute(
         "INSERT INTO transactions
             (account_id, direction, amount_minor, merchant, raw_merchant, category_id,
-             labels_json, balance_after_minor, occurred_at, source, sms_hash, template_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'sms', ?10, ?11)",
+             category_source, subscription_id, labels_json, balance_after_minor, occurred_at,
+             source, sms_hash, template_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'sms', ?12, ?13)",
         params![
             account_id,
             parsed.direction.as_str(),
@@ -201,6 +203,8 @@ pub(crate) fn insert_parsed_transaction(
             classification.merchant,
             parsed.merchant_raw.as_deref(),
             classification.category_id,
+            classification.category_source,
+            classification.subscription_id,
             labels_json,
             parsed.balance_after_minor,
             parsed.occurred_at_ms,

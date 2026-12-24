@@ -1134,3 +1134,178 @@ fn merge_two_snapshotless_manual_accounts_combines_balances() {
     })
     .expect("verify combined manual balance");
 }
+
+#[test]
+fn classify_with_meta_sets_subscription_category_and_id_while_user_rule_overrides_category() {
+    let db = open_in_memory_for_test();
+    db.with_conn(|conn| {
+        let subs = cat_id(conn, "Subscriptions");
+        let telecom = cat_id(conn, "Telecom");
+        let dining = cat_id(conn, "Dining");
+        let uncat = cat_id(conn, "Uncategorized");
+
+        conn.execute(
+            "INSERT INTO subscriptions (merchant_key, display_name, amount_minor, cadence, category_id, status)
+             VALUES ('dialog axiata', 'Dialog Axiata', 250000, 'monthly', ?1, 'active')",
+            params![subs],
+        )
+        .unwrap();
+        let sub_id = conn.last_insert_rowid();
+
+        // Without user rule: subscription sets category, id, and source.
+        let res = moneyyyy_core::classify::classify_transaction_with_meta(
+            conn,
+            "Dialog Axiata",
+            Some("DIALOG AXIATA PLC"),
+            None,
+            Some("COMBANK"),
+            250_000,
+            Direction::Expense,
+        )?;
+        assert_eq!(res.category_id, Some(subs));
+        assert_eq!(res.subscription_id, Some(sub_id));
+        assert_eq!(res.category_source, "subscription");
+
+        // User rule overrides category and renames merchant, while subscription_id still links!
+        conn.execute(
+            "INSERT INTO rules (name, match_field, match_pattern, set_category_id, set_merchant, priority, is_enabled)
+             VALUES ('Dialog Telecom', 'merchant', 'dialog', ?1, 'Home Fiber', 50, 1)",
+            params![telecom],
+        )
+        .unwrap();
+        let rule_id = conn.last_insert_rowid();
+        let overridden = moneyyyy_core::classify::classify_transaction_with_meta(
+            conn,
+            "Dialog Axiata",
+            Some("DIALOG AXIATA PLC"),
+            None,
+            Some("COMBANK"),
+            250_000,
+            Direction::Expense,
+        )?;
+        assert_eq!(overridden.category_id, Some(telecom));
+        assert_eq!(overridden.merchant, "Home Fiber");
+        assert_eq!(overridden.category_source, "rule");
+        assert_eq!(overridden.matched_rule_id, Some(rule_id));
+        assert_eq!(overridden.matched_rule_name.as_deref(), Some("Dialog Telecom"));
+        assert_eq!(overridden.subscription_id, Some(sub_id));
+
+        // raw_sms rule sets category_source = 'raw_sms'.
+        conn.execute(
+            "INSERT INTO rules (name, match_field, match_pattern, set_category_id, priority, is_enabled)
+             VALUES ('Cafe Raw', 'raw_sms', 'espresso bar', ?1, 60, 1)",
+            params![dining],
+        )
+        .unwrap();
+        let raw_res = moneyyyy_core::classify::classify_transaction_with_meta(
+            conn,
+            "Unknown Shop",
+            Some("UNKNOWN SHOP"),
+            Some("Paid Rs. 800 at ESPRESSO BAR"),
+            Some("COMBANK"),
+            80_000,
+            Direction::Expense,
+        )?;
+        assert_eq!(raw_res.category_id, Some(dining));
+        assert_eq!(raw_res.category_source, "raw_sms");
+
+        // Fallback sets 'auto'.
+        let auto_res = moneyyyy_core::classify::classify_transaction_with_meta(
+            conn,
+            "Mystery Store",
+            None,
+            None,
+            None,
+            10_000,
+            Direction::Expense,
+        )?;
+        assert_eq!(auto_res.category_id, Some(uncat));
+        assert_eq!(auto_res.category_source, "auto");
+        assert_eq!(auto_res.subscription_id, None);
+
+        // Dismissed or paused subscription does not link.
+        for status in ["dismissed", "paused"] {
+            conn.execute(
+                "UPDATE subscriptions SET status = ?1 WHERE id = ?2",
+                params![status, sub_id],
+            )
+            .unwrap();
+            let inactive = moneyyyy_core::classify::classify_transaction_with_meta(
+                conn,
+                "Dialog Axiata",
+                Some("DIALOG AXIATA PLC"),
+                None,
+                None,
+                250_000,
+                Direction::Expense,
+            )?;
+            assert_eq!(inactive.subscription_id, None, "status={status} must not link");
+        }
+        Ok(())
+    })
+    .expect("verify classify_transaction_with_meta");
+}
+
+#[test]
+fn ingest_persists_subscription_id_and_raw_sms_category_source() {
+    let db = open_in_memory_for_test();
+    let (dining, subs, sub_id) = db
+        .with_conn(|conn| {
+            let dining = cat_id(conn, "Dining");
+            let subs = cat_id(conn, "Subscriptions");
+            conn.execute(
+                "INSERT INTO rules (name, match_field, match_pattern, set_category_id, priority, is_enabled)
+                 VALUES ('Raw Bakery', 'raw_sms', 'special bake', ?1, 80, 1)",
+                params![dining],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO subscriptions (merchant_key, display_name, amount_minor, cadence, category_id, status)
+                 VALUES ('netflix.com', 'Netflix', 290000, 'monthly', ?1, 'candidate')",
+                params![subs],
+            )
+            .unwrap();
+            Ok((dining, subs, conn.last_insert_rowid()))
+        })
+        .unwrap();
+
+    let batch = vec![
+        RawSms {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 900.00 debited from A/C XX1234 for POS purchase at SPECIAL BAKE. Avl Bal Rs. 40,000.00".to_string(),
+            received_at_ms: 1_700_000_040_000,
+        },
+        RawSms {
+            sender: "COMBANK".to_string(),
+            body: "Rs. 2,900.00 debited from A/C XX1234 for POS purchase at NETFLIX.COM. Avl Bal Rs. 37,100.00".to_string(),
+            received_at_ms: 1_700_000_140_000,
+        },
+    ];
+    let report = ingest_sms_batch(&db, &batch).unwrap();
+    assert_eq!(report.parsed, 2);
+
+    db.with_conn(|conn| {
+        let (c1, s1): (Option<i64>, String) = conn
+            .query_row(
+                "SELECT category_id, category_source FROM transactions WHERE amount_minor = 90000",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(c1, Some(dining));
+        assert_eq!(s1, "raw_sms");
+
+        let (c2, s2, linked_sub): (Option<i64>, String, Option<i64>) = conn
+            .query_row(
+                "SELECT category_id, category_source, subscription_id FROM transactions WHERE amount_minor = 290000",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(c2, Some(subs));
+        assert_eq!(s2, "subscription");
+        assert_eq!(linked_sub, Some(sub_id));
+        Ok(())
+    })
+    .unwrap();
+}

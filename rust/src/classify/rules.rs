@@ -1,6 +1,7 @@
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use crate::classify::merchant::normalize_merchant;
 use crate::error::CoreError;
 use crate::sms::Direction;
 
@@ -12,15 +13,30 @@ pub struct ClassificationResult {
     pub labels: Vec<String>,
 }
 
-struct RuleRow {
-    match_field: String,
-    match_pattern: String,
-    direction_filter: Option<String>,
-    min_amount_minor: Option<i64>,
-    max_amount_minor: Option<i64>,
-    set_category_id: Option<i64>,
-    set_merchant: Option<String>,
-    add_labels_json: String,
+/// Rich classification result including provenance (`category_source`), subscription link, and winning rule metadata.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DetailedClassification {
+    pub category_id: Option<i64>,
+    pub merchant: String,
+    pub labels: Vec<String>,
+    pub subscription_id: Option<i64>,
+    pub category_source: &'static str,
+    pub matched_rule_id: Option<i64>,
+    pub matched_rule_name: Option<String>,
+}
+
+pub(crate) struct RuleRow {
+    pub(crate) id: i64,
+    pub(crate) name: String,
+    pub(crate) match_field: String,
+    pub(crate) match_pattern: String,
+    pub(crate) direction_filter: Option<String>,
+    pub(crate) min_amount_minor: Option<i64>,
+    pub(crate) max_amount_minor: Option<i64>,
+    pub(crate) set_category_id: Option<i64>,
+    pub(crate) set_merchant: Option<String>,
+    pub(crate) add_labels_json: String,
+    pub(crate) priority: i32,
 }
 
 const EXPENSE_KEYWORDS: &[(&str, &[(&str, bool)])] = &[
@@ -198,7 +214,7 @@ const ATM_RAW_KEYWORDS: &[(&str, bool)] = &[("atm", true), ("cash withdrawal", f
 const SALARY_KEYWORDS: &[(&str, bool)] = &[("salary", false), ("payroll", false)];
 
 /// Classifies a transaction following strict precedence:
-/// enabled user rules (`priority DESC, id DESC`) -> learned habit -> built-in dictionary -> `Uncategorized`.
+/// enabled user rules (`priority DESC, id DESC`) -> non-dismissed subscriptions -> learned habit -> built-in dictionary -> `Uncategorized`.
 pub fn classify_transaction(
     conn: &Connection,
     merchant_norm: &str,
@@ -207,16 +223,64 @@ pub fn classify_transaction(
     amount_minor: i64,
     direction: Direction,
 ) -> Result<ClassificationResult, CoreError> {
+    let detailed = classify_transaction_with_meta(
+        conn,
+        merchant_norm,
+        None,
+        raw_sms,
+        sender,
+        amount_minor,
+        direction,
+    )?;
+    Ok(ClassificationResult {
+        category_id: detailed.category_id,
+        merchant: detailed.merchant,
+        labels: detailed.labels,
+    })
+}
+
+/// Same precedence as [`classify_transaction`], returning `subscription_id`, `category_source`, and matched rule metadata.
+pub fn classify_transaction_with_meta(
+    conn: &Connection,
+    merchant_norm: &str,
+    raw_merchant: Option<&str>,
+    raw_sms: Option<&str>,
+    sender: Option<&str>,
+    amount_minor: i64,
+    direction: Direction,
+) -> Result<DetailedClassification, CoreError> {
     let mut category_id: Option<i64> = None;
+    let mut category_source: &'static str = "auto";
+    let mut matched_rule_id: Option<i64> = None;
+    let mut matched_rule_name: Option<String> = None;
     let mut merchant_override: Option<String> = None;
     let mut labels: Vec<String> = Vec::new();
 
+    let raw_norm = raw_merchant
+        .map(normalize_merchant)
+        .filter(|s| !s.trim().is_empty());
+    let merchant_candidates = build_merchant_candidates(merchant_norm, raw_merchant, raw_norm.as_deref());
+
     for rule in load_enabled_rules(conn)? {
-        if !rule_matches(&rule, merchant_norm, raw_sms, sender, amount_minor, direction) {
+        if !rule_matches_candidates(
+            &rule,
+            &merchant_candidates,
+            raw_sms,
+            sender,
+            amount_minor,
+            direction,
+        ) {
             continue;
         }
-        if category_id.is_none() {
+        if category_id.is_none() && rule.set_category_id.is_some() {
             category_id = rule.set_category_id;
+            matched_rule_id = Some(rule.id);
+            matched_rule_name = Some(rule.name.clone());
+            category_source = if rule.match_field.trim().eq_ignore_ascii_case("raw_sms") {
+                "raw_sms"
+            } else {
+                "rule"
+            };
         }
         if merchant_override.is_none() {
             merchant_override = rule
@@ -229,8 +293,32 @@ pub fn classify_transaction(
         merge_labels(&mut labels, &rule.add_labels_json)?;
     }
 
+    let effective_merchant = merchant_override
+        .clone()
+        .unwrap_or_else(|| merchant_norm.to_string());
+
+    let mut subscription_id: Option<i64> = None;
+    if direction == Direction::Expense {
+        let sub_keys = build_subscription_keys(&effective_merchant, merchant_norm, raw_norm.as_deref());
+        if let Some((sub_id, sub_cat_id)) = lookup_matching_subscription(conn, &sub_keys)? {
+            subscription_id = Some(sub_id);
+            if category_id.is_none() {
+                category_id = match sub_cat_id {
+                    Some(id) => Some(id),
+                    None => lookup_category_id(conn, "Subscriptions")?,
+                };
+                category_source = "subscription";
+            }
+        }
+    }
+
     if category_id.is_none() && !merchant_norm.trim().is_empty() {
         category_id = lookup_learned_category(conn, merchant_norm, direction)?;
+        if category_id.is_none() {
+            if let Some(rn) = raw_norm.as_deref() {
+                category_id = lookup_learned_category(conn, rn, direction)?;
+            }
+        }
     }
 
     if category_id.is_none() {
@@ -242,18 +330,86 @@ pub fn classify_transaction(
         category_id = lookup_category_id(conn, "Uncategorized")?;
     }
 
-    Ok(ClassificationResult {
+    Ok(DetailedClassification {
         category_id,
-        merchant: merchant_override.unwrap_or_else(|| merchant_norm.to_string()),
+        merchant: effective_merchant,
         labels,
+        subscription_id,
+        category_source,
+        matched_rule_id,
+        matched_rule_name,
     })
 }
 
-fn load_enabled_rules(conn: &Connection) -> Result<Vec<RuleRow>, CoreError> {
+pub(crate) fn build_merchant_candidates<'a>(
+    merchant_norm: &'a str,
+    raw_merchant: Option<&'a str>,
+    raw_norm: Option<&'a str>,
+) -> Vec<&'a str> {
+    let mut out = Vec::with_capacity(3);
+    if !merchant_norm.trim().is_empty() {
+        out.push(merchant_norm);
+    }
+    if let Some(raw) = raw_merchant {
+        if !raw.trim().is_empty() {
+            out.push(raw);
+        }
+    }
+    if let Some(rn) = raw_norm {
+        if !rn.trim().is_empty() {
+            out.push(rn);
+        }
+    }
+    out
+}
+
+fn build_subscription_keys(
+    effective_merchant: &str,
+    merchant_norm: &str,
+    raw_norm: Option<&str>,
+) -> Vec<String> {
+    let mut keys = Vec::with_capacity(3);
+    for cand in [Some(effective_merchant), Some(merchant_norm), raw_norm] {
+        if let Some(val) = cand {
+            let k = val.trim().to_lowercase();
+            if !k.is_empty() && !keys.contains(&k) {
+                keys.push(k);
+            }
+        }
+    }
+    keys
+}
+
+fn lookup_matching_subscription(
+    conn: &Connection,
+    keys: &[String],
+) -> Result<Option<(i64, Option<i64>)>, CoreError> {
+    for key in keys {
+        let hit = conn
+            .query_row(
+                "SELECT id, category_id
+                 FROM subscriptions
+                 WHERE LOWER(TRIM(merchant_key)) = ?1
+                   AND status IN ('candidate', 'active')
+                 ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END, id ASC
+                 LIMIT 1",
+                params![key],
+                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?)),
+            )
+            .optional()
+            .map_err(|e| CoreError::Db(e.to_string()))?;
+        if hit.is_some() {
+            return Ok(hit);
+        }
+    }
+    Ok(None)
+}
+
+pub(crate) fn load_enabled_rules(conn: &Connection) -> Result<Vec<RuleRow>, CoreError> {
     let mut stmt = conn
         .prepare_cached(
-            "SELECT match_field, match_pattern, direction_filter, min_amount_minor,
-                    max_amount_minor, set_category_id, set_merchant, add_labels_json
+            "SELECT id, name, match_field, match_pattern, direction_filter, min_amount_minor,
+                    max_amount_minor, set_category_id, set_merchant, add_labels_json, priority
              FROM rules
              WHERE is_enabled = 1
              ORDER BY priority DESC, id DESC",
@@ -263,14 +419,17 @@ fn load_enabled_rules(conn: &Connection) -> Result<Vec<RuleRow>, CoreError> {
     let rows = stmt
         .query_map([], |r| {
             Ok(RuleRow {
-                match_field: r.get(0)?,
-                match_pattern: r.get(1)?,
-                direction_filter: r.get(2)?,
-                min_amount_minor: r.get(3)?,
-                max_amount_minor: r.get(4)?,
-                set_category_id: r.get(5)?,
-                set_merchant: r.get(6)?,
-                add_labels_json: r.get(7)?,
+                id: r.get(0)?,
+                name: r.get(1)?,
+                match_field: r.get(2)?,
+                match_pattern: r.get(3)?,
+                direction_filter: r.get(4)?,
+                min_amount_minor: r.get(5)?,
+                max_amount_minor: r.get(6)?,
+                set_category_id: r.get(7)?,
+                set_merchant: r.get(8)?,
+                add_labels_json: r.get(9)?,
+                priority: r.get(10)?,
             })
         })
         .map_err(|e| CoreError::Db(e.to_string()))?;
@@ -279,9 +438,9 @@ fn load_enabled_rules(conn: &Connection) -> Result<Vec<RuleRow>, CoreError> {
         .map_err(|e| CoreError::Db(e.to_string()))
 }
 
-fn rule_matches(
+pub(crate) fn rule_matches_candidates(
     rule: &RuleRow,
-    merchant_norm: &str,
+    merchant_candidates: &[&str],
     raw_sms: Option<&str>,
     sender: Option<&str>,
     amount_minor: i64,
@@ -309,19 +468,18 @@ fn rule_matches(
         }
     }
 
-    let haystack = match rule.match_field.trim().to_ascii_lowercase().as_str() {
-        "merchant" => merchant_norm,
-        "raw_sms" => raw_sms.unwrap_or(""),
-        "sender" => sender.unwrap_or(""),
-        _ => return false,
-    };
-
-    haystack
-        .to_lowercase()
-        .contains(&pattern.to_lowercase())
+    let needle = pattern.to_lowercase();
+    match rule.match_field.trim().to_ascii_lowercase().as_str() {
+        "merchant" => merchant_candidates
+            .iter()
+            .any(|cand| cand.to_lowercase().contains(&needle)),
+        "raw_sms" => raw_sms.unwrap_or("").to_lowercase().contains(&needle),
+        "sender" => sender.unwrap_or("").to_lowercase().contains(&needle),
+        _ => false,
+    }
 }
 
-fn merge_labels(labels: &mut Vec<String>, add_labels_json: &str) -> Result<(), CoreError> {
+pub(crate) fn merge_labels(labels: &mut Vec<String>, add_labels_json: &str) -> Result<(), CoreError> {
     let raw = add_labels_json.trim();
     if raw.is_empty() {
         return Ok(());

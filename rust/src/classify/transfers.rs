@@ -4,7 +4,7 @@ use chrono::{DateTime, FixedOffset};
 use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::classify::accounts::recompute_account_balance;
-use crate::classify::rules::{classify_transaction, lookup_category_id};
+use crate::classify::rules::lookup_category_id;
 use crate::db::Database;
 use crate::error::CoreError;
 use crate::sms::Direction;
@@ -123,10 +123,11 @@ pub(crate) fn unlink_transfer_pair_in_tx(
             )));
         };
 
-        let classification = classify_transaction(
+        let classification = crate::classify::classify_transaction_with_meta(
             conn,
             &merchant,
             raw_merchant.as_deref(),
+            None,
             None,
             amount_minor,
             restored_dir,
@@ -136,9 +137,17 @@ pub(crate) fn unlink_transfer_pair_in_tx(
             "UPDATE transactions
              SET direction = ?1,
                  category_id = ?2,
+                 category_source = ?3,
+                 subscription_id = ?4,
                  transfer_pair_id = NULL
-             WHERE id = ?3",
-            params![restored_dir.as_str(), classification.category_id, tx_id],
+             WHERE id = ?5",
+            params![
+                restored_dir.as_str(),
+                classification.category_id,
+                classification.category_source,
+                classification.subscription_id,
+                tx_id
+            ],
         )
         .map_err(|e| CoreError::Db(e.to_string()))?;
         if !account_ids.contains(&account_id) {
