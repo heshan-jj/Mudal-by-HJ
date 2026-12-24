@@ -102,7 +102,9 @@ class _MoneyyyyAppState extends State<MoneyyyyApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.paused) {
+      widget.appState.handleAppPaused();
+    } else if (state == AppLifecycleState.resumed) {
       widget.appState.handleAppResumed();
     }
   }

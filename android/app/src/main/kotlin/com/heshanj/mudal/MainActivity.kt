@@ -10,6 +10,8 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -186,8 +188,17 @@ class MainActivity : FlutterActivity() {
             }
 
             "openNotificationSettings" -> {
-                NotificationHelper.ensureChannel(applicationContext)
-                val settingsIntent = if (NotificationHelper.isChannelBlocked(applicationContext)) {
+                val appNotificationsAllowed =
+                    NotificationManagerCompat.from(applicationContext).areNotificationsEnabled() &&
+                        (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                            ContextCompat.checkSelfPermission(
+                                applicationContext,
+                                Manifest.permission.POST_NOTIFICATIONS,
+                            ) == PackageManager.PERMISSION_GRANTED)
+                val settingsIntent = if (
+                    appNotificationsAllowed &&
+                        NotificationHelper.isChannelBlocked(applicationContext)
+                ) {
                     Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
                         putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
                         putExtra(Settings.EXTRA_CHANNEL_ID, NotificationHelper.CHANNEL_ID)

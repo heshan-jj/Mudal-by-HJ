@@ -1254,13 +1254,37 @@ void main() {
       expect(repo.openNotificationSettingsCalls, 1);
       expect(state.notificationsEnabled, isFalse);
 
-      // User enables notification permission in system settings and returns.
+      // Simulate Android pause entering system settings, then return with permission granted.
+      state.handleAppPaused();
       repo.notificationPermission = true;
       await state.handleAppResumed();
 
       expect(state.hasNotificationPermission, isTrue);
       expect(state.notificationsEnabled, isTrue);
       expect(state.effectiveNotificationsEnabled, isTrue);
+      expect(repo.settings['notifications_enabled'], 'true');
+    });
+
+    test('enableNotificationsFromSettings ignores premature resume before settings pause', () async {
+      final repo = _CoreFakeRepository()
+        ..notificationPermission = false
+        ..requestNotificationResult = false
+        ..settings['notifications_enabled'] = 'true';
+      final state = AppState(repository: repo);
+      await state.loadInitial();
+
+      await state.enableNotificationsFromSettings();
+      // Denial branch must persist false so SQLite matches in-memory state.
+      expect(repo.settings['notifications_enabled'], 'false');
+
+      // Premature resume from permission dialog dismissal before settings opens.
+      await state.handleAppResumed();
+      // Real pause into system settings, then return with permission granted.
+      state.handleAppPaused();
+      repo.notificationPermission = true;
+      await state.handleAppResumed();
+
+      expect(state.notificationsEnabled, isTrue);
       expect(repo.settings['notifications_enabled'], 'true');
     });
 
@@ -1274,15 +1298,42 @@ void main() {
       await state.enableNotificationsFromSettings();
       expect(repo.openNotificationSettingsCalls, 1);
 
-      // First resume: still denied -> flag cleared, stays false.
+      // First resume after real settings pause: still denied -> flag cleared, stays false.
+      state.handleAppPaused();
       await state.handleAppResumed();
       expect(state.notificationsEnabled, isFalse);
 
       // Later resume after user independently grants OS permission -> must NOT auto-enable.
+      state.handleAppPaused();
       repo.notificationPermission = true;
       await state.handleAppResumed();
       expect(state.hasNotificationPermission, isTrue);
       expect(state.notificationsEnabled, isFalse);
     });
+
+    test('completeOnboarding triggers queued SMS drain', () async {
+      var peekCalls = 0;
+      final drainingRepo = _TrackingDrainRepository(
+        onPeek: () {
+          peekCalls++;
+          return const [];
+        },
+      );
+      final state = AppState(repository: drainingRepo);
+      await state.loadInitial();
+      await state.completeOnboarding();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(state.onboardingDone, isTrue);
+      expect(peekCalls, 1);
+    });
   });
+}
+
+class _TrackingDrainRepository extends _CoreFakeRepository {
+  _TrackingDrainRepository({required this.onPeek});
+  final List<RawSmsDto> Function() onPeek;
+
+  @override
+  Future<List<RawSmsDto>> peekQueuedSms() async => onPeek();
 }

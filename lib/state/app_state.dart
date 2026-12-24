@@ -374,6 +374,7 @@ class AppState extends ChangeNotifier {
   bool _notificationsEnabled = false;
   bool _hasNotificationPermission = false;
   bool _pendingEnableNotifications = false;
+  bool _awaitingSettingsPause = false;
   String _userName = '';
   bool _balanceMasked = false;
   api.HomeSummaryDto? _homeSummary;
@@ -559,6 +560,7 @@ class AppState extends ChangeNotifier {
     _onboardingDone = true;
     _safeNotify();
     await _persistSetting(_keyOnboardingDone, true);
+    unawaited(drainQueuedSmsAndIngest());
   }
 
   Future<bool> requestNotificationPermission() async {
@@ -571,6 +573,7 @@ class AppState extends ChangeNotifier {
   Future<void> setNotificationsEnabled(bool enabled) async {
     _notificationsEnabled = enabled;
     _pendingEnableNotifications = false;
+    _awaitingSettingsPause = false;
     _safeNotify();
     await _persistSetting(_keyNotificationsEnabled, enabled);
   }
@@ -580,26 +583,36 @@ class AppState extends ChangeNotifier {
     _hasNotificationPermission = granted;
     if (granted) {
       _pendingEnableNotifications = false;
+      _awaitingSettingsPause = false;
       _notificationsEnabled = true;
       _safeNotify();
       await _persistSetting(_keyNotificationsEnabled, true);
       return true;
     }
     _pendingEnableNotifications = true;
+    _awaitingSettingsPause = true;
     _notificationsEnabled = false;
     _safeNotify();
+    await _persistSetting(_keyNotificationsEnabled, false);
     await repository.openNotificationSettings();
     return false;
+  }
+
+  void handleAppPaused() {
+    if (_awaitingSettingsPause) {
+      _awaitingSettingsPause = false;
+    }
   }
 
   Future<void> handleAppResumed() async {
     final granted = await repository.hasNotificationPermission();
     _hasNotificationPermission = granted;
-    final pending = _pendingEnableNotifications;
-    _pendingEnableNotifications = false;
-    if (pending && granted) {
-      _notificationsEnabled = true;
-      await _persistSetting(_keyNotificationsEnabled, true);
+    if (_pendingEnableNotifications && !_awaitingSettingsPause) {
+      _pendingEnableNotifications = false;
+      if (granted) {
+        _notificationsEnabled = true;
+        await _persistSetting(_keyNotificationsEnabled, true);
+      }
     }
     _safeNotify();
     if (_onboardingDone) {

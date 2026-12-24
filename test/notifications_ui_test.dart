@@ -282,6 +282,7 @@ void main() {
       expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
 
       // Simulate returning from system settings with permission granted.
+      state.handleAppPaused();
       repo.hasPermission = true;
       await state.handleAppResumed();
       await tester.pumpAndSettle();
