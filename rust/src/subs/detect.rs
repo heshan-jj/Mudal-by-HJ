@@ -1,11 +1,17 @@
 use std::collections::HashMap;
 use std::str::FromStr;
 
-use rusqlite::params;
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use crate::classify::merchant::normalize_merchant;
+use crate::classify::rules::{
+    build_merchant_candidates, load_enabled_rules, lookup_category_id, rule_matches_candidates,
+};
+use crate::classify::classify_transaction_with_meta;
 use crate::db::Database;
 use crate::error::CoreError;
+use crate::sms::Direction;
 
 const MS_PER_DAY: i64 = 86_400_000;
 
@@ -151,7 +157,22 @@ pub fn detect_subscription_candidates(db: &Database) -> Result<usize, CoreError>
         let tx = conn
             .unchecked_transaction()
             .map_err(|e| CoreError::Db(e.to_string()))?;
+        let subs_cat_id = lookup_category_id(&tx, "Subscriptions")?;
         let mut inserted = 0usize;
+        let mut active_sub_ids: Vec<i64> = existing
+            .values()
+            .filter(|s| matches!(s.status.as_str(), "candidate" | "active"))
+            .map(|s| s.id)
+            .collect();
+
+        // Backfill missing category_id on existing candidate subscriptions.
+        if let Some(cat_id) = subs_cat_id {
+            tx.execute(
+                "UPDATE subscriptions SET category_id = ?1 WHERE status = 'candidate' AND category_id IS NULL",
+                params![cat_id],
+            )
+            .map_err(|e| CoreError::Db(e.to_string()))?;
+        }
 
         for (merchant_key, points) in groups {
             if points.len() < 2 {
@@ -180,6 +201,7 @@ pub fn detect_subscription_candidates(db: &Database) -> Result<usize, CoreError>
             }
 
             let next_due = latest.occurred_at_ms + cadence.interval_days() * MS_PER_DAY;
+            let category_id = subs_cat_id.or(latest.category_id);
             tx.execute(
                 "INSERT INTO subscriptions (
                     merchant_key, display_name, amount_minor, cadence, next_due_at,
@@ -192,17 +214,221 @@ pub fn detect_subscription_candidates(db: &Database) -> Result<usize, CoreError>
                     cadence.as_str(),
                     next_due,
                     latest.account_id,
-                    latest.category_id,
+                    category_id,
                     latest.occurred_at_ms,
                 ],
             )
             .map_err(|e| CoreError::Db(e.to_string()))?;
+            let new_sub_id = tx.last_insert_rowid();
+            active_sub_ids.push(new_sub_id);
             inserted += 1;
+        }
+
+        for sub_id in active_sub_ids {
+            sync_subscription_transactions(&tx, sub_id, false)?;
         }
 
         tx.commit().map_err(|e| CoreError::Db(e.to_string()))?;
         Ok(inserted)
     })
+}
+
+/// Links unlinked matching expense rows to `sub_id` and moves non-manual/non-rule/non-`raw_sms`
+/// rows into the subscription's category (`Subscriptions` by default).
+pub fn sync_subscription_transactions(
+    conn: &Connection,
+    sub_id: i64,
+    resync_existing_sub_rows: bool,
+) -> Result<u32, CoreError> {
+    let Some((merchant_key, sub_cat_id, status)): Option<(String, Option<i64>, String)> = conn
+        .query_row(
+            "SELECT merchant_key, category_id, status FROM subscriptions WHERE id = ?1",
+            params![sub_id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .optional()
+        .map_err(|e| CoreError::Db(e.to_string()))?
+    else {
+        return Ok(0);
+    };
+
+    if !matches!(status.as_str(), "candidate" | "active") {
+        return Ok(0);
+    }
+    let key_norm = merchant_key.trim().to_lowercase();
+    if key_norm.is_empty() {
+        return Ok(0);
+    }
+    let target_cat = match sub_cat_id {
+        Some(id) => Some(id),
+        None => lookup_category_id(conn, "Subscriptions")?,
+    };
+    let enabled_rules = load_enabled_rules(conn)?;
+
+    let mut stmt = conn
+        .prepare(
+            "SELECT t.id, t.merchant, t.raw_merchant, t.amount_minor, t.category_id,
+                    t.category_source, t.subscription_id, a.bank_key
+             FROM transactions t
+             JOIN accounts a ON a.id = t.account_id
+             WHERE t.direction = 'expense'
+               AND t.is_excluded = 0
+               AND t.transfer_pair_id IS NULL
+               AND (t.subscription_id IS NULL OR (?1 = 1 AND t.subscription_id = ?2))",
+        )
+        .map_err(|e| CoreError::Db(e.to_string()))?;
+
+    let rows = stmt
+        .query_map(params![i64::from(resync_existing_sub_rows), sub_id], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<String>>(2)?,
+                r.get::<_, i64>(3)?,
+                r.get::<_, Option<i64>>(4)?,
+                r.get::<_, String>(5)?,
+                r.get::<_, Option<i64>>(6)?,
+                r.get::<_, String>(7)?,
+            ))
+        })
+        .map_err(|e| CoreError::Db(e.to_string()))?;
+
+    let candidates = rows
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| CoreError::Db(e.to_string()))?;
+
+    let mut updated: u32 = 0;
+    for (tx_id, merchant, raw_merchant, amount_minor, cur_cat, cur_src, cur_sub, bank_key) in candidates {
+        let raw_norm = raw_merchant
+            .as_deref()
+            .map(normalize_merchant)
+            .filter(|s| !s.trim().is_empty());
+        let matches_key = merchant.trim().to_lowercase() == key_norm
+            || raw_norm
+                .as_deref()
+                .map_or(false, |rn| rn.trim().to_lowercase() == key_norm);
+        if !matches_key {
+            continue;
+        }
+
+        let is_unlinked = cur_sub.is_none();
+        let is_protected = matches!(cur_src.as_str(), "manual" | "raw_sms" | "rule");
+        let merchant_candidates =
+            build_merchant_candidates(&merchant, raw_merchant.as_deref(), raw_norm.as_deref());
+        let rule_overrides_category = enabled_rules.iter().any(|rule| {
+            rule.set_category_id.is_some()
+                && rule_matches_candidates(
+                    rule,
+                    &merchant_candidates,
+                    None,
+                    Some(bank_key.as_str()),
+                    amount_minor,
+                    Direction::Expense,
+                )
+        });
+
+        let should_update_cat = !is_protected
+            && !rule_overrides_category
+            && (is_unlinked || (resync_existing_sub_rows && cur_src == "subscription"));
+
+        let new_sub = Some(sub_id);
+        let (new_cat, new_src) = if should_update_cat {
+            (target_cat, "subscription")
+        } else {
+            (cur_cat, cur_src.as_str())
+        };
+
+        if new_sub != cur_sub || new_cat != cur_cat || new_src != cur_src {
+            conn.execute(
+                "UPDATE transactions
+                 SET subscription_id = ?1, category_id = ?2, category_source = ?3
+                 WHERE id = ?4",
+                params![new_sub, new_cat, new_src, tx_id],
+            )
+            .map_err(|e| CoreError::Db(e.to_string()))?;
+            updated = updated.saturating_add(1);
+        }
+    }
+
+    Ok(updated)
+}
+
+/// Unlinks all transactions from `sub_id` first, then reclassifies formerly `subscription`-sourced
+/// rows so sibling rows never leak `"Subscriptions"` back via learned habits.
+pub fn dismiss_subscription_transactions(conn: &Connection, sub_id: i64) -> Result<u32, CoreError> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT t.id, t.merchant, t.raw_merchant, t.amount_minor, t.direction,
+                    a.bank_key, t.category_source, t.transfer_pair_id
+             FROM transactions t
+             JOIN accounts a ON a.id = t.account_id
+             WHERE t.subscription_id = ?1",
+        )
+        .map_err(|e| CoreError::Db(e.to_string()))?;
+
+    let rows = stmt
+        .query_map(params![sub_id], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<String>>(2)?,
+                r.get::<_, i64>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
+                r.get::<_, String>(6)?,
+                r.get::<_, Option<String>>(7)?,
+            ))
+        })
+        .map_err(|e| CoreError::Db(e.to_string()))?;
+
+    let affected = rows
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| CoreError::Db(e.to_string()))?;
+    if affected.is_empty() {
+        return Ok(0);
+    }
+
+    // Phase 1: clear ALL linked rows before reclassifying any.
+    conn.execute(
+        "UPDATE transactions
+         SET subscription_id = NULL, category_id = NULL, category_source = 'auto'
+         WHERE subscription_id = ?1 AND category_source = 'subscription'",
+        params![sub_id],
+    )
+    .map_err(|e| CoreError::Db(e.to_string()))?;
+    conn.execute(
+        "UPDATE transactions
+         SET subscription_id = NULL
+         WHERE subscription_id = ?1",
+        params![sub_id],
+    )
+    .map_err(|e| CoreError::Db(e.to_string()))?;
+
+    // Phase 2: restore natural category on cleared subscription-sourced rows.
+    for (tx_id, merchant, raw_merchant, amount_minor, dir_str, bank_key, src, pair_id) in &affected {
+        if src != "subscription" || pair_id.is_some() || dir_str == "transfer" {
+            continue;
+        }
+        let direction = dir_str.parse::<Direction>()?;
+        let class = classify_transaction_with_meta(
+            conn,
+            merchant,
+            raw_merchant.as_deref(),
+            None,
+            Some(bank_key.as_str()),
+            *amount_minor,
+            direction,
+        )?;
+        conn.execute(
+            "UPDATE transactions
+             SET category_id = ?1, category_source = ?2, subscription_id = ?3
+             WHERE id = ?4",
+            params![class.category_id, class.category_source, class.subscription_id, tx_id],
+        )
+        .map_err(|e| CoreError::Db(e.to_string()))?;
+    }
+
+    Ok(u32::try_from(affected.len()).unwrap_or(u32::MAX))
 }
 
 /// Converts a recurring subscription amount in minor units to its rounded monthly equivalent.

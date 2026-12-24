@@ -526,3 +526,136 @@ fn query_ledger_uncategorized_only_matches_null_and_uncategorized_category() {
     let merchants: Vec<&str> = rows.iter().map(|r| r.merchant.as_str()).collect();
     assert_eq!(merchants, vec!["SeededUncat", "NullCat"]);
 }
+
+#[test]
+fn detect_subscription_moves_auto_rows_to_subscriptions_and_protects_manual_raw_sms_and_rules() {
+    let db = open_in_memory_for_test();
+    let acc = insert_account(&db, "COMB Main", 5_000_000);
+    let subs_cat = category_id(&db, "Subscriptions");
+    let uncat = category_id(&db, "Uncategorized");
+    let shopping = category_id(&db, "Shopping");
+    let dining = category_id(&db, "Dining");
+    let t1 = utc_ms(2026, 1, 10, 10, 0, 0);
+
+    let r1 = insert_tx(&db, acc, "expense", 150_000, "Spotify", None, Some(uncat), "[]", None, t1, None, 0);
+    let r2 = insert_tx(&db, acc, "expense", 150_000, "Spotify", None, Some(shopping), "[]", None, t1 + 30 * MS_PER_DAY, None, 0);
+    let r3 = insert_tx(&db, acc, "expense", 150_000, "Spotify", None, Some(dining), "[]", None, t1 + 60 * MS_PER_DAY, None, 0);
+
+    db.with_conn(|conn| {
+        conn.execute("UPDATE transactions SET category_source = 'auto' WHERE id = ?1", rusqlite::params![r1]).unwrap();
+        conn.execute("UPDATE transactions SET category_source = 'manual' WHERE id = ?1", rusqlite::params![r2]).unwrap();
+        conn.execute("UPDATE transactions SET category_source = 'raw_sms' WHERE id = ?1", rusqlite::params![r3]).unwrap();
+        Ok(())
+    })
+    .unwrap();
+
+    let created = detect_subscription_candidates(&db).expect("detect spotify");
+    assert_eq!(created, 1);
+
+    db.with_conn(|conn| {
+        let (sub_id, sub_cat): (i64, Option<i64>) = conn
+            .query_row("SELECT id, category_id FROM subscriptions WHERE merchant_key = 'spotify'", [], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap();
+        assert_eq!(sub_cat, Some(subs_cat));
+
+        let row = |id: i64| -> (Option<i64>, String, Option<i64>) {
+            conn.query_row(
+                "SELECT category_id, category_source, subscription_id FROM transactions WHERE id = ?1",
+                rusqlite::params![id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap()
+        };
+        assert_eq!(row(r1), (Some(subs_cat), "subscription".to_string(), Some(sub_id)));
+        assert_eq!(row(r2), (Some(shopping), "manual".to_string(), Some(sub_id)));
+        assert_eq!(row(r3), (Some(dining), "raw_sms".to_string(), Some(sub_id)));
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn detect_subscription_links_renamed_merchant_via_raw_merchant() {
+    let db = open_in_memory_for_test();
+    let acc = insert_account(&db, "COMB Main", 5_000_000);
+    let subs_cat = category_id(&db, "Subscriptions");
+    let uncat = category_id(&db, "Uncategorized");
+    let t1 = utc_ms(2026, 1, 10, 10, 0, 0);
+
+    let r1 = insert_tx(&db, acc, "expense", 290_000, "Home Stream", Some("NETFLIX.COM"), Some(uncat), "[]", None, t1, None, 0);
+    let r2 = insert_tx(&db, acc, "expense", 290_000, "Home Stream", Some("NETFLIX.COM"), Some(uncat), "[]", None, t1 + 30 * MS_PER_DAY, None, 0);
+
+    let sub_id = db
+        .with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO subscriptions (merchant_key, display_name, amount_minor, cadence, category_id, status)
+                 VALUES ('netflix.com', 'Netflix', 290000, 'monthly', ?1, 'active')",
+                rusqlite::params![subs_cat],
+            )
+            .unwrap();
+            let sub_id = conn.last_insert_rowid();
+            moneyyyy_core::subs::sync_subscription_transactions(conn, sub_id, false)?;
+            Ok(sub_id)
+        })
+        .unwrap();
+
+    db.with_conn(|conn| {
+        for id in [r1, r2] {
+            let linked: Option<i64> = conn
+                .query_row("SELECT subscription_id FROM transactions WHERE id = ?1", rusqlite::params![id], |r| r.get(0))
+                .unwrap();
+            assert_eq!(linked, Some(sub_id));
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn dismiss_subscription_clears_all_rows_before_reclassifying_without_learned_leak() {
+    let db = open_in_memory_for_test();
+    let acc = insert_account(&db, "COMB Main", 5_000_000);
+    let telecom = category_id(&db, "Telecom");
+    let shopping = category_id(&db, "Shopping");
+    let t1 = utc_ms(2026, 1, 10, 10, 0, 0);
+
+    let r1 = insert_tx(&db, acc, "expense", 250_000, "Dialog Axiata", None, Some(telecom), "[]", None, t1, None, 0);
+    let r2 = insert_tx(&db, acc, "expense", 250_000, "Dialog Axiata", None, Some(telecom), "[]", None, t1 + 30 * MS_PER_DAY, None, 0);
+    let r3 = insert_tx(&db, acc, "expense", 250_000, "Dialog Axiata", None, Some(telecom), "[]", None, t1 + 60 * MS_PER_DAY, None, 0);
+    // Manual row linked via raw_merchant so its Shopping override doesn't alter Dialog Axiata's learned habit.
+    let r4 = insert_tx(&db, acc, "expense", 250_000, "Dialog Fiber", Some("DIALOG AXIATA"), Some(shopping), "[]", None, t1 + 90 * MS_PER_DAY, None, 0);
+
+    db.with_conn(|conn| {
+        for id in [r1, r2, r3] {
+            conn.execute("UPDATE transactions SET category_source = 'auto' WHERE id = ?1", rusqlite::params![id]).unwrap();
+        }
+        conn.execute("UPDATE transactions SET category_source = 'manual' WHERE id = ?1", rusqlite::params![r4]).unwrap();
+        Ok(())
+    })
+    .unwrap();
+
+    assert_eq!(detect_subscription_candidates(&db).unwrap(), 1);
+
+    db.with_conn(|conn| {
+        let sub_id: i64 = conn
+            .query_row("SELECT id FROM subscriptions WHERE merchant_key = 'dialog axiata'", [], |r| r.get(0))
+            .unwrap();
+        conn.execute("UPDATE subscriptions SET status = 'dismissed' WHERE id = ?1", rusqlite::params![sub_id]).unwrap();
+        moneyyyy_core::subs::dismiss_subscription_transactions(conn, sub_id)?;
+
+        let row = |id: i64| -> (Option<i64>, String, Option<i64>) {
+            conn.query_row(
+                "SELECT category_id, category_source, subscription_id FROM transactions WHERE id = ?1",
+                rusqlite::params![id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap()
+        };
+        for id in [r1, r2, r3] {
+            assert_eq!(row(id), (Some(telecom), "auto".to_string(), None));
+        }
+        assert_eq!(row(r4), (Some(shopping), "manual".to_string(), None));
+        Ok(())
+    })
+    .unwrap();
+}
