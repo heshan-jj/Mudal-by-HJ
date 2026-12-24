@@ -7,3 +7,6 @@ pub mod export;
 pub mod plan;
 pub mod sms;
 pub mod subs;
+
+#[cfg(target_os = "android")]
+pub mod android_jni;

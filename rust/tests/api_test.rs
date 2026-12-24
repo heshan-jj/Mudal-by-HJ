@@ -1079,3 +1079,14 @@ fn get_widget_snapshot_computes_slst_today_spend_and_top_three_goals() {
     assert_eq!(snap.goals[1].name, "Mid");
     assert_eq!(snap.goals[2].name, "Low");
 }
+
+#[test]
+fn run_jni_safe_json_catches_panics_and_returns_error_json() {
+    let out = moneyyyy_core::api::run_jni_safe_json(
+        || -> Result<String, moneyyyy_core::error::CoreError> {
+            panic!("simulated unexpected panic");
+        },
+    );
+    let val: serde_json::Value = serde_json::from_str(&out).expect("valid error json");
+    assert!(val["error"].as_str().unwrap_or("").contains("panic"));
+}

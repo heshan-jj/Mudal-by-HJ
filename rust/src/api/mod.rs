@@ -534,6 +534,28 @@ pub fn ingest_sms_for_notification(
     })
 }
 
+/// Runs a JSON-returning JNI entrypoint under `catch_unwind` so Rust panics never abort the app process.
+#[flutter_rust_bridge::frb(ignore)]
+pub fn run_jni_safe_json<F>(f: F) -> String
+where
+    F: FnOnce() -> Result<String, CoreError>,
+{
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(Ok(json)) => json,
+        Ok(Err(err)) => serde_json::json!({ "error": err.to_string() }).to_string(),
+        Err(payload) => {
+            let msg = if let Some(s) = payload.downcast_ref::<&str>() {
+                (*s).to_string()
+            } else if let Some(s) = payload.downcast_ref::<String>() {
+                s.clone()
+            } else {
+                "unknown panic".to_string()
+            };
+            serde_json::json!({ "error": format!("rust panic: {msg}") }).to_string()
+        }
+    }
+}
+
 pub fn get_widget_snapshot(now_ms: i64) -> Result<WidgetSnapshotDto, String> {
     with_db(|database| compute_widget_snapshot(database, now_ms))
 }
